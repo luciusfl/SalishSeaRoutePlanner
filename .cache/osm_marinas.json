@@ -1,0 +1,5815 @@
+{
+"fetched": "2026-12-17T09:55:49",
+"licence": "© OpenStreetMap contributors, ODbL",
+"marinas": [
+{
+"osm": "node/155110335",
+"lat": 48.59876,
+"lon": -122.93702,
+"tags": {
+"leisure": "marina",
+"name": "Bay Head Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/308414956",
+"lat": 48.58533,
+"lon": -122.81465,
+"tags": {
+"leisure": "marina",
+"source": "Yahoo! aerial Imagery"
+}
+},
+{
+"osm": "node/339956361",
+"lat": 47.25549,
+"lon": -122.43237,
+"tags": {
+"leisure": "marina",
+"name": "Tacoma Sea Scout Base",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/356541611",
+"lat": 47.57603,
+"lon": -122.18791,
+"tags": {
+"ele": "12",
+"gnis:feature_id": "1509746",
+"leisure": "marina",
+"name": "Newport Yacht Basin",
+"website": "http://www.newportyachtbasin.com/"
+}
+},
+{
+"osm": "node/435638116",
+"lat": 49.98044,
+"lon": -124.76241,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "node/442122035",
+"lat": 48.73538,
+"lon": -123.59009,
+"tags": {
+"leisure": "marina",
+"name": "Cherry Point Marina"
+}
+},
+{
+"osm": "node/684842202",
+"lat": 47.62201,
+"lon": -122.52141,
+"tags": {
+"leisure": "marina",
+"name": "Winslow Wharf Marina"
+}
+},
+{
+"osm": "node/700751994",
+"lat": 47.65535,
+"lon": -122.2078,
+"tags": {
+"harbour": "yes",
+"leisure": "marina",
+"maxlength": "18",
+"name": "Carillon Point",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.carillon-point.com/marina/"
+}
+},
+{
+"osm": "node/1046780887",
+"lat": 47.73241,
+"lon": -122.64797,
+"tags": {
+"addr:city": "Poulsbo",
+"addr:country": "US",
+"addr:housenumber": "18809",
+"addr:postcode": "98370",
+"addr:state": "WA",
+"addr:street": "Front Street Northeast",
+"addr:unit": "1",
+"contact:email": "khodges@portofpoulsbo.com",
+"contact:phone": "+1-360-779-3505",
+"contact:vhf": "66A",
+"contact:website": "https://portofpoulsbo.com",
+"harbour": "yes",
+"leisure": "marina",
+"name": "Port of Poulsbo Marina",
+"opening_hours": "Mo-Fr 08:00-16:30; Sa-Su off; Jan 01 off; Nov Th[4] off; Dec 25-26 off",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1053639716",
+"lat": 47.65177,
+"lon": -122.61409,
+"tags": {
+"fee": "yes",
+"harbour": "yes",
+"leisure": "marina",
+"name": "Port of Brownsville Marina",
+"operator": "Port of Brownsville",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.portofbrownsville.org/"
+}
+},
+{
+"osm": "node/1205557574",
+"lat": 46.94895,
+"lon": -124.13049,
+"tags": {
+"leisure": "marina",
+"name": "Quinalt Marina",
+"wheelchair": "yes"
+}
+},
+{
+"osm": "node/1637256298",
+"lat": 49.80176,
+"lon": -124.51845,
+"tags": {
+"leisure": "marina",
+"name": "Beach Gardens Resort & Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1637258563",
+"lat": 49.83377,
+"lon": -124.5293,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1637263963",
+"lat": 49.88592,
+"lon": -124.5432,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1676448221",
+"lat": 48.6358,
+"lon": -123.63395,
+"tags": {
+"leisure": "marina",
+"source": "NRCan-CanVec-8.0"
+}
+},
+{
+"osm": "node/1692561911",
+"lat": 49.48292,
+"lon": -123.75836,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "node/1692569665",
+"lat": 49.46857,
+"lon": -123.74664,
+"tags": {
+"leisure": "marina",
+"name": "Sechelt Deep Sea Terminal and Shiploader",
+"operator": "Seabulk",
+"power_supply": "no",
+"sanitary_dump_station": "no",
+"seamark:harbour:category": "bulk",
+"seamark:type": "harbour",
+"website": "http://www.seabulk.com/sechelt.html"
+}
+},
+{
+"osm": "node/1726065085",
+"lat": 47.65098,
+"lon": -122.31434,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1410",
+"addr:postcode": "98105",
+"addr:state": "WA",
+"addr:street": "Northeast Boat Street",
+"leisure": "marina",
+"name": "Boat Street Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1777699780",
+"lat": 50.16223,
+"lon": -125.373,
+"tags": {
+"leisure": "marina",
+"name": "Brown's Bay Marina"
+}
+},
+{
+"osm": "node/1855130909",
+"lat": 47.64818,
+"lon": -122.34388,
+"tags": {
+"capacity": "61",
+"leisure": "marina",
+"name": "Lake Union Waterworks",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "http://lakeunionwaterworksmarina.com/"
+}
+},
+{
+"osm": "node/1855134331",
+"lat": 47.64823,
+"lon": -122.34468,
+"tags": {
+"check_date": "2023-04-08",
+"leisure": "marina",
+"name": "Fremont Tug & Boat Co.",
+"phone": "+1-206-632-0152",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "Local knowledge",
+"website": "http://fremonttugboat.com"
+}
+},
+{
+"osm": "node/1880359516",
+"lat": 49.11876,
+"lon": -123.16142,
+"tags": {
+"leisure": "marina",
+"name": "Steveston Harbour",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/1904626041",
+"lat": 47.6478,
+"lon": -122.3417,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1327",
+"addr:postcode": "98103",
+"addr:state": "WA",
+"addr:street": "North Northlake Way",
+"email": "info@affinityventuresnw.com",
+"leisure": "marina",
+"name": "Affinity Marina",
+"phone": "+1-206-832-2700",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.affinityventuresnw.com/copy-of-featured-marinas"
+}
+},
+{
+"osm": "node/1925504481",
+"lat": 47.05593,
+"lon": -122.89847,
+"tags": {
+"internet_access": "wlan",
+"leisure": "marina",
+"name": "Swantown Marina",
+"power_supply": "yes"
+}
+},
+{
+"osm": "node/2054765073",
+"lat": 49.19184,
+"lon": -123.13458,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2161944025",
+"lat": 48.72158,
+"lon": -122.3259,
+"tags": {
+"leisure": "marina",
+"name": "Sudden Valley Marina",
+"website": "https://suddenvalley.com/amenity.asp?id=6"
+}
+},
+{
+"osm": "node/2165488392",
+"lat": 48.97731,
+"lon": -123.06328,
+"tags": {
+"leisure": "marina",
+"name": "Point Roberts Marina Resort",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.pointrobertsmarina.com/http://www.pointrobertsmarina.com/"
+}
+},
+{
+"osm": "node/2190510379",
+"lat": 47.65572,
+"lon": -122.36983,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1080",
+"addr:postcode": "98119",
+"addr:state": "WA",
+"addr:street": "West Ewing Place",
+"leisure": "marina",
+"name": "Nickerson Marina",
+"phone": "+1-206-285-0477",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "King County GIS",
+"website": "https://thenickersonmarina.com/"
+}
+},
+{
+"osm": "node/2275906821",
+"lat": 47.66308,
+"lon": -122.38107,
+"tags": {
+"leisure": "marina",
+"name": "Ballard Mill Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2275909257",
+"lat": 47.66385,
+"lon": -122.38193,
+"tags": {
+"leisure": "marina",
+"name": "Sagstad Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2348950288",
+"lat": 47.06519,
+"lon": -122.91533,
+"tags": {
+"leisure": "marina",
+"name": "West Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2351733184",
+"lat": 47.0459,
+"lon": -122.9067,
+"tags": {
+"leisure": "marina",
+"name": "Olympia Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2459691383",
+"lat": 48.52695,
+"lon": -123.00047,
+"tags": {
+"leisure": "marina",
+"name": "Shipyard Cove",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2702061349",
+"lat": 47.68552,
+"lon": -122.40367,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "7755",
+"addr:postcode": "98117",
+"addr:street": "Seaview Avenue Northwest",
+"club": "sailing",
+"leisure": "marina",
+"name": "Corinthian Yacht Club",
+"note": "On Pier V.",
+"phone": "+1-206-789-1919",
+"source": "Local knowledge",
+"website": "https://cycseattle.org/"
+}
+},
+{
+"osm": "node/2704862126",
+"lat": 47.64863,
+"lon": -122.33118,
+"tags": {
+"alt_name": "Sea Scout Ship Propelar",
+"leisure": "marina",
+"name": "Sea Scout Base Lake Union",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/2954559877",
+"lat": 47.12287,
+"lon": -122.57913,
+"tags": {
+"leisure": "marina",
+"name": "Russel Landing Marina"
+}
+},
+{
+"osm": "node/3003892432",
+"lat": 47.65155,
+"lon": -122.32325,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "3229",
+"addr:postcode": "98102",
+"addr:street": "Fairview Avenue East",
+"leisure": "marina",
+"name": "Tyee Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source:addr:id": "873962",
+"website": "http://tyeeyachtclub.com/"
+}
+},
+{
+"osm": "node/3012536245",
+"lat": 48.83783,
+"lon": -125.13898,
+"tags": {
+"leisure": "marina",
+"name": "Tyee Lodge Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/3029484568",
+"lat": 48.06287,
+"lon": -123.03969,
+"tags": {
+"leisure": "marina",
+"name": "John Wayne Marina"
+}
+},
+{
+"osm": "node/3047736808",
+"lat": 48.7987,
+"lon": -122.70771,
+"tags": {
+"leisure": "marina",
+"name": "Sandy Point Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/3579564108",
+"lat": 49.45503,
+"lon": -123.2393,
+"tags": {
+"leisure": "marina",
+"name": "Lions Bay Marina"
+}
+},
+{
+"osm": "node/3660873362",
+"lat": 47.80159,
+"lon": -122.86708,
+"tags": {
+"addr:city": "Quilcene",
+"addr:country": "US",
+"addr:county": "Jefferson",
+"addr:housenumber": "1731",
+"addr:postcode": "98376",
+"addr:state": "WA",
+"addr:street": "Linger Longer Road",
+"capacity": "50",
+"fee": "yes",
+"leisure": "marina",
+"name": "Herb Beck Marina",
+"operator": "Port of Port Townsend",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "Jefferson County Washington Open Data Site",
+"website": "https://portofpt.com/quilcene/"
+}
+},
+{
+"osm": "node/3663775455",
+"lat": 47.33763,
+"lon": -122.83243,
+"tags": {
+"leisure": "marina",
+"name": "Fair Harbor Marina"
+}
+},
+{
+"osm": "node/3666158121",
+"lat": 48.62936,
+"lon": -122.95771,
+"tags": {
+"drinking_water": "yes",
+"leisure": "marina",
+"name": "Westsound Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "http://www.nwboatinfo.com/West-Sound-Marina.html"
+}
+},
+{
+"osm": "node/3698889826",
+"lat": 49.39873,
+"lon": -123.50583,
+"tags": {
+"leisure": "marina",
+"name": "Gibsons Marina"
+}
+},
+{
+"osm": "node/3702177239",
+"lat": 49.49707,
+"lon": -124.67687,
+"tags": {
+"leisure": "marina",
+"name": "Ford Cove"
+}
+},
+{
+"osm": "node/3708721097",
+"lat": 47.65371,
+"lon": -122.20622,
+"tags": {
+"leisure": "marina",
+"name": "Yarrow Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://yarrowbaymarina.com/"
+}
+},
+{
+"osm": "node/3758112379",
+"lat": 48.62323,
+"lon": -123.00514,
+"tags": {
+"leisure": "marina",
+"name": "Cayou Quay Marina"
+}
+},
+{
+"osm": "node/3758112380",
+"lat": 48.62002,
+"lon": -123.00143,
+"tags": {
+"drinking_water": "yes",
+"leisure": "marina",
+"name": "Deer Harbor Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/3947147238",
+"lat": 49.27266,
+"lon": -123.11676,
+"tags": {
+"leisure": "marina",
+"name": "Marina Office",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/4192782081",
+"lat": 49.11351,
+"lon": -123.07718,
+"tags": {
+"addr:city": "Delta",
+"addr:housenumber": "6100",
+"addr:street": "Ferry Road",
+"leisure": "marina",
+"name": "Captains Cove Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/4231061037",
+"lat": 47.64131,
+"lon": -122.82901,
+"tags": {
+"addr:city": "Seabeck",
+"addr:housenumber": "15376",
+"addr:postcode": "98380",
+"addr:state": "WA",
+"addr:street": "Seabeck Highway Northwest",
+"leisure": "marina",
+"name": "Olympic View Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://olympicviewmarina.com/"
+}
+},
+{
+"osm": "node/4345343841",
+"lat": 48.81823,
+"lon": -124.06751,
+"tags": {
+"leisure": "marina",
+"name": "Lake Cowichan Marina"
+}
+},
+{
+"osm": "node/4393077432",
+"lat": 48.51134,
+"lon": -122.6445,
+"tags": {
+"addr:city": "Anacortes",
+"addr:housenumber": "3022",
+"addr:postcode": "98221",
+"addr:state": "WA",
+"addr:street": "Oakes Avenue",
+"leisure": "marina",
+"name": "Lovrić's Sea-Craft Marina and Shipyard"
+}
+},
+{
+"osm": "node/4453684296",
+"lat": 47.35739,
+"lon": -123.10036,
+"tags": {
+"leisure": "marina",
+"name": "Hood Canal Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/4521707745",
+"lat": 50.06008,
+"lon": -124.9304,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "node/4521707746",
+"lat": 50.065,
+"lon": -124.93592,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "node/4677326672",
+"lat": 48.99174,
+"lon": -122.76215,
+"tags": {
+"leisure": "marina",
+"name": "Walsh Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/5029773122",
+"lat": 49.39786,
+"lon": -123.50709,
+"tags": {
+"leisure": "marina",
+"name": "Gibsons Marina",
+"name:en": "Gibsons Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"wheelchair": "limited"
+}
+},
+{
+"osm": "node/5291920309",
+"lat": 48.93537,
+"lon": -122.78622,
+"tags": {
+"leisure": "marina",
+"name": "Birch Bay Village Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/5291920426",
+"lat": 48.98808,
+"lon": -122.7705,
+"tags": {
+"leisure": "marina",
+"name": "Semiahmoo Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/5665037449",
+"lat": 48.64664,
+"lon": -122.87071,
+"tags": {
+"leisure": "marina",
+"name": "Rosario Resort Marina",
+"source": "Mapbox"
+}
+},
+{
+"osm": "node/5857244083",
+"lat": 47.27052,
+"lon": -122.37424,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/5871463193",
+"lat": 47.65259,
+"lon": -122.36321,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "360",
+"addr:postcode": "98119",
+"addr:state": "WA",
+"addr:street": "West Ewing Street",
+"internet_access": "yes",
+"internet_access:fee": "no",
+"leisure": "marina",
+"name": "Canal Marina",
+"operator": "Canal Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "no"
+}
+},
+{
+"osm": "node/6225969483",
+"lat": 49.06566,
+"lon": -122.84262,
+"tags": {
+"leisure": "marina",
+"name": "Mud Bay Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/6315115862",
+"lat": 48.79685,
+"lon": -123.60156,
+"tags": {
+"leisure": "marina",
+"name": "Maple Bay Marina"
+}
+},
+{
+"osm": "node/6779792341",
+"lat": 47.24449,
+"lon": -122.43088,
+"tags": {
+"leisure": "marina",
+"name": "Foss Landing Marine",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/7256999753",
+"lat": 47.67437,
+"lon": -122.20794,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/7894811175",
+"lat": 49.17642,
+"lon": -123.92319,
+"tags": {
+"leisure": "marina",
+"name": "Mud Bay Dock",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/9401752382",
+"lat": 47.65028,
+"lon": -122.3138,
+"tags": {
+"leisure": "marina",
+"name": "Jensen Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/9854149143",
+"lat": 49.75268,
+"lon": -123.99286,
+"tags": {
+"leisure": "marina",
+"source": "NRCan-CanVec-10.0"
+}
+},
+{
+"osm": "node/9875573248",
+"lat": 48.7123,
+"lon": -122.90849,
+"tags": {
+"drinking_water": "yes",
+"leisure": "marina",
+"name": "Brandt's Landing Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "no",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.brandtslandingmarina.net/"
+}
+},
+{
+"osm": "node/11021250906",
+"lat": 47.2839,
+"lon": -122.88764,
+"tags": {
+"leisure": "marina",
+"name": "Jarrell's Cove Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/11021272013",
+"lat": 47.21406,
+"lon": -123.08588,
+"tags": {
+"leisure": "marina",
+"name": "Oakland Bay Marina"
+}
+},
+{
+"osm": "node/11212869837",
+"lat": 47.60865,
+"lon": -122.65995,
+"tags": {
+"addr:housenumber": "701",
+"addr:postcode": "98311",
+"addr:street": "Northwest Tracy Avenue",
+"leisure": "marina",
+"name": "Tracyton Boat Launch",
+"opening_hours": "24/7",
+"phone": "+1-360-698-4918",
+"website": "http://portoftracyton.com"
+}
+},
+{
+"osm": "node/11658710561",
+"lat": 49.23657,
+"lon": -124.81204,
+"tags": {
+"leisure": "marina",
+"name": "Fishermen's Harbour",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/11664550441",
+"lat": 49.23221,
+"lon": -124.8131,
+"tags": {
+"leisure": "marina",
+"name": "Harbour Quay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/12273016701",
+"lat": 47.66743,
+"lon": -122.39238,
+"tags": {
+"addr:housenumber": "5320 #100",
+"addr:postcode": "98107",
+"addr:street": "28th Avenue Northwest",
+"leisure": "marina",
+"name": "McGinnis Marina",
+"phone": "+1-206-782-5777"
+}
+},
+{
+"osm": "node/12474987544",
+"lat": 49.79366,
+"lon": -124.62105,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/12527958688",
+"lat": 48.67497,
+"lon": -123.18236,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/12650234115",
+"lat": 47.2405,
+"lon": -122.60345,
+"tags": {
+"leisure": "marina",
+"name": "Fox Island Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/13131542531",
+"lat": 48.49677,
+"lon": -122.60173,
+"tags": {
+"capacity": "55",
+"fee": "yes",
+"leisure": "marina",
+"name": "Fidalgo Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://fidalgomarina.org/"
+}
+},
+{
+"osm": "node/13621437707",
+"lat": 47.0494,
+"lon": -122.90397,
+"tags": {
+"check_date": "2026-03-05",
+"leisure": "marina",
+"name": "Fiddlehead Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/13791400531",
+"lat": 47.70464,
+"lon": -122.6245,
+"tags": {
+"capacity": "14",
+"description": "The Port of Keyport is a small marina with 14 private slips, 250 feet of guest moorage in five 50-foot slips, and a boat launch ramp. More information is available online: http://portofkeyport.com/",
+"fee": "yes",
+"leisure": "marina",
+"name": "Port of Keyport Marina",
+"operator": "Port of Keyport",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://portofkeyport.com/"
+}
+},
+{
+"osm": "node/13791415919",
+"lat": 47.64218,
+"lon": -122.69434,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Silverdale Marina",
+"operator": "Port of Silverdale",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/13791415920",
+"lat": 47.72611,
+"lon": -122.64504,
+"tags": {
+"addr:city": "Poulsbo",
+"addr:housenumber": "18219",
+"addr:postcode": "98370",
+"addr:state": "WA",
+"addr:street": "Fjord Dr NE",
+"fee": "yes",
+"leisure": "marina",
+"name": "Poulsbo Yacht Club",
+"operator": "Poulsbo Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/13791415921",
+"lat": 47.7236,
+"lon": -122.64104,
+"tags": {
+"addr:city": "Poulsbo",
+"addr:housenumber": "17791",
+"addr:postcode": "98370",
+"addr:state": "WA",
+"addr:street": "Fjord Dr NE",
+"fee": "yes",
+"leisure": "marina",
+"name": "Liberty Bay Marina",
+"operator": "Liberty Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/14085706180",
+"lat": 48.82901,
+"lon": -125.12775,
+"tags": {
+"addr:street": "Rocky Lane",
+"leisure": "marina",
+"name": "Centennial Park Boat Launch & Moorage",
+"phone": "+1-250-728-3006",
+"website": "https://bamfieldparks.com"
+}
+},
+{
+"osm": "node/14090328608",
+"lat": 47.25604,
+"lon": -122.43593,
+"tags": {
+"leisure": "marina",
+"name": "Foss Harbor Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/14393287943",
+"lat": 47.333,
+"lon": -122.58354,
+"tags": {
+"leisure": "marina",
+"name": "Arabella's Landing Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "node/14393293119",
+"lat": 47.3359,
+"lon": -122.58908,
+"tags": {
+"leisure": "marina",
+"name": "West Shore Marina",
+"operator": "Arabella's Landing",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/25678822",
+"lat": 48.42546,
+"lon": -123.30185,
+"tags": {
+"leisure": "marina",
+"name": "Oak Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"wikipedia": "en:Oak Bay Marina"
+}
+},
+{
+"osm": "way/35744609",
+"lat": 48.1257,
+"lon": -123.45342,
+"tags": {
+"leisure": "marina",
+"name": "Port Angeles Boat Haven",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/40141768",
+"lat": 47.39934,
+"lon": -122.3303,
+"tags": {
+"leisure": "marina",
+"name": "Des Moines Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41738921",
+"lat": 49.29187,
+"lon": -122.88448,
+"tags": {
+"addr:city": "Port Moody",
+"addr:housenumber": "850",
+"addr:postcode": "V3H 1V6",
+"addr:street": "Barnet Highway",
+"description": "B.C.’s largest full-service marina is strategically located in the quiet waters of Eastern Vancouver Harbour.",
+"fee": "yes",
+"leisure": "marina",
+"name": "Reed Point Marina",
+"phone": "+1-604-937-1600",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://reedpoint.com/"
+}
+},
+{
+"osm": "way/41742494",
+"lat": 49.29594,
+"lon": -123.13228,
+"tags": {
+"leisure": "marina",
+"name": "Vancouver Rowing Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41742495",
+"lat": 49.2728,
+"lon": -123.13817,
+"tags": {
+"addr:housenumber": "1505",
+"addr:street": "West 1st Avenue",
+"leisure": "marina",
+"name": "Fisherman's Wharf",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://falsecreek.com/"
+}
+},
+{
+"osm": "way/41742497",
+"lat": 49.29165,
+"lon": -123.12591,
+"tags": {
+"leisure": "marina",
+"name": "Coal Harbour Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41742500",
+"lat": 49.29533,
+"lon": -123.12725,
+"tags": {
+"leisure": "marina",
+"name": "Royal Vancouver Yacht Club (Coal Harbour)",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41742501",
+"lat": 49.29467,
+"lon": -123.13286,
+"tags": {
+"leisure": "marina",
+"name": "Harbour Cruises",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41742588",
+"lat": 49.26876,
+"lon": -123.12833,
+"tags": {
+"drinking_water": "yes",
+"leisure": "marina",
+"name": "Spruce Harbour Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/41742591",
+"lat": 49.26878,
+"lon": -123.1198,
+"tags": {
+"leisure": "marina",
+"name": "Heather Civic Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://vancouver.ca/streets-transportation/heather-civic-marina.aspx",
+"wikidata": "Q110828138"
+}
+},
+{
+"osm": "way/42277186",
+"lat": 49.32769,
+"lon": -122.94717,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Deep Cove Yacht Club Marina",
+"operator": "Deep Cove Yacht Club",
+"payment:membership_card": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/42277868",
+"lat": 49.31295,
+"lon": -123.09047,
+"tags": {
+"drinking_water": "no",
+"leisure": "marina",
+"name": "Mosquito Creek Marina",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"shower": "no",
+"toilets": "no"
+}
+},
+{
+"osm": "way/42789875",
+"lat": 47.80809,
+"lon": -122.39103,
+"tags": {
+"leisure": "marina",
+"name": "Port of Edmonds Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "yahoo_wms",
+"wheelchair": "yes"
+}
+},
+{
+"osm": "way/43537878",
+"lat": 49.2947,
+"lon": -123.12467,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "yahoo"
+}
+},
+{
+"osm": "way/51541702",
+"lat": 49.19746,
+"lon": -123.12872,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "Yahoo"
+}
+},
+{
+"osm": "way/52135058",
+"lat": 47.60073,
+"lon": -122.2843,
+"tags": {
+"access": "private",
+"addr:city": "Seattle",
+"addr:housenumber": "150",
+"addr:postcode": "98144",
+"addr:state": "WA",
+"addr:street": "Lakeside Avenue South",
+"fee": "yes",
+"leisure": "marina",
+"name": "Leschi South Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "no",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.leschiandlakewood.com/"
+}
+},
+{
+"osm": "way/53626739",
+"lat": 48.11701,
+"lon": -122.75122,
+"tags": {
+"alt_name": "Point Hudson Boat Haven",
+"leisure": "marina",
+"maxlength": "21",
+"name": "Point Hudson Marina",
+"operator": "Port of Port Townsend",
+"phone": "+1-360-385-2828",
+"seamark:harbour:category": "marina",
+"seamark:name": "Point Hudson Marina",
+"seamark:type": "harbour",
+"vhf": "9",
+"website": "https://portofpt.com/marine-services/marinas"
+}
+},
+{
+"osm": "way/54222106",
+"lat": 49.27372,
+"lon": -123.18681,
+"tags": {
+"leisure": "marina",
+"name": "Royal Vancouver Yacht Club Jericho Station",
+"phone": "+1-604-224-1344",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.royalvan.com/"
+}
+},
+{
+"osm": "way/58598972",
+"lat": 47.67362,
+"lon": -122.20805,
+"tags": {
+"alt_name": "South Dock",
+"leisure": "marina",
+"name": "Second Avenue South Dock",
+"panoramax": "e702bb40-461f-48c5-bf93-224793677f2a",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "http://www.kirklandwa.gov/depart/parks/Kirkland_Marina.htm"
+}
+},
+{
+"osm": "way/58598976",
+"lat": 47.67435,
+"lon": -122.20898,
+"tags": {
+"area": "yes",
+"leisure": "marina",
+"name": "Kirkland Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/58754828",
+"lat": 49.27873,
+"lon": -123.1473,
+"tags": {
+"leisure": "marina",
+"name": "Heritage Harbour",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/76345246",
+"lat": 47.60349,
+"lon": -122.28326,
+"tags": {
+"access": "private",
+"addr:city": "Seattle",
+"addr:housenumber": "324",
+"addr:postcode": "98122",
+"addr:state": "WA",
+"addr:street": "Lake Washington Boulevard",
+"fee": "yes",
+"leisure": "marina",
+"name": "Leschi North Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "no",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.leschiandlakewood.com/"
+}
+},
+{
+"osm": "way/80061517",
+"lat": 47.5279,
+"lon": -122.31242,
+"tags": {
+"leisure": "marina",
+"name": "South Park Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/85468902",
+"lat": 49.28021,
+"lon": -122.7138,
+"tags": {
+"leisure": "marina",
+"name": "Pitt River Boat Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/85468928",
+"lat": 49.26426,
+"lon": -122.70844,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Pitt Meadows Marina",
+"operator": "Pitt Meadows Marina",
+"operator:type": "business",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/89404277",
+"lat": 49.69481,
+"lon": -123.15399,
+"tags": {
+"leisure": "marina",
+"name": "Squamish Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/90091767",
+"lat": 49.1906,
+"lon": -123.13903,
+"tags": {
+"access": "customers",
+"addr:housenumber": "3500",
+"addr:postcode": "V7B 1C7",
+"addr:street": "Cessna Drive",
+"alt_name": "Deckside Marina at Pacific Gateway Hotel",
+"fee": "yes",
+"leisure": "marina",
+"name": "Deckside Marina",
+"phone": "+1-604-317-8040",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.decksidemarina.com"
+}
+},
+{
+"osm": "way/90091784",
+"lat": 49.19104,
+"lon": -123.136,
+"tags": {
+"leisure": "marina",
+"name": "Vancouver Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/118879805",
+"lat": 47.29574,
+"lon": -122.86083,
+"tags": {
+"leisure": "marina",
+"name": "Indian Cove Moorage",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/121143013",
+"lat": 49.27215,
+"lon": -123.11796,
+"tags": {
+"leisure": "marina",
+"name": "QuaySide Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/121143014",
+"lat": 49.26909,
+"lon": -123.13044,
+"tags": {
+"leisure": "marina",
+"name": "Pelican Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/121143025",
+"lat": 49.27291,
+"lon": -123.13245,
+"tags": {
+"leisure": "marina",
+"name": "False Creek Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"wikidata": "Q131460350"
+}
+},
+{
+"osm": "way/121143039",
+"lat": 49.27503,
+"lon": -123.1351,
+"tags": {
+"addr:city": "Vancouver",
+"addr:housenumber": "1000",
+"addr:street": "Beach Avenue",
+"leisure": "marina",
+"name": "1000 Beach Marina",
+"phone": "+1-778-822-1483",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/127836525",
+"lat": 49.40523,
+"lon": -123.24458,
+"tags": {
+"leisure": "marina",
+"name": "Sunset Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/128155249",
+"lat": 49.31468,
+"lon": -123.09118,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/169792104",
+"lat": 48.34735,
+"lon": -123.57019,
+"tags": {
+"leisure": "marina",
+"name": "Pedder Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/188420547",
+"lat": 47.18535,
+"lon": -122.58415,
+"tags": {
+"leisure": "marina",
+"name": "Chambers Creek Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/198996448",
+"lat": 49.8376,
+"lon": -124.53096,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/198996449",
+"lat": 49.8347,
+"lon": -124.52944,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/203031453",
+"lat": 49.68204,
+"lon": -124.98387,
+"tags": {
+"leisure": "marina",
+"name": "Courtenay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/209300173",
+"lat": 48.45509,
+"lon": -122.50831,
+"tags": {
+"addr:city": "Mount Vernon",
+"addr:housenumber": "11071",
+"addr:postcode": "98273",
+"addr:state": "WA",
+"addr:street": "Josh Green Lane",
+"building": "yes",
+"leisure": "marina",
+"name": "Twin Bridges Marina",
+"website": "http://www.twinbridgesmarina.com/"
+}
+},
+{
+"osm": "way/212810347",
+"lat": 47.64769,
+"lon": -122.34142,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1335",
+"addr:postcode": "98103",
+"addr:state": "WA",
+"addr:street": "North Northlake Way",
+"leisure": "marina",
+"name": "Tillicum Marina",
+"phone": "+1-206-633-5454",
+"roof:levels": "1",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "data.seattle.gov",
+"website": "https://www.tillicummarina.com"
+}
+},
+{
+"osm": "way/235380639",
+"lat": 49.30182,
+"lon": -124.20069,
+"tags": {
+"leisure": "marina",
+"name": "Beachcomber Marina",
+"phone": "+1-250-468-7222",
+"website": "http://parksville-qualicum.com/beachcomber-marina/"
+}
+},
+{
+"osm": "way/238918180",
+"lat": 49.05638,
+"lon": -122.87082,
+"tags": {
+"addr:housenumber": "12555",
+"addr:street": "Crescent Road",
+"email": "info@crescentbeachmarina.com",
+"leisure": "marina",
+"name": "Crescent Beach Marina",
+"operator": "Crescent Beach Marina & Boatyard",
+"phone": "+1-604-538-9666",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "bc_mosaic",
+"website": "https://www.cbmarina.ca"
+}
+},
+{
+"osm": "way/271662649",
+"lat": 48.10649,
+"lon": -122.7749,
+"tags": {
+"contact:phone": "+1-360-385-7031",
+"harbour": "yes",
+"leisure": "marina",
+"maxlength": "30",
+"name": "Port Townsend Boat Haven",
+"operator": "Port of Port Townsend",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"vhf": "66A",
+"website": "https://www.portofpt.com/boat_haven.htm"
+}
+},
+{
+"osm": "way/274721279",
+"lat": 48.58415,
+"lon": -124.40707,
+"tags": {
+"leisure": "marina",
+"name": "Pacheedah Shores"
+}
+},
+{
+"osm": "way/274721280",
+"lat": 48.58592,
+"lon": -124.40961,
+"tags": {
+"leisure": "marina",
+"name": "Port Renfrew Marina"
+}
+},
+{
+"osm": "way/286817195",
+"lat": 47.91157,
+"lon": -124.63671,
+"tags": {
+"leisure": "marina",
+"name": "Quileute Harbor Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/294057137",
+"lat": 47.64415,
+"lon": -122.31475,
+"tags": {
+"leisure": "marina",
+"name": "Queen City Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/294059338",
+"lat": 47.64549,
+"lon": -122.30961,
+"tags": {
+"leisure": "marina",
+"name": "Seattle Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/296113352",
+"lat": 47.65239,
+"lon": -122.32796,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "111",
+"addr:postcode": "98103",
+"addr:street": "North Northlake Way",
+"leisure": "marina",
+"name": "Lake Union SkyLaunch",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.seattleboat.com/Page.aspx/pageId/151094/Marina.aspx"
+}
+},
+{
+"osm": "way/296116294",
+"lat": 47.66027,
+"lon": -122.38336,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2100",
+"addr:postcode": "98199",
+"addr:state": "WA",
+"addr:street": "West Commodore Way",
+"industrial": "port",
+"landuse": "industrial",
+"leisure": "marina",
+"name": "Salmon Bay Marina",
+"operator": "Port of Seattle",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "http://www.salmonbaymarina.com/"
+}
+},
+{
+"osm": "way/297582983",
+"lat": 47.56953,
+"lon": -122.3486,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1001",
+"addr:postcode": "98134",
+"addr:state": "WA",
+"addr:street": "Klickitat Way Southwest",
+"leisure": "marina",
+"name": "Harbor Island Marina",
+"operator": "Port of Seattle",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.portseattle.org/Marinas/Harbor-Island-Marina/Pages/default.aspx"
+}
+},
+{
+"osm": "way/302360874",
+"lat": 48.28542,
+"lon": -122.63381,
+"tags": {
+"leisure": "marina",
+"name": "Oak Harbor Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/308674490",
+"lat": 48.60974,
+"lon": -123.15468,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Roche Harbor",
+"operator": "Roche Harbor Resort",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/327856817",
+"lat": 47.64996,
+"lon": -122.33081,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2321",
+"addr:postcode": "98103",
+"addr:street": "North Northlake Way",
+"building": "yes",
+"leisure": "marina",
+"name": "Puget Sound Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "King County GIS; Bing; local_knowledge"
+}
+},
+{
+"osm": "way/327856818",
+"lat": 47.64997,
+"lon": -122.32981,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2401",
+"addr:postcode": "98103",
+"addr:street": "North Northlake Way",
+"leisure": "marina",
+"name": "Seattle Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "Bing; local_knowledge",
+"source:addr:id": "773260"
+}
+},
+{
+"osm": "way/328507027",
+"lat": 48.65015,
+"lon": -123.55159,
+"tags": {
+"leisure": "marina",
+"name": "Mill Bay Marina"
+}
+},
+{
+"osm": "way/334212130",
+"lat": 48.50331,
+"lon": -122.60463,
+"tags": {
+"addr:city": "Anacortes",
+"addr:housenumber": "2415",
+"addr:postcode": "98221",
+"addr:state": "WA",
+"addr:street": "T Avenue",
+"leisure": "marina",
+"name": "Anacortes Marina"
+}
+},
+{
+"osm": "way/367294888",
+"lat": 48.01416,
+"lon": -122.17745,
+"tags": {
+"addr:city": "Everett",
+"addr:housenumber": "1871",
+"addr:postcode": "98201",
+"addr:state": "WA",
+"addr:street": "Ross Avenue",
+"fee": "yes",
+"internet_access": "no",
+"leisure": "marina",
+"name": "Dagmar's Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/372262458",
+"lat": 48.62597,
+"lon": -123.00298,
+"tags": {
+"leisure": "marina",
+"name": "Deer Harbor Boatworks"
+}
+},
+{
+"osm": "way/382988459",
+"lat": 48.69712,
+"lon": -123.54001,
+"tags": {
+"leisure": "marina",
+"name": "Arbutus Ridge Marine Facility"
+}
+},
+{
+"osm": "way/391510210",
+"lat": 49.27454,
+"lon": -123.10847,
+"tags": {
+"leisure": "marina",
+"name": "Pacific Boulevard Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/391511875",
+"lat": 49.37876,
+"lon": -123.33222,
+"tags": {
+"contact:email": "marina@ussc.ca",
+"contact:phone": "+1-604-947-0707",
+"leisure": "marina",
+"name": "Union Steamship Company Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.unionsteamshipmarina.com/"
+}
+},
+{
+"osm": "way/391512680",
+"lat": 49.15091,
+"lon": -123.69327,
+"tags": {
+"access": "private",
+"leisure": "marina",
+"name": "Royal Vancouver Yacht Club - Tugboat Island"
+}
+},
+{
+"osm": "way/391513212",
+"lat": 49.15001,
+"lon": -123.69821,
+"tags": {
+"leisure": "marina",
+"name": "Silva Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/391514523",
+"lat": 49.3534,
+"lon": -123.27011,
+"tags": {
+"leisure": "marina",
+"name": "Eagle Harbour Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/393293243",
+"lat": 47.6084,
+"lon": -122.2079,
+"tags": {
+"leisure": "marina",
+"name": "Meydenbauer Bay Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/393907176",
+"lat": 47.57439,
+"lon": -122.18915,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Newport Yacht Club",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/397157120",
+"lat": 47.66418,
+"lon": -122.91299,
+"tags": {
+"capacity": "80",
+"fee": "yes",
+"leisure": "marina",
+"name": "Home Port Marina at Pleasant Harbor",
+"power_supply": "yes",
+"sanitary_dump_station": "no",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/403554390",
+"lat": 47.34282,
+"lon": -122.73054,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "way/404795011",
+"lat": 48.53827,
+"lon": -123.01569,
+"tags": {
+"ele": "0",
+"gnis:feature_id": "1514914",
+"leisure": "marina",
+"name": "Port of Friday Harbor",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/413503305",
+"lat": 48.99665,
+"lon": -123.81348,
+"tags": {
+"contact:fax": "+1-250-924-6109",
+"contact:phone": "+1-250-245-1146",
+"contact:vhf": "66A",
+"leisure": "marina",
+"name": "Ladysmith Community Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.lmsmarina.ca/"
+}
+},
+{
+"osm": "way/413503307",
+"lat": 48.99899,
+"lon": -123.81498,
+"tags": {
+"leisure": "marina",
+"name": "Ladysmith Fisherman's Wharf and Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/413503308",
+"lat": 49.00658,
+"lon": -123.82664,
+"tags": {
+"leisure": "marina",
+"name": "Ladysmith Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/415373417",
+"lat": 48.85216,
+"lon": -123.49653,
+"tags": {
+"access": "private",
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/415373432",
+"lat": 48.85179,
+"lon": -123.49727,
+"tags": {
+"leisure": "marina",
+"name": "Ganges Centennial Harbour",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/416500481",
+"lat": 48.85416,
+"lon": -123.49752,
+"tags": {
+"leisure": "marina",
+"name": "Ganges Coast Guard Wharfhead",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/416500482",
+"lat": 48.85435,
+"lon": -123.49846,
+"tags": {
+"leisure": "marina",
+"name": "Ganges Kanaka Harbour",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/418327588",
+"lat": 48.77691,
+"lon": -123.27372,
+"tags": {
+"leisure": "marina",
+"name": "Port Browning Marina"
+}
+},
+{
+"osm": "way/432850106",
+"lat": 47.9969,
+"lon": -122.21899,
+"tags": {
+"leisure": "marina",
+"name": "Everett Marina",
+"operator": "Port of Everett",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/439424637",
+"lat": 47.33765,
+"lon": -122.82986,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "way/451736079",
+"lat": 48.77759,
+"lon": -123.268,
+"tags": {
+"leisure": "marina",
+"name": "Browning Harbour"
+}
+},
+{
+"osm": "way/454126817",
+"lat": 49.19187,
+"lon": -123.13538,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/454126819",
+"lat": 49.1863,
+"lon": -123.1381,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/468544663",
+"lat": 47.65709,
+"lon": -122.37979,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1900",
+"addr:postcode": "98119",
+"addr:state": "WA",
+"addr:street": "West Nickerson Street",
+"industrial": "port",
+"landuse": "industrial",
+"leisure": "marina",
+"name": "Port of Seattle Fishermen's Terminal",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"wikidata": "Q5454928"
+}
+},
+{
+"osm": "way/477418737",
+"lat": 49.6245,
+"lon": -124.01777,
+"tags": {
+"leisure": "marina",
+"name": "Headwater Marina",
+"operator": "Headwater Marina Ltd.",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/478356906",
+"lat": 47.64895,
+"lon": -122.29949,
+"tags": {
+"access": "yes",
+"addr:city": "Seattle",
+"addr:housenumber": "3710",
+"addr:postcode": "98195",
+"addr:street": "Montlake Boulevard Northeast",
+"leisure": "marina",
+"name": "Waterfront Activities Center",
+"note": "Washington Yacht Club / WYC",
+"operator": "University of Washington",
+"operator:abbr": "UW",
+"operator:type": "public",
+"operator:wikidata": "Q219563",
+"operator:wikipedia": "en:University of Washington",
+"phone": "+1-206-543-9433",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "King County GIS",
+"website": "https://www.washington.edu/ima/waterfront/"
+}
+},
+{
+"osm": "way/480346887",
+"lat": 47.30441,
+"lon": -122.51078,
+"tags": {
+"leisure": "marina",
+"name": "Breakwater Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://breakwatermarina.com/"
+}
+},
+{
+"osm": "way/509069396",
+"lat": 47.52103,
+"lon": -122.26079,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "9500",
+"addr:postcode": "98118",
+"addr:state": "WA",
+"addr:street": "Rainier Avenue South",
+"leisure": "marina",
+"name": "Spinnaker Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "King County GIS;data.seattle.gov"
+}
+},
+{
+"osm": "way/509069399",
+"lat": 47.52151,
+"lon": -122.26256,
+"tags": {
+"leisure": "marina",
+"name": "Parkshore Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/511173856",
+"lat": 47.64904,
+"lon": -122.33072,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2309",
+"addr:postcode": "98103",
+"addr:state": "WA",
+"addr:street": "North Northlake Way",
+"leisure": "marina",
+"name": "Dunato's Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "King County GIS",
+"waterway": "boatyard",
+"website": "https://www.dunato.com/"
+}
+},
+{
+"osm": "way/525495121",
+"lat": 49.70042,
+"lon": -123.14866,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/536842052",
+"lat": 49.20303,
+"lon": -123.14396,
+"tags": {
+"leisure": "marina",
+"name": "Milltown Marina & Boatyard",
+"operator": "Musqueam Capital Corporation",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/542372434",
+"lat": 50.09927,
+"lon": -125.02031,
+"tags": {
+"leisure": "marina",
+"name": "Gorge Harbour Government Wharf"
+}
+},
+{
+"osm": "way/547255966",
+"lat": 48.97815,
+"lon": -123.06659,
+"tags": {
+"leisure": "marina",
+"name": "Point Roberts Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/557489179",
+"lat": 47.56312,
+"lon": -122.26675,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "4500",
+"addr:postcode": "98118",
+"addr:state": "WA",
+"addr:street": "Lake Washington Boulevard South",
+"leisure": "marina",
+"name": "Lakewood Moorage",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.leschiandlakewood.com/"
+}
+},
+{
+"osm": "way/561056744",
+"lat": 49.29357,
+"lon": -123.13081,
+"tags": {
+"check_date": "2023-01-27",
+"leisure": "marina",
+"name": "Bayshore West Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/574616022",
+"lat": 47.75607,
+"lon": -122.26163,
+"tags": {
+"leisure": "marina",
+"name": "Harbour Village Marina"
+}
+},
+{
+"osm": "way/577867805",
+"lat": 47.56325,
+"lon": -122.62218,
+"tags": {
+"leisure": "marina",
+"name": "Bremerton Marina",
+"operator": "Port of Bremerton",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.portofbremerton.org/bremerton-marina"
+}
+},
+{
+"osm": "way/591415464",
+"lat": 49.53535,
+"lon": -123.7647,
+"tags": {
+"addr:housenumber": "5794",
+"addr:street": "Naylor Road",
+"leisure": "marina",
+"name": "Tillicum Bay Marina",
+"phone": "+1-604-885-2100"
+}
+},
+{
+"osm": "way/593471381",
+"lat": 47.54382,
+"lon": -122.63756,
+"tags": {
+"leisure": "marina",
+"name": "Port Orchard Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.portofbremerton.org/port-orchard-marina"
+}
+},
+{
+"osm": "way/593471382",
+"lat": 47.53176,
+"lon": -122.67245,
+"tags": {
+"addr:city": "Port Orchard",
+"addr:housenumber": "1343",
+"addr:postcode": "98366",
+"addr:state": "WA",
+"addr:street": "Southwest Bay Street",
+"leisure": "marina",
+"name": "Suldan's Boat Works",
+"phone": "+1-360-876-4435",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source_ref": "https://marinas.com/view/marina/55cl7d_Suldans_Boat_Works_Port_Orchard_WA_United_States"
+}
+},
+{
+"osm": "way/593471383",
+"lat": 47.53915,
+"lon": -122.6456,
+"tags": {
+"leisure": "marina",
+"name": "Port Orchard Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source_ref": "https://poyc.org/wp-content/uploads/2021/11/poyc4-1.png",
+"website": "https://poyc.org/"
+}
+},
+{
+"osm": "way/593471389",
+"lat": 47.54141,
+"lon": -122.64212,
+"tags": {
+"leisure": "marina",
+"name": "Sinclair Inlet Marina",
+"operator": "Madrona",
+"website": "https://madronamarinas.com/our-marinas/"
+}
+},
+{
+"osm": "way/594452448",
+"lat": 48.88358,
+"lon": -123.32588,
+"tags": {
+"leisure": "marina",
+"name": "Whaler Bay Dock",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "Local knowledge"
+}
+},
+{
+"osm": "way/609664030",
+"lat": 47.2434,
+"lon": -122.56207,
+"tags": {
+"addr:city": "University Place",
+"addr:housenumber": "1855",
+"addr:postcode": "98466",
+"addr:state": "WA",
+"addr:street": "East Day Island Boulevard West",
+"building": "yes",
+"leisure": "marina",
+"name": "Day Island Yacht Harbor"
+}
+},
+{
+"osm": "way/620533781",
+"lat": 47.39161,
+"lon": -122.46438,
+"tags": {
+"leisure": "marina",
+"name": "Quartermaster Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/621319875",
+"lat": 47.39359,
+"lon": -122.4645,
+"tags": {
+"addr:city": "Vashon",
+"addr:housenumber": "23428",
+"addr:postcode": "98070",
+"addr:state": "WA",
+"addr:street": "Vashon Highway Southwest",
+"leisure": "marina",
+"name": "Quartermaster Yatch Club",
+"operator": "Quartermaster Yatch Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://qycv.org/"
+}
+},
+{
+"osm": "way/626041785",
+"lat": 47.28086,
+"lon": -122.40191,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source_ref": "https://marinas.com/view/marina/x1cprr_Chinook_Landing_Marina_Tacoma_WA_United_States",
+"website": "https://www.puyalluptribalenterprises.com/marina/"
+}
+},
+{
+"osm": "way/628105248",
+"lat": 47.92256,
+"lon": -122.68643,
+"tags": {
+"addr:city": "Port Ludlow",
+"addr:housenumber": "1",
+"addr:postcode": "98365",
+"addr:state": "WA",
+"addr:street": "Gull Drive",
+"capacity": "300",
+"leisure": "marina",
+"name": "Port Ludlow Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/653706727",
+"lat": 47.39681,
+"lon": -122.32778,
+"tags": {
+"building": "yes",
+"leisure": "marina",
+"name": "Des Moines Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/659271425",
+"lat": 48.39845,
+"lon": -122.62771,
+"tags": {
+"leisure": "marina",
+"name": "Deception Pass Marina"
+}
+},
+{
+"osm": "way/674312803",
+"lat": 48.79929,
+"lon": -123.60228,
+"tags": {
+"leisure": "marina",
+"name": "Cove Yachts"
+}
+},
+{
+"osm": "way/674316911",
+"lat": 48.79669,
+"lon": -123.60193,
+"tags": {
+"boat": "permissive",
+"fee": "yes",
+"kayak_rental": "yes",
+"leisure": "marina",
+"name": "Maple Bay Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "no"
+}
+},
+{
+"osm": "way/674580300",
+"lat": 47.37207,
+"lon": -122.45426,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Dockton Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/682005892",
+"lat": 49.17752,
+"lon": -123.941,
+"tags": {
+"capacity": "400",
+"leisure": "marina",
+"name": "Nanaimo Yacht Club",
+"operator": "Nanaimo Yacht Club",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.nanaimoyc.ca/"
+}
+},
+{
+"osm": "way/725226484",
+"lat": 49.15246,
+"lon": -124.79367,
+"tags": {
+"addr:housenumber": "2011",
+"addr:postcode": "V0R 2B0",
+"addr:street": "Franklin River Rd",
+"backcountry": "no",
+"cabins": "yes",
+"camp_site": "serviced",
+"check_date": "2026-06-08",
+"check_date:opening_hours": "2026-06-08",
+"fee": "yes",
+"laundry": "yes",
+"leisure": "marina",
+"motor_vehicle": "yes",
+"motorhome": "yes",
+"name": "China Creek Campground and Marina",
+"opening_hours": "Mo-Su 08:00-19:00",
+"operator": "Port Alberni Harbour Authority",
+"phone": "+1-250-723-9812",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"tents": "yes",
+"tourism": "camp_site",
+"website": "https://campchinacreek.com/",
+"website:map": "https://campchinacreek.com/wp-content/uploads/2024/03/CCCM-Rates-Map-2024.pdf"
+}
+},
+{
+"osm": "way/793106202",
+"lat": 49.08509,
+"lon": -123.1142,
+"tags": {
+"leisure": "marina",
+"name": "Ladner Reach Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/854264855",
+"lat": 48.55628,
+"lon": -124.41534,
+"tags": {
+"leisure": "marina",
+"name": "Pacific Gateway Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/878740527",
+"lat": 48.89194,
+"lon": -123.39112,
+"tags": {
+"addr:housenumber": "3451",
+"addr:street": "Montague Road",
+"leisure": "marina",
+"name": "Montague Harbour Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "local knowledge",
+"website": "https://montagueharbour.com/"
+}
+},
+{
+"osm": "way/978523368",
+"lat": 48.51327,
+"lon": -122.60615,
+"tags": {
+"leisure": "marina",
+"name": "Cap Sante Boat Haven"
+}
+},
+{
+"osm": "way/982171301",
+"lat": 49.83285,
+"lon": -124.52906,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1055767063",
+"lat": 47.51884,
+"lon": -122.30757,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1063432684",
+"lat": 49.45717,
+"lon": -122.86995,
+"tags": {
+"leisure": "marina",
+"name": "Iron Bay Outstation",
+"operator": "Deep Cove Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1063435633",
+"lat": 49.46199,
+"lon": -122.88621,
+"tags": {
+"access": "private",
+"alt_name": "Wigwam Inn Station",
+"leisure": "marina",
+"name": "Wigwam Inn Offshore Station",
+"operator": "Royal Vancouver Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.royalvan.com/wigwaminn"
+}
+},
+{
+"osm": "way/1063436022",
+"lat": 49.44947,
+"lon": -122.87996,
+"tags": {
+"leisure": "marina",
+"name": "Clementine Outstation",
+"operator": "Burrard Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://burrardyachtclub.com/outstations"
+}
+},
+{
+"osm": "way/1066970175",
+"lat": 48.4976,
+"lon": -122.60043,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1082346140",
+"lat": 49.27251,
+"lon": -123.10488,
+"tags": {
+"addr:housenumber": "1495",
+"addr:street": "Ontario Street",
+"leisure": "marina",
+"name": "Creekside Paddeling Centre",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1088256806",
+"lat": 48.36745,
+"lon": -124.61131,
+"tags": {
+"area": "yes",
+"electrical_hookup": "fee",
+"fuel": "yes",
+"leisure": "marina",
+"name": "Makah Marina",
+"opening_hours": "24/7",
+"ref": "690",
+"sanitary_dump_station": "yes",
+"sanitary_dump_station:fee": "yes",
+"sanitary_dump_station:limit": "100 foot boats",
+"sanitary_dump_station:pump-out": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"shower": "fee",
+"website": "https://makah.com/activities/marina/"
+}
+},
+{
+"osm": "way/1102788702",
+"lat": 49.53167,
+"lon": -123.38719,
+"tags": {
+"leisure": "marina",
+"name": "Ekins Point",
+"operator": "Thunderbird Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.thunderbirdyachtclub.org/ekin-s-point"
+}
+},
+{
+"osm": "way/1102790591",
+"lat": 49.53424,
+"lon": -123.38239,
+"tags": {
+"leisure": "marina",
+"name": "Ekins Point Outstation",
+"operator": "Burrard Yacht Club",
+"operator:website": "https://www.burrardyachtclub.com/",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.burrardyachtclub.com/outstations"
+}
+},
+{
+"osm": "way/1103684606",
+"lat": 49.35668,
+"lon": -123.27298,
+"tags": {
+"leisure": "marina",
+"name": "West Vancouver Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1103684607",
+"lat": 49.35551,
+"lon": -123.27577,
+"tags": {
+"leisure": "marina",
+"name": "West Vancouver Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1103684608",
+"lat": 49.35705,
+"lon": -123.2695,
+"tags": {
+"leisure": "marina",
+"name": "Thunderbird Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1168311710",
+"lat": 47.90632,
+"lon": -122.58764,
+"tags": {
+"leisure": "marina",
+"name": "Driftwood Key Harbormaster Office",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1213379622",
+"lat": 48.22215,
+"lon": -122.6878,
+"tags": {
+"charge": "Overnight May 1 to Sep 30: $1/foot;Overnight Oct 1 to Apr 30: $0.50/foot;1-29 feet: $5/3 hours;30-50 feet: $10/3 hours;>50 feet: $20/3 hours",
+"fee": "yes",
+"leisure": "marina",
+"name": "Coupeville Wharf",
+"operator": "Port of Coupeville",
+"payment:cash": "yes",
+"payment:credit_cards": "yes",
+"payment:debit_cards": "yes",
+"payment:mastercard": "yes",
+"payment:visa": "yes",
+"power_supply": "no",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "mooring",
+"vhf": "68"
+}
+},
+{
+"osm": "way/1213380414",
+"lat": 48.0387,
+"lon": -122.40303,
+"tags": {
+"fee": "yes",
+"internet_access": "wlan",
+"internet_access:fee": "no",
+"leisure": "marina",
+"name": "Langley Marina",
+"operator": "Port of South Whidbey",
+"phone": "+1-360-221-1120",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"vhf": "66A",
+"website": "https://www.portofsouthwhidbey.com/langley_harbor.htm"
+}
+},
+{
+"osm": "way/1227600863",
+"lat": 49.18165,
+"lon": -123.14139,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1235216484",
+"lat": 47.54025,
+"lon": -122.64408,
+"tags": {
+"leisure": "marina",
+"name": "Port Orchard Railway Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.portorchardrailwaymarina.com/index.php"
+}
+},
+{
+"osm": "way/1235218141",
+"lat": 47.53813,
+"lon": -122.64775,
+"tags": {
+"leisure": "marina",
+"name": "Yachtfish Marine",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://yachtfishmarine.com/"
+}
+},
+{
+"osm": "way/1235506125",
+"lat": 47.5312,
+"lon": -122.67384,
+"tags": {
+"addr:city": "Port Orchard",
+"addr:housenumber": "1595",
+"addr:postcode": "98366",
+"addr:state": "WA",
+"addr:street": "Southwest Bay Street",
+"leisure": "marina",
+"name": "Kitsap Marina",
+"phone": "+1-360-895-2193",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.kitsapmarina.com/"
+}
+},
+{
+"osm": "way/1254791598",
+"lat": 49.23225,
+"lon": -124.81371,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1259289317",
+"lat": 49.1902,
+"lon": -123.13641,
+"tags": {
+"leisure": "marina",
+"name": "Richmond Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1271300803",
+"lat": 49.37994,
+"lon": -123.33035,
+"tags": {
+"contact:phone": "+1-604-947-9710",
+"leisure": "marina",
+"name": "Bowen Island Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "http://bowen-island.com/"
+}
+},
+{
+"osm": "way/1289255737",
+"lat": 47.61615,
+"lon": -122.5132,
+"tags": {
+"addr:housenumber": "5834",
+"addr:street": "Ward Avenue Northeast",
+"leisure": "marina",
+"name": "Eagle Harbor Marina",
+"phone": "+1-206-842-4003",
+"vhf": "66",
+"website": "https://www.eagleharbormarina.com/"
+}
+},
+{
+"osm": "way/1306658714",
+"lat": 49.43729,
+"lon": -123.71302,
+"tags": {
+"leisure": "marina",
+"name": "Port Stalashen Marina",
+"website": "https://portstalashen.com/"
+}
+},
+{
+"osm": "way/1364870533",
+"lat": 47.72657,
+"lon": -122.64402,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina_no_facilities",
+"seamark:type": "harbour",
+"source": "microsoft/BuildingFootprints"
+}
+},
+{
+"osm": "way/1366701387",
+"lat": 47.73361,
+"lon": -122.64748,
+"tags": {
+"building": "yes",
+"building:levels": "1",
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1368163275",
+"lat": 48.00246,
+"lon": -122.22085,
+"tags": {
+"leisure": "marina",
+"name": "12th Street Marina",
+"operator": "Port of Everett",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1368163276",
+"lat": 48.03323,
+"lon": -122.18615,
+"tags": {
+"leisure": "marina",
+"name": "Seacrest Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.seacrestmarina.com/"
+}
+},
+{
+"osm": "way/1385949501",
+"lat": 49.68366,
+"lon": -123.16283,
+"tags": {
+"leisure": "marina",
+"name": "Harbour Air Seaplanes Squamish",
+"operator": "Harbour Air Seaplanes",
+"operator:type": "business",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1388379247",
+"lat": 49.18027,
+"lon": -123.92941,
+"tags": {
+"fee": "yes",
+"landuse": "harbour",
+"leisure": "marina",
+"name": "Saysutshun Newcastle Island Docks",
+"power_supply": "no",
+"seamark:harbour:category": "marina_no_facilities",
+"seamark:type": "harbour",
+"website": "https://newcastleisland.ca/moorage-info"
+}
+},
+{
+"osm": "way/1393419841",
+"lat": 50.03353,
+"lon": -125.24306,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Discovery Harbour Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"vhf": "66A"
+}
+},
+{
+"osm": "way/1396699856",
+"lat": 49.69238,
+"lon": -124.9922,
+"tags": {
+"leisure": "marina",
+"name": "Courtenay Slough Marina",
+"phone": "+1 250-339-6041",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1419293665",
+"lat": 49.1631,
+"lon": -122.52564,
+"tags": {
+"leisure": "marina",
+"name": "McIvor's Landing",
+"operator": "Fisheries and Oceans Canada",
+"operator:type": "government",
+"ref": "6098",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1421600202",
+"lat": 48.98239,
+"lon": -123.67058,
+"tags": {
+"leisure": "marina",
+"name": "Telegraph Harbour Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1432192131",
+"lat": 49.47501,
+"lon": -123.37278,
+"tags": {
+"leisure": "marina",
+"name": "West Vancouver Yacht Station",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1432192132",
+"lat": 49.4794,
+"lon": -123.37908,
+"tags": {
+"leisure": "marina",
+"name": "Center Bay Yacht Station",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1432192133",
+"lat": 49.46938,
+"lon": -123.38622,
+"tags": {
+"leisure": "marina",
+"name": "Royal Vancouver Yacht Station",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1469849255",
+"lat": 47.73291,
+"lon": -122.64646,
+"tags": {
+"building": "yes",
+"building:levels": "1",
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1472819558",
+"lat": 49.06664,
+"lon": -122.84349,
+"tags": {
+"leisure": "marina",
+"name": "Ward’s Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1482671881",
+"lat": 48.49117,
+"lon": -122.67886,
+"tags": {
+"addr:city": "Anacortes",
+"addr:housenumber": "2400",
+"addr:postcode": "98221",
+"addr:state": "WA",
+"addr:street": "Skyline Way",
+"leisure": "marina",
+"name": "Flounder Beach Yacht Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.flounderbayyc.com"
+}
+},
+{
+"osm": "way/1498094142",
+"lat": 49.58455,
+"lon": -123.22658,
+"tags": {
+"leisure": "marina",
+"name": "Oliver's Landing Boat & Kayak Club",
+"operator": "Oliver's Landing Boat & Kayak Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1502368175",
+"lat": 49.20184,
+"lon": -122.64298,
+"tags": {
+"leisure": "marina",
+"name": "Grants Landing Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1511190163",
+"lat": 47.61932,
+"lon": -122.51971,
+"tags": {
+"leisure": "marina",
+"name": "Dave Ullin Open Water Marina",
+"start_date": "2010",
+"website": "https://www.bainbridgewa.gov/1467/Dave-Ullin-Open-Water-Marina"
+}
+},
+{
+"osm": "way/1532549910",
+"lat": 47.32863,
+"lon": -122.95477,
+"tags": {
+"leisure": "marina"
+}
+},
+{
+"osm": "way/1539884857",
+"lat": 47.66026,
+"lon": -122.37244,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "1115",
+"addr:postcode": "98107",
+"addr:state": "WA",
+"addr:street": "Northwest 45th Street",
+"leisure": "marina",
+"name": "Ballard Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1548057542",
+"lat": 48.87817,
+"lon": -125.04678,
+"tags": {
+"addr:city": "Sarita",
+"addr:postcode": "V0R 1B0",
+"addr:province": "BC",
+"addr:street": "Sugsaw Main",
+"fee": "yes",
+"leisure": "marina",
+"name": "Poett Nook Marina & Campground",
+"phone": "+1-250-720-9572",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"website": "https://www.poettnook.com/"
+}
+},
+{
+"osm": "way/1555167343",
+"lat": 49.27267,
+"lon": -123.13431,
+"tags": {
+"capacity": "10",
+"leisure": "marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "way/1587209386",
+"lat": 49.11598,
+"lon": -123.06293,
+"tags": {
+"leisure": "marina",
+"name": "Riverhouse Marina",
+"operator": "Riverhouse Marina Ltd.",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour"
+}
+},
+{
+"osm": "relation/539354",
+"lat": 48.51327,
+"lon": -122.60615,
+"tags": {
+"contact:email": "marina@portofanacortes.com",
+"contact:facebook": "PortOfAnacortes",
+"contact:fax": "+1 360 299-0998",
+"contact:linkedin": "https://linkedin.com/company/port-of-anacortes",
+"contact:phone": "+1-360-293-0694",
+"contact:vhf": "66A",
+"contact:website": "https://portofanacortes.com/marina/",
+"leisure": "marina",
+"name": "Cap Sante Boat Haven",
+"opening_hours": "08:00-17:00",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/539810",
+"lat": 47.68216,
+"lon": -122.40783,
+"tags": {
+"ele": "-2",
+"gnis:feature_id": "1510740",
+"leisure": "marina",
+"name": "Shilshole Bay Marina",
+"operator": "Port of Seattle",
+"phone": "+1-206-787-3006",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "PGS,yahoo_wms,knowledge",
+"type": "multipolygon",
+"vhf": "17",
+"website": "https://www.portseattle.org/seaport/marinas/shilshole/",
+"wikidata": "Q117019568"
+}
+},
+{
+"osm": "relation/812614",
+"lat": 47.60996,
+"lon": -122.34697,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2203",
+"addr:postcode": "98121",
+"addr:state": "WA",
+"addr:street": "Alaskan Way",
+"alt_name": "Bell Harbor",
+"leisure": "marina",
+"name": "Bell Street Marina",
+"opening_hours": "Mo-Su 07:10-22:00",
+"operator": "Port of Seattle",
+"phone": "+1-206-787-3952",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://www.portseattle.org/maritime/bell-harbor-marina"
+}
+},
+{
+"osm": "relation/1242662",
+"lat": 47.62889,
+"lon": -122.39215,
+"tags": {
+"addr:city": "Seattle",
+"addr:housenumber": "2601",
+"addr:postcode": "98199",
+"addr:state": "WA",
+"addr:street": "West Marina Place",
+"leisure": "marina",
+"name": "Elliott Bay Marina",
+"type": "multipolygon",
+"wikidata": "Q5365619"
+}
+},
+{
+"osm": "relation/2571457",
+"lat": 48.66582,
+"lon": -123.409,
+"tags": {
+"leisure": "marina",
+"name": "All Bay Marine",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571458",
+"lat": 48.57179,
+"lon": -123.46342,
+"tags": {
+"leisure": "marina",
+"name": "Anglers Anchorage Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571459",
+"lat": 48.66645,
+"lon": -123.40776,
+"tags": {
+"leisure": "marina",
+"name": "Bosun's Landing Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571460",
+"lat": 48.57693,
+"lon": -123.46643,
+"tags": {
+"leisure": "marina",
+"name": "Brentwood Bay Lodge Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571461",
+"lat": 48.42385,
+"lon": -123.39683,
+"tags": {
+"leisure": "marina",
+"name": "CFB Esquimalt Power Boat Club",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571462",
+"lat": 48.43855,
+"lon": -123.43269,
+"tags": {
+"leisure": "marina",
+"name": "Canadian Forces Sailing Association",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571463",
+"lat": 48.4297,
+"lon": -123.37159,
+"tags": {
+"leisure": "marina",
+"name": "Canoe Brewpub Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571464",
+"lat": 48.68305,
+"lon": -123.40299,
+"tags": {
+"leisure": "marina",
+"name": "Canoe Cove Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571465",
+"lat": 48.67176,
+"lon": -123.41891,
+"tags": {
+"leisure": "marina",
+"name": "Capital City Yacht Club",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571466",
+"lat": 48.42181,
+"lon": -123.36955,
+"tags": {
+"leisure": "marina",
+"name": "Causeway Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571467",
+"lat": 48.67966,
+"lon": -123.41704,
+"tags": {
+"leisure": "marina",
+"name": "Cedar Grove Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571468",
+"lat": 48.42297,
+"lon": -123.37925,
+"tags": {
+"leisure": "marina",
+"name": "Coast Victoria Harbourside Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571469",
+"lat": 48.67994,
+"lon": -123.47769,
+"tags": {
+"leisure": "marina",
+"name": "Deep Cove Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571470",
+"lat": 48.4232,
+"lon": -123.38332,
+"tags": {
+"addr:housenumber": "1",
+"addr:street": "Dallas Road",
+"leisure": "marina",
+"name": "Fisherman's Wharf Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571471",
+"lat": 48.49734,
+"lon": -123.55243,
+"tags": {
+"leisure": "marina",
+"name": "Goldstream Boathouse Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571472",
+"lat": 48.42746,
+"lon": -123.39776,
+"tags": {
+"leisure": "marina",
+"name": "Hidden Harbour Marine Centre",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571473",
+"lat": 48.42764,
+"lon": -123.37145,
+"tags": {
+"leisure": "marina",
+"name": "Johnson Street Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571475",
+"lat": 48.66892,
+"lon": -123.41317,
+"tags": {
+"leisure": "marina",
+"name": "Marina Park Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571476",
+"lat": 48.42917,
+"lon": -123.3715,
+"tags": {
+"leisure": "marina",
+"name": "Mermaid Wharf Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571477",
+"lat": 48.67642,
+"lon": -123.41703,
+"tags": {
+"leisure": "marina",
+"name": "North Saanich Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571479",
+"lat": 48.42337,
+"lon": -123.3787,
+"tags": {
+"addr:housenumber": "640",
+"addr:street": "Montreal Street",
+"leisure": "marina",
+"name": "Pier One Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571480",
+"lat": 48.66623,
+"lon": -123.40808,
+"tags": {
+"leisure": "marina",
+"name": "Pocket Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571481",
+"lat": 48.57772,
+"lon": -123.4673,
+"tags": {
+"leisure": "marina",
+"name": "Portside Marina",
+"phone": "+1-250-652-2211",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571482",
+"lat": 48.65269,
+"lon": -123.39382,
+"tags": {
+"leisure": "marina",
+"name": "Port Sidney Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571483",
+"lat": 48.66719,
+"lon": -123.40651,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571485",
+"lat": 48.45237,
+"lon": -123.29507,
+"tags": {
+"leisure": "marina",
+"name": "Royal Victoria Yacht Club - Cadboro Bay",
+"seamark:small_craft_facility:category": "nautical_club",
+"seamark:type": "small_craft_facility",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571486",
+"lat": 48.68027,
+"lon": -123.41603,
+"tags": {
+"leisure": "marina",
+"name": "Royal Victoria Yacht Club - Tsehum Haven",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571487",
+"lat": 48.42781,
+"lon": -123.39707,
+"tags": {
+"leisure": "marina",
+"name": "Sailor's Cove Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571488",
+"lat": 48.42276,
+"lon": -123.37015,
+"tags": {
+"addr:housenumber": "814",
+"addr:street": "Wharf Street",
+"leisure": "marina",
+"name": "Ship Point Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571489",
+"lat": 48.66681,
+"lon": -123.4073,
+"tags": {
+"leisure": "marina",
+"name": "Vector Yacht Services Ltd & The Boatyard",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571490",
+"lat": 48.66742,
+"lon": -123.4079,
+"tags": {
+"leisure": "marina",
+"name": "Tsehum Harbour Authority",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571491",
+"lat": 48.66906,
+"lon": -123.40585,
+"tags": {
+"leisure": "marina",
+"name": "Van Isle Marina",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571492",
+"lat": 48.43037,
+"lon": -123.37143,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Village Marina",
+"operator": "Victoria International Marina",
+"phone": "+1-778-432-0477",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571493",
+"lat": 48.42676,
+"lon": -123.39649,
+"tags": {
+"leisure": "marina",
+"name": "Westbay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571494",
+"lat": 48.68053,
+"lon": -123.41402,
+"tags": {
+"leisure": "marina",
+"name": "Westport Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571495",
+"lat": 48.42513,
+"lon": -123.37105,
+"tags": {
+"addr:housenumber": "1104",
+"addr:street": "Wharf Street",
+"leisure": "marina",
+"name": "Wharf Street Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571496",
+"lat": 48.42362,
+"lon": -123.38574,
+"tags": {
+"landuse": "military",
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2571498",
+"lat": 48.66603,
+"lon": -123.40851,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573549",
+"lat": 48.32951,
+"lon": -123.63322,
+"tags": {
+"leisure": "marina",
+"name": "Becher Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573550",
+"lat": 48.33695,
+"lon": -123.60281,
+"tags": {
+"leisure": "marina",
+"name": "Cheanuh Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573551",
+"lat": 48.36664,
+"lon": -123.72881,
+"tags": {
+"leisure": "marina",
+"name": "Jock's Dock",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573552",
+"lat": 48.37638,
+"lon": -123.71556,
+"tags": {
+"leisure": "marina",
+"name": "Mariner's Village Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573553",
+"lat": 48.36599,
+"lon": -123.72909,
+"tags": {
+"leisure": "marina",
+"name": "Sooke Harbour Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573554",
+"lat": 48.38843,
+"lon": -123.66411,
+"tags": {
+"leisure": "marina",
+"name": "Sunny Shores Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573555",
+"lat": 48.37006,
+"lon": -123.72587,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573556",
+"lat": 48.37367,
+"lon": -123.72032,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2573557",
+"lat": 48.37387,
+"lon": -123.71917,
+"tags": {
+"leisure": "marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2721416",
+"lat": 49.66952,
+"lon": -124.92835,
+"tags": {
+"leisure": "marina",
+"name": "Comox Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/2724625",
+"lat": 49.34972,
+"lon": -124.35721,
+"tags": {
+"leisure": "marina",
+"name": "French Creek Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/3435814",
+"lat": 49.88963,
+"lon": -125.12689,
+"tags": {
+"leisure": "marina",
+"name": "Salmon Point Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/3436031",
+"lat": 49.87106,
+"lon": -125.11727,
+"tags": {
+"leisure": "marina",
+"name": "Pacific Playgrounds Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/3464002",
+"lat": 49.28694,
+"lon": -124.13573,
+"tags": {
+"leisure": "marina",
+"name": "Schooner Cove Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/3829217",
+"lat": 47.79495,
+"lon": -122.49812,
+"tags": {
+"harbour": "yes",
+"leisure": "marina",
+"name": "Port of Kingston",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"vhf": "65",
+"website": "https://portofkingston.org/"
+}
+},
+{
+"osm": "relation/5583318",
+"lat": 48.10194,
+"lon": -122.88364,
+"tags": {
+"leisure": "marina",
+"name": "Cape George Colony Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5753478",
+"lat": 49.16746,
+"lon": -123.93418,
+"tags": {
+"leisure": "marina",
+"name": "Boat Basin",
+"operator": "Nanaimo Port Authority",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5753479",
+"lat": 49.16895,
+"lon": -123.93291,
+"tags": {
+"addr:housenumber": "304",
+"addr:street": "Front Street",
+"leisure": "marina",
+"name": "W.E. Mills Landing & Marina",
+"operator": "Nanaimo Port Authority",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5844408",
+"lat": 48.85585,
+"lon": -123.49951,
+"tags": {
+"leisure": "marina",
+"name": "Ganges Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5844413",
+"lat": 48.74889,
+"lon": -123.54935,
+"tags": {
+"leisure": "marina",
+"name": "Musgrave Landing Estates Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5844419",
+"lat": 48.84721,
+"lon": -123.43593,
+"tags": {
+"access": "private",
+"leisure": "marina",
+"name": "Royal Vancouver Yacht Club - Scott Point",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5844420",
+"lat": 48.84545,
+"lon": -123.48921,
+"tags": {
+"leisure": "marina",
+"name": "Salt Spring Island Sailing Club",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5844421",
+"lat": 48.8582,
+"lon": -123.50004,
+"tags": {
+"leisure": "marina",
+"name": "Salt Spring Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/5863068",
+"lat": 49.2751,
+"lon": -123.13818,
+"tags": {
+"leisure": "marina",
+"name": "Burrard Civic Marina",
+"operator": "Vancouver Board of Parks and Recreation",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://vancouver.ca/streets-transportation/burrard-civic-marina.aspx",
+"website:map": "https://vancouver.ca/streets-transportation/burrard-civic-marina-map.aspx"
+}
+},
+{
+"osm": "relation/7160446",
+"lat": 47.62977,
+"lon": -122.33938,
+"tags": {
+"addr:housenumber": "1200",
+"addr:postcode": "98109",
+"addr:street": "Westlake Avenue North",
+"leisure": "marina",
+"name": "AGC Marina",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/7174147",
+"lat": 47.64681,
+"lon": -122.33216,
+"tags": {
+"access": "private",
+"addr:city": "Seattle",
+"addr:housenumber": "2143",
+"addr:postcode": "98103",
+"addr:street": "North Northlake Way",
+"leisure": "marina",
+"name": "Gas Works Park Marina",
+"sanitary_dump_station": "public",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "data.seattle.gov;Bing",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/7560393",
+"lat": 49.18813,
+"lon": -123.94773,
+"tags": {
+"leisure": "marina",
+"name": "Stones Marina & Boatyard",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/7560394",
+"lat": 49.17913,
+"lon": -123.94244,
+"tags": {
+"fee": "yes",
+"leisure": "marina",
+"name": "Townsite Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/8317000",
+"lat": 49.18383,
+"lon": -123.94509,
+"tags": {
+"leisure": "marina",
+"name": "Newcastle Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://www.newcastlemarina.ca/"
+}
+},
+{
+"osm": "relation/8330514",
+"lat": 49.29953,
+"lon": -123.02829,
+"tags": {
+"addr:housenumber": "1681",
+"addr:street": "Columbia Street",
+"leisure": "marina",
+"name": "Lynnwood Marina",
+"phone": "+1-604-985-1533",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://www.lynnwoodmarina.com/"
+}
+},
+{
+"osm": "relation/8332975",
+"lat": 48.77077,
+"lon": -123.31318,
+"tags": {
+"leisure": "marina",
+"name": "Thieves Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/8335961",
+"lat": 48.7478,
+"lon": -123.2292,
+"tags": {
+"capacity": "110",
+"fee": "yes",
+"leisure": "marina",
+"name": "Poets Cove Marina",
+"operator": "Aldesta Hotels & Resorts",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/8340200",
+"lat": 48.79943,
+"lon": -123.30986,
+"tags": {
+"leisure": "marina",
+"name": "Otter Bay Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "http://www.otterbaymarina.ca/"
+}
+},
+{
+"osm": "relation/8349823",
+"lat": 49.14854,
+"lon": -123.69691,
+"tags": {
+"leisure": "marina",
+"name": "Page’s Resort & Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/8349824",
+"lat": 49.15078,
+"lon": -123.6994,
+"tags": {
+"leisure": "marina",
+"name": "Silva Bay Boatel",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/8438305",
+"lat": 48.4268,
+"lon": -123.38309,
+"tags": {
+"addr:city": "Victoria",
+"addr:housenumber": "1",
+"addr:postcode": "V9A 7J9",
+"addr:province": "British Columbia",
+"addr:street": "Cooperage Place",
+"capacity": "28+",
+"description": "World-class, custom-built moorage for yachts over 20m (65′) LOA. Sets the standard in upscale security and safety, amenities, concierge services and crew facilities. A sanctuary at the gateway to British Columbia’s Pacific Northwest and Inside Passage.",
+"email": "info@vimarina.ca",
+"fee": "yes",
+"internet_access": "yes",
+"leisure": "marina",
+"name": "Victoria International Marina",
+"note": "Access restricted to vessels over 20m. Strict harbour traffic procedures in effect, please contact the marina office for information before attempting to approach/access the marina.",
+"operator": "Community Marine Concepts Ltd.",
+"phone": "+1-778-432-0477",
+"power_supply": "yes",
+"sanitary_dump_station": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"short_name": "VIM",
+"type": "multipolygon",
+"vhf": "68",
+"website": "https://vimarina.ca/"
+}
+},
+{
+"osm": "relation/9852006",
+"lat": 49.18523,
+"lon": -123.94576,
+"tags": {
+"leisure": "marina",
+"name": "Anchorage Marina Village",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/11981434",
+"lat": 50.02753,
+"lon": -125.24083,
+"tags": {
+"leisure": "marina",
+"name": "The Coast Marina Campbell River",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/13312646",
+"lat": 47.1647,
+"lon": -122.80895,
+"tags": {
+"leisure": "marina",
+"name": "Zittel's Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/16146272",
+"lat": 49.37684,
+"lon": -123.27389,
+"tags": {
+"leisure": "marina",
+"name": "Sewell's Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://www.sewellsmarina.com/"
+}
+},
+{
+"osm": "relation/17038444",
+"lat": 47.66244,
+"lon": -122.9169,
+"tags": {
+"leisure": "marina",
+"name": "Pleasant Harbor Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://pleasantharbormarina.com/marina/"
+}
+},
+{
+"osm": "relation/18051670",
+"lat": 47.14066,
+"lon": -122.90453,
+"tags": {
+"addr:city": "Olympia",
+"addr:housenumber": "312",
+"addr:postcode": "98506",
+"addr:state": "WA",
+"addr:street": "73rd Avenue Northeast",
+"leisure": "marina",
+"name": "Boston Harbor Marina",
+"operator": "Boston Harbor Marina",
+"power_supply": "yes",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"source": "esri_USDOT_ThurstonWA",
+"type": "multipolygon",
+"website": "https://www.bostonharbormarina.com/"
+}
+},
+{
+"osm": "relation/20082236",
+"lat": 48.02015,
+"lon": -122.32278,
+"tags": {
+"leisure": "marina",
+"name": "Hat Island Marina",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon"
+}
+},
+{
+"osm": "relation/20400403",
+"lat": 46.90772,
+"lon": -124.1078,
+"tags": {
+"gnis:feature_id": "2610274",
+"leisure": "marina",
+"name": "Westport Marina",
+"operator": "Port of Grays Harbor",
+"seamark:harbour:category": "marina",
+"seamark:type": "harbour",
+"type": "multipolygon",
+"website": "https://www.portofgraysharbor.com/westport-marina-info-and-rates"
+}
+}
+],
+"fuel": [
+{
+"osm": "node/319644438",
+"lat": 47.99809,
+"lon": -122.22303,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/1358036297",
+"lat": 49.67017,
+"lon": -124.92952,
+"tags": {
+"name": "Gas N Go Marine",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/1731281907",
+"lat": 47.62784,
+"lon": -122.39183,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel",
+"wheelchair": "yes"
+}
+},
+{
+"osm": "node/3684869126",
+"lat": 47.80172,
+"lon": -122.86678,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/4070523792",
+"lat": 48.53648,
+"lon": -123.01514,
+"tags": {
+"brand": "Shell",
+"brand:wikidata": "Q110716465",
+"name": "Shell",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/4360850392",
+"lat": 49.16845,
+"lon": -123.93387,
+"tags": {
+"name": "Petro-Canada",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/5237345867",
+"lat": 49.29458,
+"lon": -123.11825,
+"tags": {
+"addr:city": "Vancouver",
+"addr:province": "BC",
+"amenity": "fuel",
+"brand": "Chevron",
+"brand:wikidata": "Q319642",
+"name": "Chevron",
+"operator": "Chevron",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/6172495383",
+"lat": 48.39839,
+"lon": -122.62788,
+"tags": {
+"name": "Marine Gas",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/6315115851",
+"lat": 48.79549,
+"lon": -123.60029,
+"tags": {
+"fixme": "fuel:Mid_grade_diesel,_mid_grade_gas,_propane, fuel:Oil",
+"name": "Maple Bay Marina Fuel Dock",
+"opening_hours": "Jul,Aug 08:00-19:30; Mar,Apr,May,Oct 09:00-17:00; Jun,Sep 08:00-18:00; Nov,Dec,Jan,Feb 09:00-16:00",
+"operator": "Maple Bay Marina",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/7423938933",
+"lat": 48.50207,
+"lon": -122.60491,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/8103616177",
+"lat": 48.68834,
+"lon": -122.95993,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/8174711994",
+"lat": 48.89192,
+"lon": -123.39169,
+"tags": {
+"name": "Montague Harbour Marina",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/8729303906",
+"lat": 47.66185,
+"lon": -122.91784,
+"tags": {
+"operator": "Pleasant Harbor Marina",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/9508447808",
+"lat": 47.30473,
+"lon": -122.51124,
+"tags": {
+"name": "Chevron",
+"operator": "Chevron",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/11464518446",
+"lat": 47.54336,
+"lon": -122.63924,
+"tags": {
+"amenity": "fuel",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/11741789606",
+"lat": 47.92249,
+"lon": -122.68435,
+"tags": {
+"operator": "Port Ludlow Marina",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "node/13482266855",
+"lat": 47.65115,
+"lon": -122.61512,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/37514990",
+"lat": 48.12571,
+"lon": -123.45174,
+"tags": {
+"amenity": "fuel",
+"floating": "yes",
+"fuel:diesel": "yes",
+"fuel:petrol": "yes",
+"man_made": "pier",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/43537879",
+"lat": 49.29457,
+"lon": -123.1183,
+"tags": {
+"area": "yes",
+"floating": "yes",
+"man_made": "pier",
+"name": "Chevron Marine Gas",
+"operator": "Chevron",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/169027983",
+"lat": 48.42379,
+"lon": -123.38468,
+"tags": {
+"building": "yes",
+"building:levels": "1",
+"name": "Victoria Marine Fuels",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/259660960",
+"lat": 48.42599,
+"lon": -123.30279,
+"tags": {
+"building": "yes",
+"fuel:marine": "yes",
+"fuel:marine_diesel": "yes",
+"name": "Oak Bay Marina - Gas Dock",
+"note": "VHF 66A",
+"operator": "Oak Bay Marina",
+"phone": "+1-250-598-3369",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel",
+"website": "https://www.oakbaymarina.com/"
+}
+},
+{
+"osm": "way/373084895",
+"lat": 47.4014,
+"lon": -122.33049,
+"tags": {
+"fuel:diesel": "yes",
+"fuel:octane_92": "yes",
+"highway": "footway",
+"lit": "yes",
+"mooring": "yes",
+"name": "Fuel Dock",
+"operator": "City of Des Moines",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/414285097",
+"lat": 47.30753,
+"lon": -122.51713,
+"tags": {
+"bicycle": "no",
+"foot": "yes",
+"fuel:octane_95": "yes",
+"horse": "no",
+"motor_vehicle": "yes",
+"name": "Gas Dock",
+"opening_hours": "sunrise-sunset",
+"operator": "The Boat House",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/511376744",
+"lat": 48.51099,
+"lon": -122.60666,
+"tags": {
+"building": "yes",
+"name": "Fido's Fuel Dock",
+"opening_hours": "08:00-18:00",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/534677322",
+"lat": 48.67056,
+"lon": -123.40708,
+"tags": {
+"addr:housenumber": "2320",
+"addr:postcode": "V8L 2P6",
+"addr:street": "Harbour Road",
+"fuel:diesel": "yes",
+"fuel:gasoline": "yes",
+"harbour:fuel_station": "yes",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/674323587",
+"lat": 48.79551,
+"lon": -123.60029,
+"tags": {
+"name": "Maple Bay Marina Fuel Dock",
+"operator": "Maple Bay Marina",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/854092165",
+"lat": 48.39688,
+"lon": -122.49644,
+"tags": {
+"addr:city": "La Conner",
+"addr:housenumber": "541",
+"addr:postcode": "98257",
+"addr:state": "WA",
+"addr:street": "North Third Street",
+"fuel:diesel": "yes",
+"fuel:octane_87": "yes",
+"name": "La Conner Landing Marine Fuel Services",
+"operator": "RK Refuelers",
+"phone": "+1-360-466-4478",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"source": "microsoft/BuildingFootprints",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/878890191",
+"lat": 48.12585,
+"lon": -123.45221,
+"tags": {
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/982171288",
+"lat": 49.83396,
+"lon": -124.52884,
+"tags": {
+"name": "Westview Fuels",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/1088271491",
+"lat": 48.36773,
+"lon": -124.61701,
+"tags": {
+"building": "yes",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/1190713040",
+"lat": 48.67589,
+"lon": -123.41332,
+"tags": {
+"fuel:diesel": "yes",
+"fuel:gasoline_95": "yes",
+"name": "North Saanich Marina Fuel Dock",
+"operator": "North Saanich Marina",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/1204171702",
+"lat": 47.14118,
+"lon": -122.90382,
+"tags": {
+"name": "Boston Harbor Marina Fuel Dock",
+"operator": "Boston Harbor Marina",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+},
+{
+"osm": "way/1211706887",
+"lat": 48.97758,
+"lon": -123.66902,
+"tags": {
+"contact:vhf": "66A",
+"name": "Thetis Island Marina",
+"opening_hours": "Mo-Su 10:00-18:00",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel",
+"website": "https://thetisisland.com/marina/"
+}
+},
+{
+"osm": "way/1328724770",
+"lat": 49.18954,
+"lon": -123.94755,
+"tags": {
+"addr:city": "Nanaimo",
+"addr:housenumber": "1840",
+"addr:postcode": "V9S 4E6",
+"addr:province": "BC",
+"addr:street": "Stewart Ave",
+"building": "commercial",
+"building:levels": "1",
+"name": "Departure Bay Gas n Go Marine",
+"seamark:small_craft_facility:category": "fuel_station",
+"seamark:type": "small_craft_facility",
+"waterway": "fuel"
+}
+}
+],
+"dump": [
+{
+"osm": "node/436946517",
+"lat": 47.90138,
+"lon": -122.21555,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes",
+"source": "yahoo_wms"
+}
+},
+{
+"osm": "node/684328656",
+"lat": 47.26995,
+"lon": -122.31489,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes",
+"source": "yahoo_wms"
+}
+},
+{
+"osm": "node/740239477",
+"lat": 49.03311,
+"lon": -122.00272,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"fee": "yes",
+"operator": "BC Parks",
+"operator:type": "government",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/1997886634",
+"lat": 48.46254,
+"lon": -123.56031,
+"tags": {
+"amenity": "sanitary_dump_station",
+"charge": "$5",
+"fee": "yes",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/2240120024",
+"lat": 48.49836,
+"lon": -122.69136,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/3075600244",
+"lat": 49.55709,
+"lon": -123.23592,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/3355118164",
+"lat": 48.12431,
+"lon": -122.48901,
+"tags": {
+"amenity": "sanitary_dump_station",
+"charge": "5 USD",
+"fee": "yes",
+"fixme": "position",
+"note": "Station for dumping of RV sewage holding tanks.",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/3650581331",
+"lat": 49.73636,
+"lon": -123.13437,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"fee": "no",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/3650589876",
+"lat": 49.26499,
+"lon": -124.78407,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"fee": "no",
+"name": "Free Sanidump",
+"water_point": "no"
+}
+},
+{
+"osm": "node/3858049973",
+"lat": 48.05606,
+"lon": -122.59192,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4107814219",
+"lat": 49.78335,
+"lon": -123.12248,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "no",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/4111834657",
+"lat": 49.67138,
+"lon": -123.16452,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/4111925317",
+"lat": 50.03684,
+"lon": -125.29678,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4145081498",
+"lat": 49.055,
+"lon": -122.17936,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4216697526",
+"lat": 48.09227,
+"lon": -122.71001,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4336150437",
+"lat": 50.13733,
+"lon": -122.94874,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4361069272",
+"lat": 50.08964,
+"lon": -125.18348,
+"tags": {
+"amenity": "sanitary_dump_station",
+"name": "Sanistation"
+}
+},
+{
+"osm": "node/4393117423",
+"lat": 48.65448,
+"lon": -122.49155,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/4542078101",
+"lat": 47.55544,
+"lon": -122.06682,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"fee": "yes",
+"operator": "Washington State Parks",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/5012955332",
+"lat": 48.51331,
+"lon": -122.60898,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility"
+}
+},
+{
+"osm": "node/5012955334",
+"lat": 48.51516,
+"lon": -122.6046,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility"
+}
+},
+{
+"osm": "node/5012955335",
+"lat": 48.51568,
+"lon": -122.60598,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility"
+}
+},
+{
+"osm": "node/5012955336",
+"lat": 48.51567,
+"lon": -122.60739,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility"
+}
+},
+{
+"osm": "node/5012955337",
+"lat": 48.51256,
+"lon": -122.60519,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility",
+"waterway": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/5196222010",
+"lat": 48.39565,
+"lon": -123.94308,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes"
+}
+},
+{
+"osm": "node/5196222865",
+"lat": 49.84743,
+"lon": -125.09645,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "5"
+}
+},
+{
+"osm": "node/5222320386",
+"lat": 46.91186,
+"lon": -122.90995,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station",
+"operator": "Washington State Parks",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/5599474386",
+"lat": 47.21615,
+"lon": -122.53786,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/5599475334",
+"lat": 47.21428,
+"lon": -122.53826,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/5662164856",
+"lat": 49.2417,
+"lon": -122.38544,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station",
+"charge": "5 CAD",
+"fee": "yes",
+"operator": "BC Parks",
+"payment:cash": "yes"
+}
+},
+{
+"osm": "node/5907160470",
+"lat": 48.13637,
+"lon": -122.2837,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/5943350844",
+"lat": 50.31701,
+"lon": -122.79997,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes"
+}
+},
+{
+"osm": "node/6172497280",
+"lat": 48.39583,
+"lon": -122.64645,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/6719980873",
+"lat": 48.1318,
+"lon": -123.19604,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/6925246617",
+"lat": 47.31699,
+"lon": -122.40613,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/7423938932",
+"lat": 48.50207,
+"lon": -122.60478,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility"
+}
+},
+{
+"osm": "node/7732797613",
+"lat": 49.1433,
+"lon": -122.00249,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/7732797614",
+"lat": 49.14324,
+"lon": -122.00249,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/8023210468",
+"lat": 47.64742,
+"lon": -122.84451,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes",
+"operator": "Washington State Parks and Recreation Commission"
+}
+},
+{
+"osm": "node/8223502613",
+"lat": 49.78296,
+"lon": -124.19253,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/8740153264",
+"lat": 48.96837,
+"lon": -122.07574,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/8879290767",
+"lat": 48.03855,
+"lon": -122.4036,
+"tags": {
+"access": "yes",
+"fee": "no",
+"operator": "Port of South Whidbey",
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility",
+"waterway": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/9348790644",
+"lat": 49.84559,
+"lon": -124.53001,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/9644570417",
+"lat": 49.17444,
+"lon": -122.5759,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/9897609022",
+"lat": 47.9172,
+"lon": -124.60481,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes"
+}
+},
+{
+"osm": "node/10035303817",
+"lat": 47.37571,
+"lon": -122.32248,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/10247767586",
+"lat": 50.13602,
+"lon": -122.95243,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/10955826848",
+"lat": 47.96767,
+"lon": -123.85916,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/11014337705",
+"lat": 47.40149,
+"lon": -122.33053,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility",
+"waterway": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/11014337706",
+"lat": 47.40137,
+"lon": -122.33047,
+"tags": {
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility",
+"waterway": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/11084415217",
+"lat": 48.99878,
+"lon": -123.82084,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station",
+"charge": "5CAD",
+"fee": "yes",
+"payment:cash": "yes"
+}
+},
+{
+"osm": "node/11216061792",
+"lat": 50.03688,
+"lon": -125.2968,
+"tags": {
+"amenity": "sanitary_dump_station",
+"charge": "5 CAD",
+"fee": "yes",
+"name": "Sani dump"
+}
+},
+{
+"osm": "node/11264991805",
+"lat": 47.68927,
+"lon": -122.90325,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/11409698145",
+"lat": 47.04921,
+"lon": -122.89961,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"fee": "no",
+"note": "Free for RV users. Commercial user requires a permit. Unattended, with access instructions onsite. Rinse out water available, but it is non-potable",
+"operator": "LOTT Clean Water Alliance",
+"water_point": "no",
+"website": "https://www.lottcleanwater.org/rv-dump-station/"
+}
+},
+{
+"osm": "node/11421665251",
+"lat": 48.06876,
+"lon": -123.91764,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"charge": "$10",
+"fee": "yes",
+"operator": "National Park Service",
+"payment:credit_cards": "yes",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/11767647886",
+"lat": 49.2134,
+"lon": -122.8004,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/12096107340",
+"lat": 49.10547,
+"lon": -124.83171,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12138200971",
+"lat": 48.02148,
+"lon": -122.78478,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12164899330",
+"lat": 48.0882,
+"lon": -122.93254,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12219017345",
+"lat": 47.31699,
+"lon": -122.40619,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12236204089",
+"lat": 46.9605,
+"lon": -123.77722,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12239515669",
+"lat": 47.20581,
+"lon": -124.20201,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12299762960",
+"lat": 48.16894,
+"lon": -122.19245,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12299762961",
+"lat": 48.16989,
+"lon": -122.19116,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12299785040",
+"lat": 47.01646,
+"lon": -123.35325,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12345722836",
+"lat": 47.61553,
+"lon": -124.37642,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12495509472",
+"lat": 47.11918,
+"lon": -124.17054,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12513889603",
+"lat": 48.17019,
+"lon": -122.19124,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12513889604",
+"lat": 48.16983,
+"lon": -122.19107,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12513889605",
+"lat": 48.16995,
+"lon": -122.19126,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12529856261",
+"lat": 48.16869,
+"lon": -122.19239,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12529856262",
+"lat": 48.16892,
+"lon": -122.19236,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12529856263",
+"lat": 48.16898,
+"lon": -122.19253,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12536823891",
+"lat": 47.26991,
+"lon": -122.31488,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12536823892",
+"lat": 47.27,
+"lon": -122.31491,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12579175181",
+"lat": 47.06979,
+"lon": -124.16884,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12646990063",
+"lat": 47.01633,
+"lon": -123.35347,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12646990064",
+"lat": 47.0164,
+"lon": -123.35335,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12646990065",
+"lat": 47.01653,
+"lon": -123.35313,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12669458309",
+"lat": 47.9009,
+"lon": -122.21561,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12669458310",
+"lat": 47.90104,
+"lon": -122.21563,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12669458311",
+"lat": 47.90117,
+"lon": -122.21564,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12669458328",
+"lat": 47.90111,
+"lon": -122.21552,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12669458329",
+"lat": 47.90125,
+"lon": -122.21553,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:round_drain": "yes"
+}
+},
+{
+"osm": "node/12679256971",
+"lat": 47.36184,
+"lon": -123.1582,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12682639685",
+"lat": 46.96682,
+"lon": -122.92185,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station",
+"water_point": "no"
+}
+},
+{
+"osm": "node/12873548717",
+"lat": 47.09601,
+"lon": -123.4664,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12918240069",
+"lat": 47.89444,
+"lon": -124.36459,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12921868316",
+"lat": 48.0945,
+"lon": -123.78808,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12953415237",
+"lat": 48.53505,
+"lon": -122.86148,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12955703756",
+"lat": 47.43109,
+"lon": -122.87745,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes"
+}
+},
+{
+"osm": "node/12955751258",
+"lat": 48.48785,
+"lon": -122.47832,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/12959861580",
+"lat": 47.59644,
+"lon": -122.59928,
+"tags": {
+"amenity": "sanitary_dump_station",
+"fee": "yes"
+}
+},
+{
+"osm": "node/12978322997",
+"lat": 48.03897,
+"lon": -123.03021,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13113488775",
+"lat": 48.51891,
+"lon": -122.60737,
+"tags": {
+"access": "yes",
+"amenity": "sanitary_dump_station",
+"charge": "4 USD",
+"fee": "yes",
+"opening_hours": "08:00-16:30",
+"operator": "City Of Anacortes",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/13114930605",
+"lat": 48.38215,
+"lon": -122.51494,
+"tags": {
+"access": "yes",
+"fee": "no",
+"operator": "Shelter Bay Community, Inc.",
+"seamark:small_craft_facility:category": "pump-out",
+"seamark:type": "small_craft_facility",
+"waterway": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13547267134",
+"lat": 48.47711,
+"lon": -122.32404,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13596656863",
+"lat": 48.09463,
+"lon": -123.30544,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13596674766",
+"lat": 48.07801,
+"lon": -123.16095,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13683399801",
+"lat": 47.08317,
+"lon": -124.17317,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13905502247",
+"lat": 47.00806,
+"lon": -123.3845,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station"
+}
+},
+{
+"osm": "node/13963396312",
+"lat": 47.99819,
+"lon": -122.22302,
+"tags": {
+"amenity": "sanitary_dump_station",
+"sanitary_dump_station:pump-out": "yes"
+}
+},
+{
+"osm": "node/14022578961",
+"lat": 47.19391,
+"lon": -122.25818,
+"tags": {
+"access": "customers",
+"amenity": "sanitary_dump_station",
+"water_point": "yes"
+}
+},
+{
+"osm": "node/14041995492",
+"lat": 49.14454,
+"lon": -122.94245,
+"tags": {
+"amenity": "sanitary_dump_station"
+}
+}
+]
+}

@@ -1,0 +1,1062 @@
+"""Depth, hazard and clearance check for a route leg (US waters), per AGENTS.md "Charts and depths".
+
+Step 1  ENC Direct (NOAA chart data, m below MLLW), all chart scales:
+        land crossed, depth areas crossed, soundings and hazards within BUFFER_M, bridges and
+        overhead cables crossed. Leg result: FAIL / PASS / UNDECIDED.
+Step 2  UNDECIDED (a crossed depth band spans 20 ft): sample a depth grid every GRID_STEP_M along the
+        leg (NCEI DEM, and BlueTopo if asked), convert NAVD88 -> MLLW, take the shallowest.
+
+CLI:  python -m tools.depth LAT1 LON1 LAT2 LON2 [--grid ncei|bluetopo|both] [--buffer 100]
+      python -m tools.depth --bridges    (every charted bridge and cable against the air draft)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sqlite3
+import struct
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, ENC_TRIES, FT_PER_M, cached_json, distance_m, http_bytes,
+                     http_json, enc_json, osm_link, point_in_rings, points_along, stored_json, utf8_console)
+from .tides import datums
+
+def min_depth_m() -> float:
+    """The boat's minimum depth for course lines (boat file min_depth_ft, e.g. 20 ft = 6.096 m)."""
+    from . import boat as boat_mod
+    return boat_mod.current().min_depth_ft / FT_PER_M
+BUFFER_M = 100
+GRID_STEP_M = 25
+
+ENC = "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect"
+SCALES = ["enc_harbour", "enc_approach", "enc_coastal", "enc_general"]
+LAYERS = {  # our key -> layer-name suffix in each service
+    "land": ".Land_Area", "depth": ".Depth_Area", "dredged": ".Dredged_Area", "sounding": ".Sounding_point",
+    "obstruction_pt": ".Obstruction_point", "obstruction_area": ".Obstruction_area",
+    "rock": ".Underwater_Awash_Rock_point", "wreck_pt": ".Wreck_point", "wreck_area": ".Wreck_area",
+    "bridge_line": ".Bridge_line", "bridge_area": ".Bridge_area", "cable": ".Cable_Overhead_line",
+    "coverage": ".Coverage_area",
+}
+COVERAGE_STEP_M = 100
+PARALLEL = 8              # concurrent chart queries
+HAZARDS = ("obstruction_pt", "obstruction_area", "rock", "wreck_pt", "wreck_area")
+HAZARD_LAYERS = ("sounding",) + HAZARDS    # kept for the whole region (hazard_layers), not fetched per route
+CLEARANCES = ("bridge_line", "bridge_area", "cable")
+
+NCEI = "https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer"
+NCEI_BATCH = 200
+BLUETOPO_S3 = "https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com"
+
+
+@dataclass
+class LegCheck:
+    status: str = "PASS"                      # PASS / FAIL / UNDECIDED / NO CHART DATA
+    reasons: list[str] = field(default_factory=list)
+    shallowest_chart_m: float | None = None   # lowest DRVAL1 of depth areas crossed
+    grid_min_ft_mllw: float | None = None
+    grid_min_at: tuple[float, float] | None = None
+    grid_source: str = ""
+    clearances: list[dict] = field(default_factory=list)
+    decision_chart: str = ""                  # chart scale used for land/depth-area decision
+    land: bool = False
+    shoal_area_m: float | None = None         # shallowest failing depth area (DRVAL1)
+    shoal_sounding_m: float | None = None
+    hazards: list[str] = field(default_factory=list)
+
+    def fail(self, why: str) -> None:
+        self.status = "FAIL"
+        if why not in self.reasons:
+            self.reasons.append(why)
+
+    def summary(self) -> str:
+        """One short line: what makes the leg fail or undecided."""
+        parts = []
+        if self.land:
+            parts.append("crosses land")
+        if self.shoal_area_m is not None:
+            parts.append(f"crosses charted depths from {_ft(self.shoal_area_m)}")
+        if self.shoal_sounding_m is not None:
+            parts.append(f"sounding {_ft(self.shoal_sounding_m)} within {BUFFER_M} m")
+        if self.hazards:
+            parts.append(f"{len(self.hazards)} hazard(s) within {BUFFER_M} m ({', '.join(sorted(set(self.hazards)))})")
+        if self.grid_min_ft_mllw is not None and self.grid_min_ft_mllw < 20:
+            parts.append(f"grid minimum {self.grid_min_ft_mllw:.0f} ft MLLW")
+        if not parts:
+            parts = [x for x in self.reasons if not x.startswith("grid")][:2]
+        return "; ".join(parts)
+
+
+# ================================================================ ENC Direct
+
+def _layer_ids(svc: str) -> dict[str, int]:
+    meta = cached_json(f"enc_layers/{svc}.json", f"{ENC}/{svc}/MapServer", {"f": "json"}, max_age_days=30)
+    ids = {}
+    for key, suffix in LAYERS.items():
+        for l in meta["layers"]:
+            if l["name"].endswith(suffix) and not l.get("subLayerIds"):
+                ids[key] = l["id"]
+                break
+    return ids
+
+
+def _query(svc: str, layer: int, line: dict, buffer_m: float = 0, geometry: bool = False) -> list[dict]:
+    p = {"geometry": json.dumps(line), "geometryType": "esriGeometryPolyline", "inSR": 4326,
+         "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "f": "json",
+         "returnGeometry": "true" if geometry else "false"}
+    if geometry:
+        p["outSR"] = 4326
+    if buffer_m:
+        p.update(distance=buffer_m, units="esriSRUnit_Meter")
+    d = enc_json(f"{ENC}/{svc}/MapServer/{layer}/query", p)
+    if "error" in d:
+        raise RuntimeError(f"{svc}/{layer}: {d['error']}")
+    if geometry:
+        return d.get("features", [])
+    return [f["attributes"] for f in d.get("features", [])]
+
+
+def _ft(m) -> str:
+    return f"{m * FT_PER_M:.0f} ft" if m is not None else "?"
+
+
+def _query_all(line: dict, buffer_m: float, skip: tuple[str, ...] = ()) -> dict[tuple[str, str], list]:
+    """Every layer query of every scale, run in parallel. Key: (service, layer key)."""
+    jobs = {}
+    for svc in SCALES:
+        for key, lid in _layer_ids(svc).items():
+            if key in skip:
+                continue
+            buf = buffer_m if key in HAZARDS or key == "sounding" else 30 if key in CLEARANCES else 0
+            jobs[(svc, key)] = (svc, lid, line, buf, key == "coverage")
+    with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
+        futs = {k: ex.submit(_query, *args) for k, args in jobs.items()}
+        return {k: f.result() for k, f in futs.items()}
+
+
+# ---------------------------------------------------------------- local chart check
+
+AREA_MARGIN_NM = 3.0       # chart area fetched around the route's waypoints
+_area: "ChartArea | None" = None
+M_PER_DEG = 111_320.0
+
+
+def _np():
+    import numpy as np
+    return np
+
+
+AREA_TILE_DEG = 0.5         # the chart is fetched in fixed tiles of this size (lat and lon)
+
+
+def area_tiles(south: float, west: float, north: float, east: float) -> list[tuple[float, float, float, float]]:
+    """The fixed tiles (south, west, north, east) that cover the box."""
+    T = AREA_TILE_DEG
+    return [(i * T, j * T, (i + 1) * T, (j + 1) * T)
+            for i in range(math.floor(south / T), math.floor(north / T) + 1)
+            for j in range(math.floor(west / T), math.floor(east / T) + 1)]
+
+
+class ChartArea:
+    """The ENC land, depth, dredged and coverage areas of all scales, with full geometry, for the
+    fixed tiles that cover a box (16 queries a tile, each kept in .cache/enc/ for a week, so any
+    route in the same tiles needs no query); soundings and hazards from the region's list
+    (hazard_layers), bridges and cables from clearance_features(). chart_check then answers its
+    questions locally, with the same tests the server applies: polygons crossed by the leg,
+    features within a buffer of it. A leg that reaches outside the tiles (with its buffer) is
+    still checked on the server."""
+
+    def __init__(self, south: float, west: float, north: float, east: float):
+        tiles = area_tiles(south, west, north, east)
+        self.box = (min(t[0] for t in tiles), min(t[1] for t in tiles), max(t[2] for t in tiles), max(t[3] for t in tiles))
+        jobs = [(svc, key, lid, t) for t in tiles for svc in SCALES for key, lid in _layer_ids(svc).items()
+                if key not in CLEARANCES and key not in HAZARD_LAYERS]
+
+        def fetch(j):
+            svc, key, lid, (s, w, n, e) = j
+            env = {"xmin": w, "ymin": s, "xmax": e, "ymax": n, "spatialReference": {"wkid": 4326}}
+            return _query_envelope(svc, lid, env)
+        with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
+            res = list(ex.map(fetch, jobs))
+        merged: dict[tuple[str, str], dict] = {}
+        for (svc, key, _, _), fs in zip(jobs, res):   # a feature across a tile edge comes in each tile
+            m = merged.setdefault((svc, key), {})
+            for f in fs:
+                a = f.get("attributes") or {}
+                m.setdefault(a.get("OBJECTID", json.dumps(a, sort_keys=True)), f)
+        self.layers = {k: _Layer(_prep(f) for f in m.values()) for k, m in merged.items()}
+        self.layers.update(hazard_layers())
+        self.n_features = sum(len(v) for v in self.layers.values())
+
+    def contains(self, lat1, lon1, lat2, lon2, pad_m: float) -> bool:
+        s, w, n, e = self.box
+        dlat = pad_m / M_PER_DEG
+        dlon = dlat / max(0.2, math.cos(math.radians((lat1 + lat2) / 2)))
+        return (min(lat1, lat2) - dlat >= s and max(lat1, lat2) + dlat <= n
+                and min(lon1, lon2) - dlon >= w and max(lon1, lon2) + dlon <= e)
+
+    def query_all(self, lat1, lon1, lat2, lon2, buffer_m: float) -> dict[tuple[str, str], list]:
+        """Same answer as _query_all: attributes per (service, layer key); coverage as features."""
+        out = {}
+        for (svc, key), feats in self.layers.items():
+            buf = buffer_m if key in HAZARDS or key == "sounding" else 0
+            out[(svc, key)] = _near(feats, lat1, lon1, lat2, lon2, buf, raw=key == "coverage")
+        return out
+
+
+def _query_envelope(svc: str, lid: int, env: dict) -> list[dict]:
+    """Every feature of one layer in the box, with full geometry (paged)."""
+    out, start = [], 0
+    while True:
+        p = {"geometry": json.dumps(env), "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+             "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
+             "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
+        d = enc_json(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
+        if "error" in d:
+            raise RuntimeError(f"{svc}/{lid}: {d['error']}")
+        fs = d.get("features", [])
+        out += fs
+        start += len(fs)
+        if not d.get("exceededTransferLimit") or not fs:
+            return out
+
+
+def _prep(f: dict) -> dict:
+    """Feature with its parts as lon/lat arrays and its bounding box."""
+    np = _np()
+    g = f.get("geometry") or {}
+    if "x" in g:
+        kind, parts = "point", [np.array([[g["x"], g["y"]]], dtype=float)]
+    elif "points" in g:
+        kind, parts = "point", [np.array([p[:2] for p in g["points"]], dtype=float)]
+    elif "paths" in g:
+        kind, parts = "line", [np.array([p[:2] for p in path], dtype=float) for path in g["paths"] if path]
+    elif "rings" in g:
+        kind, parts = "polygon", [np.array([p[:2] for p in ring], dtype=float) for ring in g["rings"] if ring]
+    else:
+        kind, parts = "none", []
+    if parts:
+        allp = np.vstack(parts)
+        bbox = (allp[:, 0].min(), allp[:, 1].min(), allp[:, 0].max(), allp[:, 1].max())
+    else:
+        bbox = (1e9, 1e9, -1e9, -1e9)
+    return {"kind": kind, "parts": parts, "bbox": bbox, "raw": f}
+
+
+def _seg_point_dist(a, b, p):
+    """Distance from points p (n, 2) to segment a-b."""
+    np = _np()
+    ab = b - a
+    L = float(ab @ ab)
+    t = np.zeros(len(p)) if L == 0 else np.clip(((p - a) @ ab) / L, 0, 1)
+    return np.hypot(*(p - (a + t[:, None] * ab)).T)
+
+
+def _edges_dist(a, b, P, Q):
+    """Distance from segment a-b to each edge P[i]-Q[i] (0 where they cross)."""
+    np = _np()
+    def cross(o, u, v):
+        return (u[..., 0] - o[..., 0]) * (v[..., 1] - o[..., 1]) - (u[..., 1] - o[..., 1]) * (v[..., 0] - o[..., 0])
+    d1, d2 = cross(P, Q, a[None, :]), cross(P, Q, b[None, :])
+    d3, d4 = cross(a[None, :], b[None, :], P), cross(a[None, :], b[None, :], Q)
+    crosses = (((d1 > 0) & (d2 < 0)) | ((d1 < 0) & (d2 > 0))) & (((d3 > 0) & (d4 < 0)) | ((d3 < 0) & (d4 > 0)))
+    dist = np.minimum.reduce([_seg_point_dist(a, b, P), _seg_point_dist(a, b, Q),
+                              _pt_edges_dist(a, P, Q), _pt_edges_dist(b, P, Q)])
+    dist[crosses] = 0.0
+    return dist
+
+
+def _pt_edges_dist(p, P, Q):
+    np = _np()
+    E = Q - P
+    L = (E * E).sum(axis=1)
+    t = np.where(L > 0, ((p[None, :] - P) * E).sum(axis=1) / np.where(L > 0, L, 1), 0)
+    t = np.clip(t, 0, 1)
+    return np.hypot(*(p[None, :] - (P + t[:, None] * E)).T)
+
+
+def prepare_area(points: list[tuple[float, float]], margin_nm: float = AREA_MARGIN_NM) -> ChartArea:
+    """Fetch the chart for the box around points (plus margin) and use it for chart_check from now on."""
+    global _area
+    lats, lons = [p[0] for p in points], [p[1] for p in points]
+    dlat = margin_nm / 60
+    dlon = dlat / math.cos(math.radians(sum(lats) / len(lats)))
+    box = (min(lats) - dlat, min(lons) - dlon, max(lats) + dlat, max(lons) + dlon)
+    if _area is not None:                     # already fetched (e.g. by the path finder): reuse it
+        s, w, n, e = _area.box
+        if s <= box[0] and w <= box[1] and n >= box[2] and e >= box[3]:
+            return _area
+    _area = ChartArea(*box)
+    return _area
+
+
+def use_area(south: float, west: float, north: float, east: float) -> ChartArea:
+    """Fetch the chart for this box and use it for chart_check from now on."""
+    global _area
+    _area = ChartArea(south, west, north, east)
+    return _area
+
+
+def clear_area() -> None:
+    global _area
+    _area = None
+
+
+# ---------------------------------------------------------------- bridges and overhead cables
+
+CLEARANCE_FILE = CACHE_DIR / "enc_clearances.json"   # kept in git: bridges and cables rarely change
+CLEARANCE_MAX_AGE_DAYS = 90
+SALISH_BOX = {"xmin": -125.0, "ymin": 46.9, "xmax": -122.0, "ymax": 49.1, "spatialReference": {"wkid": 4326}}
+_clearances: dict[tuple[str, str], list[dict]] | None = None
+
+
+def build_clearances() -> dict:
+    """Every bridge (line and area) and overhead cable on the US charts of the Salish Sea, all
+    scales, with geometry; written to .cache/enc_clearances.json."""
+    jobs = [(svc, key, lid) for svc in SCALES for key, lid in _layer_ids(svc).items() if key in CLEARANCES]
+    with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
+        res = list(ex.map(lambda j: _query_envelope(j[0], j[2], SALISH_BOX), jobs))
+    data = {"built": time.strftime("%Y-%m-%d"), "box": SALISH_BOX,
+            "features": [{"scale": svc, "layer": key, "attributes": f.get("attributes", {}), "geometry": f.get("geometry")}
+                         for (svc, key, _), fs in zip(jobs, res) for f in fs]}
+    CLEARANCE_FILE.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    record_fetch(CLEARANCE_FILE, CLEARANCE_MAX_AGE_DAYS)
+    return data
+
+
+def clearance_features() -> dict[tuple[str, str], list[dict]]:
+    """The cached bridges and cables per (scale, layer key), rebuilt when older than
+    CLEARANCE_MAX_AGE_DAYS (the old file is kept if the rebuild fails, e.g. offline)."""
+    global _clearances
+    if _clearances is None:
+        data = None
+        old = CLEARANCE_FILE.exists() and not is_fresh(CLEARANCE_FILE, CLEARANCE_MAX_AGE_DAYS)   # age from fetch_cycle.json
+        if not CLEARANCE_FILE.exists() or old:
+            try:
+                data = build_clearances()
+            except Exception:
+                if not CLEARANCE_FILE.exists():
+                    raise
+        if data is None:
+            data = json.loads(CLEARANCE_FILE.read_text(encoding="utf-8"))
+        out = {(svc, key): _Layer() for svc in SCALES for key in CLEARANCES}
+        for f in data["features"]:
+            out.setdefault((f["scale"], f["layer"]), _Layer()).append(_prep({"attributes": f["attributes"], "geometry": f["geometry"]}))
+        _clearances = out
+    return _clearances
+
+
+def _in_salish_box(lat1, lon1, lat2, lon2) -> bool:
+    b = SALISH_BOX
+    return all(b["ymin"] <= la <= b["ymax"] and b["xmin"] <= lo <= b["xmax"] for la, lo in ((lat1, lon1), (lat2, lon2)))
+
+
+# ---------------------------------------------------------------- hazards of the whole region
+
+HAZARD_FILE = ENC_CACHE / "salish_hazards.json.gz"   # local only, like the rest of .cache/enc/
+HAZARD_FIELDS = {"sounding": "OBJECTID,Z"}           # others: HAZARD_ATTRS
+HAZARD_ATTRS = "OBJECTID,OBJNAM,VALSOU,WATLEV,CATOBS,CATWRK"
+PAGE = 1000                                          # ENC Direct's maxRecordCount
+_hazards: dict | None = None
+
+
+def _enc_answer(url: str, params: dict) -> dict:
+    """An ENC Direct query, not cached (the answer goes into the region file), asked again when
+    the server answers with an error (see common.enc_json)."""
+    for attempt in range(ENC_TRIES):
+        d = http_json(url, params, timeout=180, post=True)
+        if "error" not in d:
+            return d
+        time.sleep(2.0 * (attempt + 1))
+    raise RuntimeError(f"{url}: {d['error']}")
+
+
+def _region_features(svc: str, lid: int, fields: str, box: dict) -> list[dict]:
+    """Every feature of one layer in the box: counted first, then fetched in pages of PAGE in
+    parallel (ordered by OBJECTID, so the pages neither overlap nor leave gaps)."""
+    url = f"{ENC}/{svc}/MapServer/{lid}/query"
+    base = {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "f": "json"}
+    n = _enc_answer(url, {**base, "returnCountOnly": "true"})["count"]
+
+    def page(start):
+        d = _enc_answer(url, {**base, "outSR": 4326, "outFields": fields, "returnGeometry": "true",
+                              "orderByFields": "OBJECTID", "resultOffset": start, "resultRecordCount": PAGE})
+        return d.get("features", [])
+    with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
+        out = [f for fs in ex.map(page, range(0, n, PAGE)) for f in fs]
+    ids = {f["attributes"].get("OBJECTID") for f in out}
+    if len(ids) < n:
+        raise RuntimeError(f"{svc}/{lid}: {len(ids)} of {n} features fetched")
+    return out
+
+
+def build_hazards() -> dict:
+    """Every sounding, rock, wreck and obstruction (points and areas) on the US charts of the
+    Salish Sea box, all scales, written to HAZARD_FILE: about 92,000 features, 2-3 MB."""
+    import gzip
+    import os
+    jobs = [(svc, key, lid) for svc in SCALES for key, lid in _layer_ids(svc).items() if key in HAZARD_LAYERS]
+    layers = {}
+    for svc, key, lid in jobs:               # pages of one layer in parallel; layers one after the other
+        have = {f["name"] for f in stored_json(f"{ENC}/{svc}/MapServer/{lid}", {"f": "json"}, ENC_CACHE,
+                                               ENC_MAX_AGE_DAYS).get("fields", [])}
+        fields = ",".join(x for x in HAZARD_FIELDS.get(key, HAZARD_ATTRS).split(",") if x in have)
+        feats = _region_features(svc, lid, fields, SALISH_BOX)
+        layers[f"{svc}|{key}"] = [{"attributes": {k: v for k, v in f["attributes"].items() if v is not None},
+                                   "geometry": f.get("geometry")} for f in feats]
+    data = {"built": time.strftime("%Y-%m-%d %H:%M"), "box": SALISH_BOX, "layers": layers}
+    HAZARD_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = HAZARD_FILE.with_name(f"{HAZARD_FILE.name}.{os.getpid()}.tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+        json.dump(data, f, separators=(",", ":"))
+    os.replace(tmp, HAZARD_FILE)
+    return data
+
+
+def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
+    """The region's soundings and hazards per (scale, layer key), as _Layer for _near. Built from
+    HAZARD_FILE, which is fetched again when older than ENC_MAX_AGE_DAYS (NOAA updates the charts
+    weekly); if that fails (offline, server down) the old file is used. A leg or a path-finder
+    tile then needs no hazard query of its own."""
+    global _hazards
+    if _hazards is None:
+        import gzip
+        data = None
+        stale = HAZARD_FILE.exists() and time.time() - HAZARD_FILE.stat().st_mtime > ENC_MAX_AGE_DAYS * 86400
+        if not HAZARD_FILE.exists() or stale:
+            import sys
+            print("Fetching the charted soundings and hazards of the Salish Sea (weekly, about a minute) ...",
+                  file=sys.stderr)
+            try:
+                data = build_hazards()
+            except Exception:
+                if not HAZARD_FILE.exists():
+                    raise
+        if data is None:
+            with gzip.open(HAZARD_FILE, "rt", encoding="utf-8") as f:
+                data = json.load(f)
+        out = {(svc, key): _Layer() for svc in SCALES for key in HAZARD_LAYERS}
+        for name, feats in data["layers"].items():
+            svc, key = name.split("|")
+            if feats and all("x" in (f.get("geometry") or {}) for f in feats):
+                out[(svc, key)] = _Layer.of_points(feats)
+            else:
+                out[(svc, key)] = _Layer(_prep(f) for f in feats)
+        _hazards = out
+    return _hazards
+
+
+def hazards_in(box: tuple[float, float, float, float], keys=HAZARD_LAYERS) -> dict[tuple[str, str], list[dict]]:
+    """The raw features (attributes, geometry) of the hazard layers whose box meets
+    (south, west, north, east)."""
+    np = _np()
+    s, w, n, e = box
+    out = {}
+    for (svc, key), lay in hazard_layers().items():
+        if key not in keys or not lay:
+            continue
+        bb = lay.arrays()["bbox"]
+        m = ~((bb[:, 0] > e) | (bb[:, 2] < w) | (bb[:, 1] > n) | (bb[:, 3] < s))
+        out[(svc, key)] = [lay[i]["raw"] for i in np.flatnonzero(m)]
+    return out
+
+
+class _Layer(list):
+    """The prepared features of one layer (a list of _prep() dicts, as before) with their geometry
+    packed into flat arrays at the first lookup: bounding boxes, points (of point features, and of
+    lines or polygons that have only single-vertex parts), and edges with the feature each belongs
+    to. _near then tests a leg against all of them at once."""
+    _arr = None
+
+    @classmethod
+    def of_points(cls, features: list[dict]) -> "_Layer":
+        """A layer of single points (soundings, rocks), its arrays built at once without _prep."""
+        np = _np()
+        n = len(features)
+        xy = np.array([[f["geometry"]["x"], f["geometry"]["y"]] for f in features], dtype=float).reshape(n, 2)
+        lay = cls({"kind": "point", "raw": f, "bbox": (x, y, x, y), "parts": None} for f, (x, y) in zip(features, xy.tolist()))
+        idx = np.arange(n, dtype=np.int64)
+        lay._arr = {"bbox": np.column_stack((xy, xy)), "pts": xy, "pown": idx, "p0": idx, "p1": idx + 1,
+                    "P": np.zeros((0, 2)), "Q": np.zeros((0, 2)), "eown": np.zeros(0, dtype=np.int64),
+                    "poly": np.zeros(n, dtype=bool), "band": np.zeros(0, dtype=np.int64),
+                    "band_edge": np.zeros(0, dtype=np.int64)}
+        return lay
+
+    def arrays(self) -> dict:
+        if self._arr is None:
+            np = _np()
+            n = len(self)
+            pts, pown, P, Q, eown = [], [], [], [], []
+            poly = np.zeros(n, dtype=bool)
+            for i, f in enumerate(self):
+                parts = f["parts"]
+                if not parts:
+                    continue
+                if f["kind"] != "point" and any(len(x) > 1 for x in parts):
+                    for x in parts:
+                        if len(x) > 1:
+                            P.append(x[:-1])
+                            Q.append(x[1:])
+                            eown.append(np.full(len(x) - 1, i))
+                    poly[i] = f["kind"] == "polygon"
+                else:
+                    allp = np.vstack(parts)
+                    pts.append(allp)
+                    pown.append(np.full(len(allp), i))
+            cat = lambda xs, shape: np.concatenate(xs) if xs else np.zeros(shape)
+            pown, eown = cat(pown, (0,)).astype(np.int64), cat(eown, (0,)).astype(np.int64)
+            feat = np.arange(n)                # each feature's points are one slice (in order)
+            P, Q = cat(P, (0, 2)), cat(Q, (0, 2))
+            # edges by latitude band: each edge is listed in every band its latitude span touches
+            ylo = np.floor(np.minimum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
+            yhi = np.floor(np.maximum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
+            reps = yhi - ylo + 1
+            band = _ranges(ylo, yhi + 1)
+            edge = np.repeat(np.arange(len(P)), reps)
+            order = np.argsort(band, kind="stable")
+            self._arr = {"bbox": np.array([f["bbox"] for f in self], dtype=float).reshape(n, 4),
+                         "pts": cat(pts, (0, 2)), "pown": pown, "p0": np.searchsorted(pown, feat), "p1": np.searchsorted(pown, feat, "right"),
+                         "P": P, "Q": Q, "eown": eown, "poly": poly,
+                         "band": band[order], "band_edge": edge[order]}
+        return self._arr
+
+    def edges_in(self, lat_lo: float, lat_hi: float):
+        """Indexes of the edges whose latitude band lies within lat_lo..lat_hi (a superset of
+        the edges whose latitude span meets that range), each once."""
+        np = _np()
+        A = self.arrays()
+        b0, b1 = math.floor(lat_lo / EDGE_BAND_DEG), math.floor(lat_hi / EDGE_BAND_DEG)
+        s, e = np.searchsorted(A["band"], b0), np.searchsorted(A["band"], b1, "right")
+        k = A["band_edge"][s:e]
+        return np.unique(k) if b1 > b0 else k
+
+
+EDGE_BAND_DEG = 0.005      # latitude band of the edge index, about 560 m
+
+
+def _ranges(start, end):
+    """The indexes start[i]..end[i]-1 of all i, as one array."""
+    np = _np()
+    lens = end - start
+    total = int(lens.sum())
+    if total == 0:
+        return np.zeros(0, dtype=np.int64)
+    offs = np.repeat(start - np.concatenate(([0], np.cumsum(lens)[:-1])), lens)
+    return offs + np.arange(total)
+
+
+def _near(feats, lat1, lon1, lat2, lon2, buf, raw=False) -> list:
+    """Features of feats within buf metres of the leg (crossing it when buf is 0); a polygon also
+    when an end of the leg lies inside it (even-odd over all its rings, so holes count as outside).
+    Distances in metres on a flat projection centred on the leg's start."""
+    np = _np()
+    if not isinstance(feats, _Layer):
+        feats = _Layer(feats)
+    if not feats:
+        return []
+    A = feats.arrays()
+    kx, ky = M_PER_DEG * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG
+    a, b = np.array([0.0, 0.0]), np.array([(lon2 - lon1) * kx, (lat2 - lat1) * ky])
+    lo_lat, hi_lat = min(lat1, lat2) - (buf + 1) / ky, max(lat1, lat2) + (buf + 1) / ky
+    lo_lon, hi_lon = min(lon1, lon2) - (buf + 1) / kx, max(lon1, lon2) + (buf + 1) / kx
+    bb = A["bbox"]
+    cand = ~((bb[:, 0] > hi_lon) | (bb[:, 2] < lo_lon) | (bb[:, 1] > hi_lat) | (bb[:, 3] < lo_lat))
+    if not cand.any():
+        return []
+    local = lambda X: np.column_stack(((X[:, 0] - lon1) * kx, (X[:, 1] - lat1) * ky))
+    ci = np.flatnonzero(cand)
+    hit = np.zeros(len(feats), dtype=bool)
+    k = _ranges(A["p0"][ci], A["p1"][ci])      # points of the candidate features
+    if len(k):
+        own = A["pown"][k]
+        hit[own[_seg_point_dist(a, b, local(A["pts"][k])) <= buf]] = True
+    if len(A["eown"]):
+        # edges in the leg's latitude range (widened by buf), of candidate features: only an edge
+        # whose box meets the leg's box widened by buf can come within buf of it
+        k = feats.edges_in(lo_lat, hi_lat)
+        k = k[cand[A["eown"][k]]]
+        P0, Q0 = A["P"][k], A["Q"][k]
+        near = ~((np.minimum(P0[:, 0], Q0[:, 0]) > hi_lon) | (np.maximum(P0[:, 0], Q0[:, 0]) < lo_lon)
+                 | (np.minimum(P0[:, 1], Q0[:, 1]) > hi_lat) | (np.maximum(P0[:, 1], Q0[:, 1]) < lo_lat))
+        if near.any():
+            own = A["eown"][k[near]]
+            hit[own[_edges_dist(a, b, local(P0[near]), local(Q0[near])) <= buf]] = True
+        if A["poly"][ci].any():                # an end of the leg inside a polygon: a ray toward east
+            for la in (lat1, lat2):            # crosses only edges whose latitude span holds the end
+                k = feats.edges_in(la, la)
+                own = A["eown"][k]
+                k, own = k[A["poly"][own] & cand[own] & ~hit[own]], own[A["poly"][own] & cand[own] & ~hit[own]]
+                if not len(k):
+                    continue
+                Pp, Qp = local(A["P"][k]), local(A["Q"][k])
+                x, y = (a if la == lat1 else b)
+                cond = (Pp[:, 1] > y) != (Qp[:, 1] > y)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    xs = (Qp[:, 0] - Pp[:, 0]) * (y - Pp[:, 1]) / (Qp[:, 1] - Pp[:, 1]) + Pp[:, 0]
+                crossings = np.bincount(own[cond & (x < xs)], minlength=len(feats))
+                hit |= crossings % 2 == 1
+    return [feats[i]["raw"] if raw else feats[i]["raw"]["attributes"] for i in np.flatnonzero(hit & cand)]
+
+
+def _frac_along(raw: dict, lat1, lon1, lat2, lon2) -> float | None:
+    """Where along the leg (0 = start, 1 = end) a line or area feature comes closest to it: the
+    crossing point of a bridge or cable, for the tide at the time it is passed."""
+    np = _np()
+    pts = [p[:2] for part in (raw.get("geometry") or {}).get("paths", []) + (raw.get("geometry") or {}).get("rings", [])
+           for p in part]
+    if not pts:
+        return None
+    kx, ky = M_PER_DEG * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG
+    b = np.array([(lon2 - lon1) * kx, (lat2 - lat1) * ky])
+    P = np.array([[(x - lon1) * kx, (y - lat1) * ky] for x, y in pts])
+    L2 = float(b @ b)
+    if L2 == 0:
+        return 0.0
+    t = np.clip(P @ b / L2, 0, 1)
+    d = np.hypot(P[:, 0] - t * b[0], P[:, 1] - t * b[1])
+    return round(float(t[int(d.argmin())]), 4)
+
+
+def _covers(features: list, pts: list[tuple[float, float]]) -> bool:
+    """True if every sample point of the leg lies in the coverage of some chart of the scale. Each
+    chart's polygon is tested on its own: the even-odd test over the rings of two overlapping charts
+    (US5SEAHI and US5WA12M at Agate Passage) counts a point inside both as outside."""
+    polys = [r for r in ((f.get("geometry") or {}).get("rings", []) for f in features) if r]
+    return bool(polys) and all(any(point_in_rings(la, lo, rings) for rings in polys) for la, lo in pts)
+
+
+def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
+    """Land and depth areas from the most detailed chart scale that covers the whole leg
+    (coarser scales generalize depths, e.g. a 0-60 ft band in deep water). Soundings, hazards and
+    clearances from all scales."""
+    MIN_DEPTH_M = min_depth_m()
+    line = {"paths": [[[lon1, lat1], [lon2, lat2]]], "spatialReference": {"wkid": 4326}}
+    pts = points_along(lat1, lon1, lat2, lon2, COVERAGE_STEP_M)
+    cached_clr = _in_salish_box(lat1, lon1, lat2, lon2)
+    if _area is not None and _area.contains(lat1, lon1, lat2, lon2, buffer_m + 100):
+        q = _area.query_all(lat1, lon1, lat2, lon2, buffer_m)
+    else:
+        q = _query_all(line, buffer_m, skip=CLEARANCES + HAZARD_LAYERS if cached_clr else ())
+        if cached_clr:                         # soundings and hazards from the region's list
+            for k, feats in hazard_layers().items():
+                q[k] = _near(feats, lat1, lon1, lat2, lon2, buffer_m)
+    if cached_clr:                             # bridges and cables from the cached list (in git)
+        for k, feats in clearance_features().items():
+            q[k] = [{**f["attributes"], "_frac": _frac_along(f, lat1, lon1, lat2, lon2)}
+                    for f in _near(feats, lat1, lon1, lat2, lon2, 30, raw=True)]
+    r = LegCheck()
+    undecided, any_depth = [], False
+    decision = next((s for s in SCALES if _covers(q.get((s, "coverage"), []), pts)), None)
+    r.decision_chart = (decision or "none").removeprefix("enc_")
+    for svc in SCALES:
+        scale = svc.removeprefix("enc_")
+        if svc == decision:
+            if q.get((svc, "land")):
+                r.land = True
+                r.fail(f"crosses land ({scale} chart)")
+            for a in q.get((svc, "depth"), []) + q.get((svc, "dredged"), []):   # dredged: maintained depth
+                any_depth = True
+                d1, d2 = a.get("DRVAL1"), a.get("DRVAL2")
+                if d1 is None:
+                    continue
+                r.shallowest_chart_m = d1 if r.shallowest_chart_m is None else min(r.shallowest_chart_m, d1)
+                if d2 is not None and d2 <= MIN_DEPTH_M + 1e-6:
+                    r.shoal_area_m = d1 if r.shoal_area_m is None else min(r.shoal_area_m, d1)
+                    r.fail(f"crosses depth area {_ft(d1)}–{_ft(d2)} ({scale} chart)")
+                elif d1 < MIN_DEPTH_M - 1e-6:
+                    undecided.append(f"{_ft(d1)}–{_ft(d2)} ({scale})")
+        shoal = [a["Z"] for a in q.get((svc, "sounding"), []) if a.get("Z") is not None and a["Z"] < MIN_DEPTH_M]
+        if shoal:
+            r.shoal_sounding_m = min(shoal) if r.shoal_sounding_m is None else min(r.shoal_sounding_m, min(shoal))
+            r.fail(f"sounding {_ft(min(shoal))} within {buffer_m:.0f} m ({scale} chart)")
+        for key in HAZARDS:
+            for a in q.get((svc, key), []):
+                v = a.get("VALSOU")
+                if v is None or v < MIN_DEPTH_M:
+                    what = key.split("_")[0]
+                    name = f" '{a['OBJNAM']}'" if a.get("OBJNAM") else ""
+                    r.hazards.append(what)
+                    r.fail(f"{what}{name} within {buffer_m:.0f} m, depth {_ft(v) if v is not None else 'unknown'} ({scale} chart)")
+        for key in CLEARANCES:
+            for a in q.get((svc, key), []):
+                clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+                r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
+                                     "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
+                                     "datum_code": a.get("VERDAT"), "chart": scale, "frac": a.get("_frac")})
+    if not any_depth and r.status != "FAIL":
+        r.status = "NO CHART DATA"
+        r.reasons.append("no NOAA depth areas (outside US charts? use CHS charts)")
+    elif undecided and r.status != "FAIL":
+        r.status = "UNDECIDED"
+        r.reasons.append(f"depth band spans {min_depth_m() * FT_PER_M:.0f} ft: " + ", ".join(sorted(set(undecided))))
+    return r
+
+
+# ================================================================ gridded depth (NAVD88, m)
+
+_ncei_datum: dict[int, str] = {}
+
+SAMPLE_DB = CACHE_DIR / "depthgrid" / "samples.sqlite"   # grid samples already fetched: local only (.gitignore)
+SAMPLE_MAX_AGE_DAYS = 30        # the grids are compiled surveys, revised now and then, not weekly
+_db = None
+_db_lock = None
+
+
+def _samples_db():
+    """The sample store: (grid, point) -> m NAVD88 or NULL (no data, or not on NAVD88). Rows older
+    than SAMPLE_MAX_AGE_DAYS are deleted when it is opened."""
+    global _db, _db_lock
+    if _db is None:
+        import threading
+        SAMPLE_DB.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(SAMPLE_DB, check_same_thread=False, timeout=30)
+        con.execute("create table if not exists samples (grid text, pt text, v real, ts real, primary key (grid, pt))")
+        con.execute("delete from samples where ts < ?", (time.time() - SAMPLE_MAX_AGE_DAYS * 86400,))
+        con.commit()
+        _db_lock = threading.Lock()
+        _db = con
+    return _db
+
+
+def _pt_key(lat: float, lon: float) -> str:
+    return f"{lat:.6f},{lon:.6f}"           # 0.1 m
+
+
+def cached_samples(grid: str, pts: list[tuple[float, float]], fetch) -> list[float | None]:
+    """Grid values per point: from the store where sampled before, the rest from fetch(points)
+    (then stored). The depth grids change rarely, so a point is not sampled twice within
+    SAMPLE_MAX_AGE_DAYS: a re-run of a plan, or a leg the path finder checked, costs no request."""
+    con = _samples_db()
+    keys = [_pt_key(*p) for p in pts]
+    have: dict[str, float | None] = {}
+    with _db_lock:
+        for i in range(0, len(keys), 500):
+            part = keys[i:i + 500]
+            q = f"select pt, v from samples where grid = ? and pt in ({','.join('?' * len(part))})"
+            have.update(con.execute(q, [grid, *part]).fetchall())
+    miss = [i for i, k in enumerate(keys) if k not in have]
+    if miss:
+        vals = fetch([pts[i] for i in miss])
+        now = time.time()
+        with _db_lock:
+            con.executemany("insert or replace into samples values (?, ?, ?, ?)",
+                            [(grid, keys[i], v, now) for i, v in zip(miss, vals)])
+            con.commit()
+        for i, v in zip(miss, vals):
+            have[keys[i]] = v
+    return [have[k] for k in keys]
+
+
+def ncei_elevations(pts: list[tuple[float, float]]) -> list[float | None]:
+    """NCEI DEM elevation (m NAVD88) per point; None where no data or not on NAVD88."""
+    return cached_samples("ncei", pts, _ncei_fetch)
+
+
+def _ncei_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
+    """NCEI getSamples in batches of NCEI_BATCH points, 4 batches at a time."""
+    def batch(chunk):
+        geom = {"points": [[lon, lat] for lat, lon in chunk], "spatialReference": {"wkid": 4326}}
+        d = http_json(f"{NCEI}/getSamples", {"geometry": json.dumps(geom), "geometryType": "esriGeometryMultipoint",
+                                             "returnFirstValueOnly": "true", "f": "json"}, post=True,
+                     timeout=NCEI_TIMEOUT_S, retries=NCEI_TRIES)
+        if "error" in d:                       # never stored as "no data": the caller falls back to BlueTopo
+            raise RuntimeError(f"NCEI getSamples: {d['error']}")
+        vals: list[float | None] = [None] * len(chunk)
+        for s in d.get("samples", []):
+            rid, v = s.get("rasterId"), s.get("value")
+            if v in (None, "", "NoData"):
+                continue
+            if rid not in _ncei_datum:
+                q = http_json(f"{NCEI}/query", {"where": f"OBJECTID={rid}", "outFields": "VerticalDatum",
+                                                "returnGeometry": "false", "f": "json"})
+                f = q.get("features") or [{}]
+                _ncei_datum[rid] = (f[0].get("attributes") or {}).get("VerticalDatum") or "?"
+            if _ncei_datum[rid].replace(" ", "").upper().startswith("NAVD88"):
+                vals[s["locationId"]] = float(v.split()[0]) if isinstance(v, str) else float(v)
+        return vals
+    chunks = [pts[i:i + NCEI_BATCH] for i in range(0, len(pts), NCEI_BATCH)]
+    if len(chunks) == 1:
+        return batch(chunks[0])
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return [v for vals in ex.map(batch, chunks) for v in vals]
+
+
+def _bluetopo_scheme() -> sqlite3.Connection:
+    path = CACHE_DIR / "bluetopo_scheme.gpkg"
+    if not is_fresh(path, 7):                          # age from .cache/fetch_cycle.json (the file is in git)
+        listing = http_bytes(f"{BLUETOPO_S3}/", {"list-type": "2", "prefix": "BlueTopo/_BlueTopo_Tile_Scheme/"}).decode()
+        key = sorted(re.findall(r"<Key>([^<]+\.gpkg)</Key>", listing))[-1]
+        CACHE_DIR.mkdir(exist_ok=True)
+        path.write_bytes(http_bytes(f"{BLUETOPO_S3}/{key}", timeout=300))
+        record_fetch(path, 7)
+    return sqlite3.connect(path)
+
+
+_bt_tiles: list[tuple[float, float, float, float, float, str]] | None = None
+_bt_open: dict[str, object] = {}
+
+
+def bluetopo_elevations(pts: list[tuple[float, float]]) -> list[float | None]:
+    """BlueTopo elevation (m NAVD88) per point, finest tile; read over HTTP with rasterio."""
+    return cached_samples("bluetopo", pts, _bluetopo_fetch)
+
+
+def _bluetopo_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
+    import rasterio
+    from rasterio.warp import transform
+    global _bt_tiles
+    if _bt_tiles is None:
+        con = _bluetopo_scheme()
+        table = con.execute("select table_name from gpkg_contents").fetchone()[0]
+        _bt_tiles = []
+        for geom, link, res in con.execute(f"select geom, GeoTIFF_Link, Resolution from '{table}' where GeoTIFF_Link is not null"):
+            minx, maxx, miny, maxy = struct.unpack("<4d", geom[8:40])   # GeoPackage envelope
+            _bt_tiles.append((minx, maxx, miny, maxy, float(str(res).rstrip("m")), link))
+    out = []
+    for lat, lon in pts:
+        tiles = sorted((t for t in _bt_tiles if t[0] <= lon <= t[1] and t[2] <= lat <= t[3]), key=lambda t: t[4])
+        val = None
+        for *_, link in tiles:
+            for attempt in range(3):           # a block read over HTTP now and then arrives corrupt
+                ds = _bt_open.get(link) or _bt_open.setdefault(link, rasterio.open("/vsicurl/" + link))
+                try:
+                    x, y = transform("EPSG:4326", ds.crs, [lon], [lat])
+                    v, unc = next(ds.sample([(x[0], y[0])], indexes=[1, 2]))[:2]
+                    if v == 0 and unc == 0:
+                        # a block that failed to decode comes back as zeros, without an error;
+                        # a surveyed cell always has an uncertainty
+                        raise rasterio.errors.RasterioIOError("block read as zeros")
+                    break
+                except rasterio.errors.RasterioIOError as ex:
+                    _bt_open.pop(link, None)    # open it again: GDAL may keep the bad block
+                    if attempt == 2:
+                        raise RuntimeError(f"BlueTopo read failed ({link.rsplit('/', 1)[-1]}): {ex}") from ex
+                    time.sleep(1.0 + attempt)
+            if not math.isnan(v) and (ds.nodata is None or math.isnan(ds.nodata) or v != ds.nodata):
+                val = float(v)
+                break
+        out.append(val)
+    return out
+
+
+NCEI_TIMEOUT_S = 60          # a getSamples batch answers in a few seconds when the service is up
+NCEI_TRIES = 2
+_ncei_ok: bool | None = None  # None: not asked yet in this run; False: failed, BlueTopo for the rest of the run
+_ncei_lock = threading.Lock()
+
+
+def _ncei_guarded(pts):
+    """ncei_elevations, but the first request of the run decides: legs checked at the same time wait
+    for its answer instead of each retrying a service that is down."""
+    global _ncei_ok
+    if _ncei_ok is None:
+        with _ncei_lock:
+            if _ncei_ok is None:
+                try:
+                    vals = ncei_elevations(pts)
+                except (RuntimeError, ValueError):
+                    _ncei_ok = False
+                    raise
+                _ncei_ok = True
+                return vals
+    if _ncei_ok is False:
+        raise RuntimeError("NCEI DEM failed earlier in this run")
+    try:
+        return ncei_elevations(pts)
+    except (RuntimeError, ValueError):
+        _ncei_ok = False
+        raise
+
+
+NAVD88_STRAIGHT_KM = 40    # behind a narrows the raster closes (Dyes Inlet): the NAVD88 offset from the nearest
+                           # station in a straight line this near (central Puget Sound 2.3-2.4 ft above MLLW)
+
+
+def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, source: str = "ncei") -> None:
+    pts = points_along(lat1, lon1, lat2, lon2, GRID_STEP_M)
+    mid = pts[len(pts) // 2]
+    try:
+        off = datums(*mid, need=("NAVD88", "MLLW"), straight_km=NAVD88_STRAIGHT_KM)
+    except LookupError:                        # no datum station reachable by water: keep the chart result
+        r.reasons.append("depth grid not used: no tide station with NAVD88 reachable by water")
+        return
+    navd_above_mllw = off["NAVD88"]
+    if "straight line" in off["station"]:      # behind a narrows: say whose offset it is
+        r.reasons.append(f"grid to MLLW with the NAVD88 offset of {off['station']}, {off['distance_km']:g} km")
+    series = []
+    if source in ("ncei", "both"):
+        try:
+            series.append(("NCEI", _ncei_guarded(pts)))
+        except (RuntimeError, ValueError):     # NCEI service down: BlueTopo instead, and say so (not asked again)
+            if source == "ncei":
+                source = "bluetopo"
+                r.reasons.append("NCEI DEM unavailable; BlueTopo grid used instead")
+            else:
+                raise
+    if source in ("bluetopo", "both"):
+        try:
+            series.append(("BlueTopo", bluetopo_elevations(pts)))
+        except RuntimeError as ex:             # the leg keeps its chart result (UNDECIDED), with the reason
+            r.reasons.append(f"depth grid not available ({str(ex)[:100]})")
+            if not series:
+                return
+    best = None
+    for name, elev in series:
+        for p, e in zip(pts, elev):
+            if e is None:
+                continue
+            depth_ft = -e * FT_PER_M - navd_above_mllw
+            if best is None or depth_ft < best[0]:
+                best = (depth_ft, p, name)
+    r.grid_source = " + ".join(n for n, _ in series) + f"; NAVD88→MLLW {navd_above_mllw} ft from {off['station']}"
+    if best is None:
+        r.reasons.append("no grid data along leg")
+        return
+    r.grid_min_ft_mllw, r.grid_min_at = round(best[0], 1), best[1]
+    need = min_depth_m() * FT_PER_M
+    if r.status == "UNDECIDED":
+        r.status = "PASS" if best[0] >= need else "FAIL"
+    if best[0] < need:
+        r.reasons.append(f"grid ({best[2]}) {best[0]:.1f} ft MLLW at {best[1][0]:.5f}, {best[1][1]:.5f}")
+
+
+def check_leg(lat1, lon1, lat2, lon2, grid: str = "ncei", buffer_m: float = BUFFER_M) -> LegCheck:
+    r = chart_check(lat1, lon1, lat2, lon2, buffer_m)
+    if r.status == "UNDECIDED":
+        grid_check(r, lat1, lon1, lat2, lon2, grid)
+    elif r.status == "NO CHART DATA":
+        canada_check(r, lat1, lon1, lat2, lon2, buffer_m)
+    return r
+
+
+def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> None:
+    """A leg no NOAA chart covers whole: checked on the Canadian charts (chs.leg_check: depth areas
+    of the most detailed chart, hazards within buffer_m, NONNA where a band spans the minimum
+    depth). Depths there are above chart datum (LLWLT), which lies below MLLW."""
+    from . import chs
+    s, n = min(lat1, lat2), max(lat1, lat2)
+    w, e = min(lon1, lon2), max(lon1, lon2)
+    if n < chs.REGION[0] or s > chs.REGION[2] or e < chs.REGION[1] or w > chs.REGION[3]:
+        return
+    try:
+        c = chs.leg_check(lat1, lon1, lat2, lon2, min_depth_m(), buffer_m)
+    except Exception as ex:                       # the Canadian chart service down
+        r.reasons.append(f"Canadian chart check failed ({str(ex)[:80]}): check the CHS chart by hand")
+        return
+    if not c["covered"]:
+        return
+    r.status = c["status"]
+    r.reasons = c["reasons"]
+    r.decision_chart = "CHS"
+    r.shallowest_chart_m = c["min_m"]
+    if c["nonna_min_m"] is not None:
+        r.grid_source = "NONNA"
+        r.grid_min_ft_mllw = round(c["nonna_min_m"] * FT_PER_M, 1)   # chart datum, below MLLW
+    if c["status"] == "FAIL":
+        r.land = any("land" in x for x in c["reasons"])
+
+
+def bridges_overview() -> list[dict]:
+    """Charted bridges and overhead cables of the Salish Sea (US charts), one entry per structure:
+    named ones grouped by name, unnamed ones with a clearance by position (300 m). Unnamed ones
+    without a clearance (piers, approaches) are left out."""
+    groups: dict[str, dict] = {}
+    for (svc, key), feats in clearance_features().items():
+        for f in feats:
+            a = f["raw"]["attributes"]
+            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            name = a.get("OBJNAM")
+            bb = f["bbox"]
+            lat, lon = (bb[1] + bb[3]) / 2, (bb[0] + bb[2]) / 2
+            if not name and not clr:
+                continue
+            kind = "cable" if key == "cable" else "bridge"
+            gid = f"{kind}:{name}" if name else f"{kind}:{round(lat / 0.003)}:{round(lon / 0.003)}"
+            g = groups.setdefault(gid, {"type": kind, "name": name or "", "lats": [], "lons": [], "clearances_ft": set(),
+                                        "scales": set(), "category": a.get("CATBRG") or ""})
+            g["lats"].append(lat)
+            g["lons"].append(lon)
+            g["scales"].add(svc.removeprefix("enc_"))
+            if clr:
+                g["clearances_ft"].add(round(clr * FT_PER_M, 1))
+    out = []
+    for g in groups.values():
+        lat, lon = sum(g["lats"]) / len(g["lats"]), sum(g["lons"]) / len(g["lons"])
+        c = sorted(g["clearances_ft"])
+        out.append({"type": g["type"], "name": g["name"], "lat": round(lat, 4), "lon": round(lon, 4),
+                    "min_ft": c[0] if c else None, "max_ft": c[-1] if c else None, "category": g["category"],
+                    "scales": sorted(g["scales"])})
+    return sorted(out, key=lambda x: (-x["lat"], x["lon"]))
+
+
+def print_bridges(air_draft_ft: float) -> None:
+    rows = bridges_overview()
+    low = [r for r in rows if r["max_ft"] is not None and r["max_ft"] < air_draft_ft]
+    none = [r for r in rows if r["max_ft"] is None]
+    ok = [r for r in rows if r["max_ft"] is not None and r["max_ft"] >= air_draft_ft]
+    print(f"Charted bridges and overhead cables, Salish Sea (US charts): {len(rows)}; air draft {air_draft_ft:g} ft.")
+    print("Charted clearance is above the chart's high water: at lower tides there is more room. route.py works out")
+    print("the clearance at passage time for every bridge on a route.\n")
+    def line(r):
+        c = ("-" if r["min_ft"] is None else f"{r['max_ft']:g} ft" if r["min_ft"] == r["max_ft"]
+             else f"{r['min_ft']:g}–{r['max_ft']:g} ft")
+        label = r["name"] or f"unnamed {r['type']}"
+        return f"  {label[:42]:42} {r['type']:6} {c:>14}  {r['category'][:22]:22} {osm_link(r['lat'], r['lon'], label)}"
+    print(f"Lower than the air draft at charted high water ({len(low)}): pass only at a low enough tide, if at all")
+    for r in low:
+        print(line(r))
+    print(f"\nNo vertical clearance charted ({len(none)}): opening, swing or pontoon span? Check the Coast Pilot")
+    for r in none:
+        print(line(r))
+    print(f"\nHigher than the air draft ({len(ok)}): highest span; check that it is the channel span")
+    for r in ok:
+        print(line(r))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("coords", nargs="*", type=float, metavar="LAT1 LON1 LAT2 LON2", help="the leg to check")
+    ap.add_argument("--bridges", action="store_true",
+                    help="list every charted bridge and overhead cable against the boat's air draft")
+    ap.add_argument("--grid", choices=["ncei", "bluetopo", "both"], default="ncei")
+    ap.add_argument("--buffer", type=float, default=BUFFER_M, help="hazard search distance, m")
+    ap.add_argument("--always-grid", action="store_true", help="sample the grid even if the chart decides")
+    from . import boat as boat_mod
+    boat_mod.add_argument(ap)
+    a = ap.parse_args()
+    utf8_console()
+    boat_mod.select(a.boat)
+    if a.bridges:
+        print_bridges(boat_mod.current().air_draft_ft)
+        return
+    if len(a.coords) != 4:
+        ap.error("give LAT1 LON1 LAT2 LON2, or --bridges")
+    a.lat1, a.lon1, a.lat2, a.lon2 = a.coords
+    r = chart_check(a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
+    if r.status == "UNDECIDED" or a.always_grid:
+        grid_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.grid)
+    nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / 1852
+    print(f"Leg {nm:.2f} nm: {r.status}  (depth decision from {r.decision_chart} chart)")
+    for why in r.reasons:
+        print(f"  - {why}")
+    if r.shallowest_chart_m is not None:
+        print(f"  shallowest chart depth band crossed starts at {_ft(r.shallowest_chart_m)}")
+    if r.grid_min_ft_mllw is not None:
+        la, lo = r.grid_min_at
+        print(f"  grid minimum {r.grid_min_ft_mllw} ft MLLW: {osm_link(la, lo, 'Shallowest')}")
+        print(f"  ({r.grid_source})")
+    for c in r.clearances:
+        what = " ".join(x for x in (c["type"], c["name"], c["category"]) if x)
+        if c["clearance_ft"] is not None:
+            print(f"  {what}: charted clearance {c['clearance_ft']} ft ({c['chart']} chart)")
+        else:
+            print(f"  {what}: no vertical clearance charted; opening or pontoon span? check Coast Pilot ({c['chart']} chart)")
+
+
+if __name__ == "__main__":
+    main()

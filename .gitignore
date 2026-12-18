@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+
+# Trip plans (PDF email attachments): kept locally, not in git
+plans/
+
+# Local choice of boat (one line: a boat file name in boats/)
+boat.txt
+
+# NOAA ENC query answers (refreshed weekly): local cache only, not in git
+.cache/enc/
+
+# SSCOFS tidal current values already fetched (forecast data): local cache only, not in git
+.cache/sscofs/
+
+# Tide and current station predictions already fetched: local cache only, not in git
+.cache/predictions/
+
+# Depth grid samples (NCEI, BlueTopo) already fetched: local cache only, not in git
+.cache/depthgrid/
+
+# Path finder chart tiles (painted weekly from the ENC): local cache only, not in git
+.cache/pathgrid/
+
+# Forecast answers (wind, NWS point forecasts, SSCOFS catalog), reused 30 min: local cache only, not in git
+.cache/forecast/
+# marina web pages read by tools/crawler.py (other people's text; only the facts go into .cache/marinas.json)
+.cache/crawl/
+
+# The Coast Pilot chapters and the Sailing Directions PAC 201 (about 90 MB) as downloaded from NOAA and the CHS:
+# local only; their text is in .cache/coastpilot/ and .cache/sailingdirections_pac201.json (in git)
+.cache/pilots/

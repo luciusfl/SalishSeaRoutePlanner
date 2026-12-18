@@ -1,0 +1,3237 @@
+{
+ "about": "Public mooring buoys in parks of the Salish Sea, for the anchorages for shelter (tools/anchorages.py). One record per park (Washington: per buoy area of the State Parks' list): owner, number of buoys, each buoy's position where the owner publishes it, the pilot anchorage it belongs to ('anchorage', the id in anchorages.json, within 0.5 nm; none: rated on its own by the fetch and grid depth at the buoys), the limits ('limits': boats up to max_length_ft in winds under below_kn; none: any), the rules and the sources, quoted. Washington State Parks: fetched from their buoy list by python -m tools.anchorages --build (or --buoys), yearly. Canadian parks (BC Parks, Parks Canada): written by hand from their pages (anchorage_set_by_hand); a park with no position ('not_placed') is not used. Public buoys only: no private or marina buoys. url: the park's own page (Washington State Parks: from the site's sitemap, parks.wa.gov/sitemap.xml; Stretch Island has none), linked from the owner's name in the plan.",
+ "built": "2026-12-17T16:46:17-08:00",
+ "parks": [
+  {
+   "id": "wa-blake",
+   "name": "Blake Island",
+   "area": "Blake",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 24,
+   "buoys": [
+    [
+     47.53848,
+     -122.50194
+    ],
+    [
+     47.54173,
+     -122.50477
+    ],
+    [
+     47.53963,
+     -122.50279
+    ],
+    [
+     47.54135,
+     -122.50431
+    ],
+    [
+     47.54013,
+     -122.50327
+    ],
+    [
+     47.54059,
+     -122.5036
+    ],
+    [
+     47.54102,
+     -122.50422
+    ],
+    [
+     47.53908,
+     -122.50237
+    ],
+    [
+     47.53694,
+     -122.48364
+    ],
+    [
+     47.53768,
+     -122.48298
+    ],
+    [
+     47.53875,
+     -122.48189
+    ],
+    [
+     47.53825,
+     -122.48235
+    ],
+    [
+     47.53912,
+     -122.48151
+    ],
+    [
+     47.53967,
+     -122.48058
+    ],
+    [
+     47.5472,
+     -122.48807
+    ],
+    [
+     47.54738,
+     -122.48886
+    ],
+    [
+     47.54693,
+     -122.48695
+    ],
+    [
+     47.54626,
+     -122.48614
+    ],
+    [
+     47.54601,
+     -122.48498
+    ],
+    [
+     47.5462,
+     -122.48559
+    ],
+    [
+     47.54653,
+     -122.48641
+    ],
+    [
+     47.52987,
+     -122.4922
+    ],
+    [
+     47.53009,
+     -122.49316
+    ],
+    [
+     47.53734,
+     -122.48331
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.53734,
+   "lon": -122.48331,
+   "anchorage": null,
+   "fetch_nm": [
+    0.12,
+    0.18,
+    6.97,
+    3.49,
+    3.52,
+    3.85,
+    6.62,
+    1.82,
+    3.43,
+    0.26,
+    0.16,
+    0.13,
+    0.09,
+    0.07,
+    0.07,
+    0.09
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/blake-island-marine-state-park"
+  },
+  {
+   "id": "wa-blind",
+   "name": "Blind Island",
+   "area": "Blind",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 4,
+   "buoys": [
+    [
+     48.58461,
+     -122.93868
+    ],
+    [
+     48.584,
+     -122.93836
+    ],
+    [
+     48.58392,
+     -122.93788
+    ],
+    [
+     48.58401,
+     -122.93711
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.58392,
+   "lon": -122.93788,
+   "anchorage": null,
+   "fetch_nm": [
+    0.84,
+    0.05,
+    0.06,
+    1.34,
+    0.31,
+    0.35,
+    0.33,
+    0.62,
+    0.59,
+    0.35,
+    0.37,
+    0.11,
+    0.12,
+    0.15,
+    1.91,
+    0.87
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/blind-island-marine-state-park"
+  },
+  {
+   "id": "wa-clark",
+   "name": "Clark Island",
+   "area": "Clark",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 9,
+   "buoys": [
+    [
+     48.69921,
+     -122.76214
+    ],
+    [
+     48.69873,
+     -122.76221
+    ],
+    [
+     48.69838,
+     -122.7617
+    ],
+    [
+     48.69816,
+     -122.76141
+    ],
+    [
+     48.69783,
+     -122.76087
+    ],
+    [
+     48.699,
+     -122.76143
+    ],
+    [
+     48.69753,
+     -122.76508
+    ],
+    [
+     48.69808,
+     -122.76527
+    ],
+    [
+     48.69879,
+     -122.76559
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.69873,
+   "lon": -122.76221,
+   "anchorage": null,
+   "fetch_nm": [
+    10.43,
+    5.71,
+    2.36,
+    2.7,
+    3.07,
+    4.52,
+    0.3,
+    0.15,
+    0.1,
+    0.08,
+    0.07,
+    0.05,
+    0.04,
+    0.05,
+    0.06,
+    0.11
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/clark-island-marine-state-park"
+  },
+  {
+   "id": "wa-cutts",
+   "name": "Cutts Island",
+   "area": "Cutts",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 9,
+   "buoys": [
+    [
+     47.31889,
+     -122.68694
+    ],
+    [
+     47.31915,
+     -122.68654
+    ],
+    [
+     47.31965,
+     -122.68583
+    ],
+    [
+     47.31996,
+     -122.68541
+    ],
+    [
+     47.32034,
+     -122.68502
+    ],
+    [
+     47.3206,
+     -122.68475
+    ],
+    [
+     47.32113,
+     -122.68412
+    ],
+    [
+     47.32148,
+     -122.68355
+    ],
+    [
+     47.32195,
+     -122.68301
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.32034,
+   "lon": -122.68502,
+   "anchorage": null,
+   "fetch_nm": [
+    2.62,
+    3.66,
+    0.55,
+    1.26,
+    0.37,
+    0.3,
+    0.29,
+    0.34,
+    0.48,
+    4.91,
+    4.12,
+    2.59,
+    1.9,
+    0.11,
+    0.1,
+    0.11
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/cutts-island-marine-state-park"
+  },
+  {
+   "id": "wa-eagle",
+   "name": "Eagle Island",
+   "area": "Eagle",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 3,
+   "buoys": [
+    [
+     47.18754,
+     -122.69823
+    ],
+    [
+     47.18777,
+     -122.698
+    ],
+    [
+     47.187,
+     -122.6948
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.18777,
+   "lon": -122.698,
+   "anchorage": null,
+   "fetch_nm": [
+    0.59,
+    0.44,
+    0.45,
+    0.06,
+    0.04,
+    0.04,
+    0.05,
+    0.22,
+    0.2,
+    0.19,
+    0.2,
+    0.24,
+    2.04,
+    1.86,
+    1.01,
+    0.72
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/eagle-island-marine-state-park"
+  },
+  {
+   "id": "wa-fort-flagler",
+   "name": "Fort Flagler",
+   "area": "Fort Flagler",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 7,
+   "buoys": [
+    [
+     48.09092,
+     -122.71882
+    ],
+    [
+     48.09068,
+     -122.71855
+    ],
+    [
+     48.09038,
+     -122.71824
+    ],
+    [
+     48.09107,
+     -122.71943
+    ],
+    [
+     48.08903,
+     -122.71744
+    ],
+    [
+     48.08989,
+     -122.71776
+    ],
+    [
+     48.09022,
+     -122.71807
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.09038,
+   "lon": -122.71824,
+   "anchorage": null,
+   "fetch_nm": [
+    0.07,
+    0.06,
+    0.05,
+    0.04,
+    0.05,
+    0.06,
+    0.12,
+    0.42,
+    1.15,
+    0.79,
+    0.49,
+    0.74,
+    3.26,
+    0.39,
+    0.16,
+    0.1
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-flagler-historical-state-park"
+  },
+  {
+   "id": "wa-fort-townsend",
+   "name": "Fort Townsend",
+   "area": "Fort Townsend",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     48.07856,
+     -122.78589
+    ],
+    [
+     48.07795,
+     -122.7849
+    ],
+    [
+     48.07741,
+     -122.78459
+    ],
+    [
+     48.07702,
+     -122.78447
+    ],
+    [
+     48.0778,
+     -122.7851
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.0778,
+   "lon": -122.7851,
+   "anchorage": null,
+   "fetch_nm": [
+    1.48,
+    2.09,
+    7.05,
+    2.62,
+    1.72,
+    2.0,
+    2.44,
+    1.12,
+    0.49,
+    0.18,
+    0.12,
+    0.11,
+    0.11,
+    0.16,
+    0.88,
+    1.02
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-townsend-historical-state-park"
+  },
+  {
+   "id": "wa-fort-worden",
+   "name": "Fort Worden",
+   "area": "Fort Worden",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 8,
+   "buoys": [
+    [
+     48.13897,
+     -122.75891
+    ],
+    [
+     48.13833,
+     -122.75911
+    ],
+    [
+     48.13746,
+     -122.75988
+    ],
+    [
+     48.13683,
+     -122.76025
+    ],
+    [
+     48.13652,
+     -122.7604
+    ],
+    [
+     48.13503,
+     -122.76049
+    ],
+    [
+     48.1345,
+     -122.76066
+    ],
+    [
+     48.13374,
+     -122.76055
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.13652,
+   "lon": -122.7604,
+   "anchorage": null,
+   "fetch_nm": [
+    0.1,
+    0.29,
+    3.81,
+    3.41,
+    6.35,
+    6.75,
+    3.05,
+    3.32,
+    0.04,
+    0.03,
+    0.06,
+    0.05,
+    0.04,
+    0.04,
+    0.05,
+    0.06
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-worden-historical-state-park"
+  },
+  {
+   "id": "wa-hope-north",
+   "name": "Hope Island (Skagit Bay)",
+   "area": "Hope- North",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 4,
+   "buoys": [
+    [
+     48.40158,
+     -122.57096
+    ],
+    [
+     48.40163,
+     -122.57047
+    ],
+    [
+     48.40182,
+     -122.56899
+    ],
+    [
+     48.40217,
+     -122.56809
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.40182,
+   "lon": -122.56899,
+   "anchorage": null,
+   "fetch_nm": [
+    0.93,
+    1.2,
+    0.95,
+    0.66,
+    0.06,
+    0.05,
+    0.04,
+    0.04,
+    0.05,
+    0.07,
+    0.13,
+    0.14,
+    1.08,
+    1.96,
+    1.78,
+    0.81
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-skagit-county"
+  },
+  {
+   "id": "wa-hope-south",
+   "name": "Hope Island (Squaxin Passage)",
+   "area": "Hope- South",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.18267,
+     -122.93128
+    ],
+    [
+     47.18245,
+     -122.92757
+    ],
+    [
+     47.1884,
+     -122.9323
+    ],
+    [
+     47.1891,
+     -122.9319
+    ],
+    [
+     47.1897,
+     -122.9315
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.1884,
+   "lon": -122.9323,
+   "anchorage": null,
+   "fetch_nm": [
+    3.5,
+    1.13,
+    0.52,
+    0.07,
+    0.05,
+    0.04,
+    0.04,
+    0.05,
+    0.1,
+    0.49,
+    0.46,
+    0.29,
+    0.7,
+    0.54,
+    0.5,
+    0.64
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-mason-county"
+  },
+  {
+   "id": "wa-illahee",
+   "name": "Illahee State Park",
+   "area": "Illahee",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.59924,
+     -122.59344
+    ],
+    [
+     47.59862,
+     -122.59284
+    ],
+    [
+     47.59818,
+     -122.59275
+    ],
+    [
+     47.59765,
+     -122.59246
+    ],
+    [
+     47.59728,
+     -122.59228
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.59818,
+   "lon": -122.59275,
+   "anchorage": null,
+   "fetch_nm": [
+    1.72,
+    1.6,
+    0.97,
+    0.71,
+    0.69,
+    0.99,
+    1.32,
+    1.54,
+    0.08,
+    0.06,
+    0.05,
+    0.05,
+    0.06,
+    0.08,
+    0.3,
+    0.46
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/illahee-state-park"
+  },
+  {
+   "id": "wa-james",
+   "name": "James Island",
+   "area": "James",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 4,
+   "buoys": [
+    [
+     48.51283,
+     -122.77319
+    ],
+    [
+     48.51308,
+     -122.7735
+    ],
+    [
+     48.51339,
+     -122.77371
+    ],
+    [
+     48.51357,
+     -122.77418
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.51308,
+   "lon": -122.7735,
+   "anchorage": null,
+   "fetch_nm": [
+    0.11,
+    3.75,
+    2.9,
+    5.16,
+    5.11,
+    3.04,
+    0.07,
+    0.06,
+    0.05,
+    0.05,
+    0.04,
+    0.03,
+    0.03,
+    0.03,
+    0.03,
+    0.05
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/james-island-marine-state-park"
+  },
+  {
+   "id": "wa-jarrell",
+   "name": "Jarrell Cove",
+   "area": "Jarrell",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 14,
+   "buoys": [
+    [
+     47.2848,
+     -122.88604
+    ],
+    [
+     47.28372,
+     -122.88643
+    ],
+    [
+     47.2834,
+     -122.88672
+    ],
+    [
+     47.28311,
+     -122.88739
+    ],
+    [
+     47.28282,
+     -122.88757
+    ],
+    [
+     47.28239,
+     -122.88835
+    ],
+    [
+     47.28283,
+     -122.88834
+    ],
+    [
+     47.28131,
+     -122.88889
+    ],
+    [
+     47.28145,
+     -122.88917
+    ],
+    [
+     47.28139,
+     -122.88667
+    ],
+    [
+     47.28196,
+     -122.88817
+    ],
+    [
+     47.282,
+     -122.88866
+    ],
+    [
+     47.28173,
+     -122.88886
+    ],
+    [
+     47.28163,
+     -122.88835
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.28239,
+   "lon": -122.88835,
+   "anchorage": null,
+   "fetch_nm": [
+    0.72,
+    1.12,
+    0.37,
+    0.14,
+    0.12,
+    0.21,
+    0.14,
+    0.11,
+    0.21,
+    0.3,
+    0.11,
+    0.07,
+    0.06,
+    0.06,
+    0.07,
+    0.1
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/jarrell-cove-state-park"
+  },
+  {
+   "id": "wa-joemma",
+   "name": "Joemma Beach",
+   "area": "Joemma",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.22479,
+     -122.8126
+    ],
+    [
+     47.22515,
+     -122.81294
+    ],
+    [
+     47.22536,
+     -122.81245
+    ],
+    [
+     47.22506,
+     -122.81213
+    ],
+    [
+     47.2248,
+     -122.8121
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.22506,
+   "lon": -122.81213,
+   "anchorage": null,
+   "fetch_nm": [
+    0.09,
+    0.08,
+    0.09,
+    0.09,
+    0.1,
+    0.14,
+    0.32,
+    0.47,
+    3.38,
+    3.97,
+    1.75,
+    1.47,
+    1.67,
+    2.38,
+    0.21,
+    0.11
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/joemma-beach-state-park"
+  },
+  {
+   "id": "wa-jones",
+   "name": "Jones Island",
+   "area": "Jones",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 7,
+   "buoys": [
+    [
+     48.6182,
+     -123.04696
+    ],
+    [
+     48.61798,
+     -123.04626
+    ],
+    [
+     48.61814,
+     -123.04559
+    ],
+    [
+     48.61808,
+     -123.04623
+    ],
+    [
+     48.61173,
+     -123.0449
+    ],
+    [
+     48.61152,
+     -123.04525
+    ],
+    [
+     48.6113,
+     -123.04248
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.61798,
+   "lon": -123.04626,
+   "anchorage": "jones-island-south",
+   "url": "https://parks.wa.gov/find-parks/state-parks/jones-island-marine-state-park"
+  },
+  {
+   "id": "wa-kitsap-memorial",
+   "name": "Kitsap Memorial State Park",
+   "area": "Kitsap Memorial",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     47.818,
+     -122.65388
+    ],
+    [
+     47.81766,
+     -122.6533
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.818,
+   "lon": -122.65388,
+   "anchorage": null,
+   "fetch_nm": [
+    2.81,
+    4.5,
+    0.12,
+    0.06,
+    0.05,
+    0.04,
+    0.05,
+    0.06,
+    0.1,
+    0.25,
+    0.38,
+    3.99,
+    2.35,
+    1.71,
+    1.73,
+    3.28
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/kitsap-memorial-state-park"
+  },
+  {
+   "id": "wa-kopachuck",
+   "name": "Kopachuck State Park",
+   "area": "Kopachuck",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     47.31012,
+     -122.68973
+    ],
+    [
+     47.31094,
+     -122.68902
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.31094,
+   "lon": -122.68902,
+   "anchorage": null,
+   "fetch_nm": [
+    3.03,
+    2.04,
+    0.6,
+    0.15,
+    0.09,
+    0.08,
+    0.07,
+    0.08,
+    0.12,
+    4.33,
+    3.44,
+    2.69,
+    2.08,
+    1.84,
+    2.42,
+    2.27
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/kopachuck-state-park"
+  },
+  {
+   "id": "wa-matia",
+   "name": "Matia Island",
+   "area": "Matia",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     48.74858,
+     -122.84445
+    ],
+    [
+     48.7484,
+     -122.84341
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.74858,
+   "lon": -122.84445,
+   "anchorage": null,
+   "fetch_nm": [
+    0.06,
+    0.04,
+    0.04,
+    0.09,
+    0.09,
+    0.04,
+    0.03,
+    0.02,
+    0.02,
+    0.01,
+    0.01,
+    0.02,
+    0.03,
+    2.81,
+    15,
+    0.07
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/matia-island-marine-state-park"
+  },
+  {
+   "id": "wa-mcmicken",
+   "name": "McMicken Island",
+   "area": "McMicken",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.24819,
+     -122.86504
+    ],
+    [
+     47.24962,
+     -122.86338
+    ],
+    [
+     47.24739,
+     -122.86065
+    ],
+    [
+     47.24665,
+     -122.86134
+    ],
+    [
+     47.24887,
+     -122.8641
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.24887,
+   "lon": -122.8641,
+   "anchorage": "mcmicken-island",
+   "url": "https://parks.wa.gov/find-parks/state-parks/mcmicken-island-marine-state-park"
+  },
+  {
+   "id": "wa-mystery-bay",
+   "name": "Mystery Bay",
+   "area": "Mystery Bay",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 7,
+   "buoys": [
+    [
+     48.05782,
+     -122.6965
+    ],
+    [
+     48.05767,
+     -122.69604
+    ],
+    [
+     48.0576,
+     -122.69552
+    ],
+    [
+     48.05736,
+     -122.69508
+    ],
+    [
+     48.05735,
+     -122.69609
+    ],
+    [
+     48.05725,
+     -122.6955
+    ],
+    [
+     48.05703,
+     -122.69484
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.0576,
+   "lon": -122.69552,
+   "anchorage": null,
+   "fetch_nm": [
+    0.05,
+    0.05,
+    0.07,
+    0.07,
+    0.08,
+    0.11,
+    0.26,
+    0.45,
+    0.18,
+    0.19,
+    1.01,
+    0.92,
+    0.94,
+    0.11,
+    0.06,
+    0.05
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/mystery-bay-state-park"
+  },
+  {
+   "id": "wa-obstruction",
+   "name": "Obstruction Pass",
+   "area": "Obstruction",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 3,
+   "buoys": [
+    [
+     48.60097,
+     -122.8277
+    ],
+    [
+     48.60109,
+     -122.82819
+    ],
+    [
+     48.60107,
+     -122.82877
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.60109,
+   "lon": -122.82819,
+   "anchorage": null,
+   "fetch_nm": [
+    0.02,
+    0.03,
+    0.04,
+    0.07,
+    0.14,
+    0.14,
+    0.58,
+    0.68,
+    1.25,
+    3.82,
+    3.12,
+    0.06,
+    0.05,
+    0.03,
+    0.02,
+    0.02
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/obstruction-pass-state-park"
+  },
+  {
+   "id": "wa-patos",
+   "name": "Patos Island",
+   "area": "Patos",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     48.78536,
+     -122.96717
+    ],
+    [
+     48.78515,
+     -122.96575
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.78536,
+   "lon": -122.96717,
+   "anchorage": "active-cove",
+   "url": "https://parks.wa.gov/find-parks/state-parks/patos-island-marine-state-park"
+  },
+  {
+   "id": "wa-penrose",
+   "name": "Penrose Point",
+   "area": "Penrose",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 8,
+   "buoys": [
+    [
+     47.2582,
+     -122.73691
+    ],
+    [
+     47.25855,
+     -122.73704
+    ],
+    [
+     47.25901,
+     -122.73694
+    ],
+    [
+     47.25957,
+     -122.73694
+    ],
+    [
+     47.26035,
+     -122.73696
+    ],
+    [
+     47.26357,
+     -122.74353
+    ],
+    [
+     47.26348,
+     -122.74403
+    ],
+    [
+     47.26286,
+     -122.74453
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.26035,
+   "lon": -122.73696,
+   "anchorage": null,
+   "fetch_nm": [
+    3.24,
+    7.03,
+    2.44,
+    3.53,
+    3.37,
+    5.24,
+    0.86,
+    1.02,
+    0.62,
+    0.26,
+    0.11,
+    0.07,
+    0.06,
+    0.06,
+    0.07,
+    0.1
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/penrose-point-state-park"
+  },
+  {
+   "id": "wa-potlach",
+   "name": "Potlatch State Park",
+   "area": "Potlach",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.35957,
+     -123.15666
+    ],
+    [
+     47.35982,
+     -123.15566
+    ],
+    [
+     47.36013,
+     -123.15481
+    ],
+    [
+     47.36064,
+     -123.15429
+    ],
+    [
+     47.36107,
+     -123.15413
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.36013,
+   "lon": -123.15481,
+   "anchorage": null,
+   "fetch_nm": [
+    0.72,
+    8.0,
+    2.25,
+    2.21,
+    4.53,
+    2.04,
+    1.4,
+    0.87,
+    0.56,
+    0.39,
+    0.19,
+    0.1,
+    0.07,
+    0.06,
+    0.07,
+    0.13
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/potlatch-state-park"
+  },
+  {
+   "id": "wa-saltwater",
+   "name": "Saltwater State Park",
+   "area": "Saltwater",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 6,
+   "buoys": [
+    [
+     47.373,
+     -122.3279
+    ],
+    [
+     47.3732,
+     -122.3283
+    ],
+    [
+     47.3737,
+     -122.3275
+    ],
+    [
+     47.3724,
+     -122.3279
+    ],
+    [
+     47.3738,
+     -122.3289
+    ],
+    [
+     47.3726,
+     -122.3293
+    ]
+   ],
+   "day_use_only": true,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.3732,
+   "lon": -122.3283,
+   "anchorage": null,
+   "fetch_nm": [
+    1.38,
+    0.33,
+    0.21,
+    0.17,
+    0.13,
+    0.19,
+    0.27,
+    0.4,
+    1.65,
+    2.21,
+    4.31,
+    8.98,
+    3.71,
+    2.08,
+    6.42,
+    4.93
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/saltwater-state-park"
+  },
+  {
+   "id": "wa-sequim-bay",
+   "name": "Sequim Bay State Park",
+   "area": "Sequim Bay",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 6,
+   "buoys": [
+    [
+     48.04257,
+     -123.02564
+    ],
+    [
+     48.04218,
+     -123.02523
+    ],
+    [
+     48.04182,
+     -123.02483
+    ],
+    [
+     48.04134,
+     -123.02441
+    ],
+    [
+     48.04093,
+     -123.02411
+    ],
+    [
+     48.0405,
+     -123.0237
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.04134,
+   "lon": -123.02441,
+   "anchorage": null,
+   "fetch_nm": [
+    2.23,
+    1.8,
+    0.85,
+    0.84,
+    0.92,
+    1.12,
+    1.46,
+    0.16,
+    0.1,
+    0.08,
+    0.07,
+    0.08,
+    0.11,
+    0.13,
+    0.35,
+    2.16
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/sequim-bay-state-park"
+  },
+  {
+   "id": "wa-skagit",
+   "name": "Skagit Island",
+   "area": "Skagit",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     48.41524,
+     -122.5796
+    ],
+    [
+     48.41441,
+     -122.58043
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.41524,
+   "lon": -122.5796,
+   "anchorage": null,
+   "fetch_nm": [
+    1.0,
+    1.99,
+    1.37,
+    0.36,
+    1.07,
+    0.05,
+    0.04,
+    0.04,
+    0.05,
+    0.08,
+    0.95,
+    0.94,
+    1.39,
+    1.29,
+    0.77,
+    0.72
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/skagit-island-marine-state-park"
+  },
+  {
+   "id": "wa-spencer-spit",
+   "name": "Spencer Spit",
+   "area": "Spencer Spit",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 12,
+   "buoys": [
+    [
+     48.53389,
+     -122.85657
+    ],
+    [
+     48.5339,
+     -122.85611
+    ],
+    [
+     48.53413,
+     -122.8555
+    ],
+    [
+     48.53413,
+     -122.85482
+    ],
+    [
+     48.53869,
+     -122.85278
+    ],
+    [
+     48.53869,
+     -122.85367
+    ],
+    [
+     48.53875,
+     -122.8544
+    ],
+    [
+     48.53924,
+     -122.85489
+    ],
+    [
+     48.53938,
+     -122.85656
+    ],
+    [
+     48.53995,
+     -122.8567
+    ],
+    [
+     48.53984,
+     -122.85668
+    ],
+    [
+     48.54075,
+     -122.85692
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.53875,
+   "lon": -122.8544,
+   "anchorage": null,
+   "fetch_nm": [
+    0.35,
+    2.62,
+    1.5,
+    0.29,
+    0.2,
+    0.23,
+    0.41,
+    0.14,
+    0.11,
+    0.11,
+    0.14,
+    0.14,
+    0.16,
+    0.2,
+    1.05,
+    1.14
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/spencer-spit-state-park"
+  },
+  {
+   "id": "wa-stretch",
+   "name": "Stretch Island",
+   "area": "Stretch",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.33026,
+     -122.8207
+    ],
+    [
+     47.33033,
+     -122.81994
+    ],
+    [
+     47.3296,
+     -122.81846
+    ],
+    [
+     47.32888,
+     -122.81828
+    ],
+    [
+     47.32826,
+     -122.81805
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.3296,
+   "lon": -122.81846,
+   "anchorage": null,
+   "fetch_nm": [
+    4.39,
+    1.99,
+    1.46,
+    1.29,
+    1.17,
+    1.16,
+    1.53,
+    2.57,
+    3.65,
+    0.43,
+    0.03,
+    0.02,
+    0.01,
+    0.56,
+    0.57,
+    0.65
+   ],
+   "url": null
+  },
+  {
+   "id": "wa-stuart-prevost",
+   "name": "Stuart Island, Prevost Harbor",
+   "area": "Stuart- Prevost",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 7,
+   "buoys": [
+    [
+     48.67893,
+     -123.19963
+    ],
+    [
+     48.67855,
+     -123.19888
+    ],
+    [
+     48.6783,
+     -123.19819
+    ],
+    [
+     48.67806,
+     -123.19744
+    ],
+    [
+     48.67799,
+     -123.197
+    ],
+    [
+     48.67778,
+     -123.19631
+    ],
+    [
+     48.67764,
+     -123.19593
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.67806,
+   "lon": -123.19744,
+   "anchorage": null,
+   "fetch_nm": [
+    0.27,
+    0.18,
+    0.19,
+    0.29,
+    0.34,
+    0.65,
+    0.09,
+    0.07,
+    0.06,
+    0.07,
+    0.08,
+    0.08,
+    0.07,
+    0.43,
+    0.6,
+    3.84
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park"
+  },
+  {
+   "id": "wa-stuart-reid-harbor",
+   "name": "Stuart Island, Reid Harbor",
+   "area": "Stuart- Reid Harbor",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 12,
+   "buoys": [
+    [
+     48.6746,
+     -123.20178
+    ],
+    [
+     48.675,
+     -123.20111
+    ],
+    [
+     48.67477,
+     -123.20025
+    ],
+    [
+     48.67445,
+     -123.19937
+    ],
+    [
+     48.67416,
+     -123.19852
+    ],
+    [
+     48.67399,
+     -123.19797
+    ],
+    [
+     48.67361,
+     -123.19694
+    ],
+    [
+     48.67433,
+     -123.20061
+    ],
+    [
+     48.67408,
+     -123.1999
+    ],
+    [
+     48.67379,
+     -123.19916
+    ],
+    [
+     48.67364,
+     -123.19863
+    ],
+    [
+     48.67328,
+     -123.19739
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.67445,
+   "lon": -123.19937,
+   "anchorage": "reid-harbor",
+   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-echo",
+   "name": "Sucia Island, Echo Bay",
+   "area": "Sucia- Echo",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 14,
+   "buoys": [
+    [
+     48.76048,
+     -122.90851
+    ],
+    [
+     48.76088,
+     -122.90869
+    ],
+    [
+     48.76134,
+     -122.909
+    ],
+    [
+     48.76185,
+     -122.9088
+    ],
+    [
+     48.76234,
+     -122.90861
+    ],
+    [
+     48.76281,
+     -122.90817
+    ],
+    [
+     48.76328,
+     -122.90791
+    ],
+    [
+     48.76364,
+     -122.90733
+    ],
+    [
+     48.76405,
+     -122.90662
+    ],
+    [
+     48.76435,
+     -122.90623
+    ],
+    [
+     48.76488,
+     -122.90481
+    ],
+    [
+     48.76492,
+     -122.90389
+    ],
+    [
+     48.76464,
+     -122.9025
+    ],
+    [
+     48.76436,
+     -122.90137
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.76364,
+   "lon": -122.90733,
+   "anchorage": "echo-bay-sucia",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-ewing",
+   "name": "Sucia Island, Ewing Cove",
+   "area": "Sucia- Ewing",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 4,
+   "buoys": [
+    [
+     48.76514,
+     -122.88556
+    ],
+    [
+     48.76479,
+     -122.88487
+    ],
+    [
+     48.76465,
+     -122.88414
+    ],
+    [
+     48.76443,
+     -122.88358
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.76479,
+   "lon": -122.88487,
+   "anchorage": null,
+   "fetch_nm": [
+    0.03,
+    0.03,
+    0.03,
+    0.04,
+    0.07,
+    7.13,
+    11.53,
+    0.06,
+    0.04,
+    0.04,
+    0.05,
+    0.09,
+    0.11,
+    0.18,
+    0.07,
+    0.04
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-fossil",
+   "name": "Sucia Island, Fossil Bay",
+   "area": "Sucia- Fossil",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 17,
+   "buoys": [
+    [
+     48.74913,
+     -122.898
+    ],
+    [
+     48.74969,
+     -122.89779
+    ],
+    [
+     48.74893,
+     -122.8961
+    ],
+    [
+     48.74943,
+     -122.89863
+    ],
+    [
+     48.74991,
+     -122.89862
+    ],
+    [
+     48.7497,
+     -122.89941
+    ],
+    [
+     48.75027,
+     -122.89941
+    ],
+    [
+     48.74991,
+     -122.89999
+    ],
+    [
+     48.75049,
+     -122.90001
+    ],
+    [
+     48.75021,
+     -122.90077
+    ],
+    [
+     48.75078,
+     -122.90087
+    ],
+    [
+     48.75047,
+     -122.90168
+    ],
+    [
+     48.75115,
+     -122.9018
+    ],
+    [
+     48.75069,
+     -122.90237
+    ],
+    [
+     48.75145,
+     -122.90259
+    ],
+    [
+     48.75111,
+     -122.90389
+    ],
+    [
+     48.74933,
+     -122.89684
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.74991,
+   "lon": -122.89999,
+   "anchorage": "fossil-bay-sucia",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-fox",
+   "name": "Sucia Island, Fox Cove",
+   "area": "Sucia- Fox",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 4,
+   "buoys": [
+    [
+     48.7536,
+     -122.91301
+    ],
+    [
+     48.75298,
+     -122.91317
+    ],
+    [
+     48.75239,
+     -122.91239
+    ],
+    [
+     48.75239,
+     -122.91239
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.75298,
+   "lon": -122.91317,
+   "anchorage": null,
+   "fetch_nm": [
+    0.1,
+    0.08,
+    0.08,
+    0.1,
+    0.19,
+    0.19,
+    0.14,
+    0.08,
+    0.08,
+    2.81,
+    5.5,
+    11.68,
+    0.11,
+    0.11,
+    2.48,
+    0.22
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-shallow",
+   "name": "Sucia Island, Shallow Bay",
+   "area": "Sucia- Shallow",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 8,
+   "buoys": [
+    [
+     48.76278,
+     -122.91694
+    ],
+    [
+     48.76228,
+     -122.91697
+    ],
+    [
+     48.76297,
+     -122.91687
+    ],
+    [
+     48.76344,
+     -122.91668
+    ],
+    [
+     48.76177,
+     -122.91753
+    ],
+    [
+     48.7631,
+     -122.918
+    ],
+    [
+     48.76352,
+     -122.91774
+    ],
+    [
+     48.76402,
+     -122.9175
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.76297,
+   "lon": -122.91687,
+   "anchorage": "shallow-bay-sucia",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-sucia-snoring",
+   "name": "Sucia Island, Snoring Bay",
+   "area": "Sucia- Snoring",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 2,
+   "buoys": [
+    [
+     48.74855,
+     -122.89009
+    ],
+    [
+     48.74885,
+     -122.89074
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.74885,
+   "lon": -122.89074,
+   "anchorage": null,
+   "fetch_nm": [
+    0.06,
+    0.05,
+    0.06,
+    0.08,
+    0.16,
+    9.05,
+    6.55,
+    0.04,
+    0.02,
+    0.02,
+    0.02,
+    0.02,
+    0.02,
+    0.04,
+    0.1,
+    0.07
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+  },
+  {
+   "id": "wa-tolmie",
+   "name": "Tolmie State Park",
+   "area": "Tolmie",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 5,
+   "buoys": [
+    [
+     47.125,
+     -122.7713
+    ],
+    [
+     47.12451,
+     -122.77065
+    ],
+    [
+     47.12427,
+     -122.77132
+    ],
+    [
+     47.12406,
+     -122.77073
+    ],
+    [
+     47.1247,
+     -122.77157
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.12427,
+   "lon": -122.77132,
+   "anchorage": null,
+   "fetch_nm": [
+    2.64,
+    5.11,
+    2.01,
+    2.16,
+    4.56,
+    3.95,
+    0.32,
+    0.24,
+    0.22,
+    0.23,
+    0.27,
+    0.22,
+    0.22,
+    0.67,
+    1.0,
+    10.24
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/tolmie-state-park"
+  },
+  {
+   "id": "wa-turn",
+   "name": "Turn Island",
+   "area": "Turn",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 3,
+   "buoys": [
+    [
+     48.53343,
+     -122.97471
+    ],
+    [
+     48.53358,
+     -122.97437
+    ],
+    [
+     48.53393,
+     -122.97413
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 48.53358,
+   "lon": -122.97437,
+   "anchorage": null,
+   "fetch_nm": [
+    1.12,
+    1.06,
+    0.09,
+    0.07,
+    0.05,
+    0.04,
+    0.05,
+    0.05,
+    0.05,
+    0.07,
+    0.32,
+    0.19,
+    0.2,
+    1.81,
+    2.1,
+    3.02
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/turn-island-marine-state-park"
+  },
+  {
+   "id": "wa-twanoh",
+   "name": "Twanoh State Park",
+   "area": "Twanoh",
+   "owner": "Washington State Parks",
+   "country": "US",
+   "count": 7,
+   "buoys": [
+    [
+     47.37955,
+     -122.97
+    ],
+    [
+     47.38034,
+     -122.97132
+    ],
+    [
+     47.38028,
+     -122.97084
+    ],
+    [
+     47.38003,
+     -122.97062
+    ],
+    [
+     47.3808,
+     -122.97073
+    ],
+    [
+     47.38045,
+     -122.97008
+    ],
+    [
+     47.37999,
+     -122.97014
+    ]
+   ],
+   "day_use_only": false,
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "first come, first served; one boat per buoy, no rafting; 3 nights at most; fee 13:00–08:00",
+   "sources": [
+    {
+     "doc": "Washington State Parks",
+     "what": "buoy positions",
+     "url": "https://services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys/FeatureServer/0"
+    },
+    {
+     "doc": "Washington State Parks",
+     "what": "rules",
+     "url": "https://parks.wa.gov/about-us/rules-and-safety/park-rules-and-regulations",
+     "quote": "Buoys are limited to vessels that are 45 feet in length over all or less and may be less at certain parks. Buoy limits will be posted at the park."
+    }
+   ],
+   "lat": 47.38003,
+   "lon": -122.97062,
+   "anchorage": null,
+   "fetch_nm": [
+    1.0,
+    1.35,
+    2.64,
+    3.22,
+    0.56,
+    0.21,
+    0.13,
+    0.11,
+    0.08,
+    0.06,
+    0.06,
+    0.07,
+    1.64,
+    1.04,
+    0.82,
+    0.97
+   ],
+   "url": "https://parks.wa.gov/find-parks/state-parks/twanoh-state-park"
+  },
+  {
+   "id": "ca-montague-harbour",
+   "name": "Montague Harbour Marine Park",
+   "owner": "BC Parks",
+   "country": "CA",
+   "count": 35,
+   "anchorage": "montague-harbour",
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "35 buoys in the harbour",
+   "sources": [
+    {
+     "doc": "BC Parks",
+     "what": "buoys",
+     "url": "https://bcparks.ca/montague-harbour-marine-park/",
+     "quote": "Visitors can moor their boats to one of the 35 buoys in sheltered Montague Harbour."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "lat": 48.8903,
+   "lon": -123.4013,
+   "limits_note": "not published by BC Parks: taken as Washington State Parks' 45 ft over all until better information is found",
+   "url": "https://bcparks.ca/montague-harbour-marine-park/"
+  },
+  {
+   "id": "ca-plumper-cove",
+   "name": "Plumper Cove Marine Park",
+   "owner": "BC Parks",
+   "country": "CA",
+   "count": null,
+   "anchorage": "plumper-cove",
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "number of buoys not stated",
+   "sources": [
+    {
+     "doc": "BC Parks",
+     "what": "buoys",
+     "url": "https://bcparks.ca/plumper-cove-marine-park/",
+     "quote": "There are many floats and mooring buoys along with lots of room for anchorage."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "lat": 49.4022,
+   "lon": -123.4744,
+   "limits_note": "not published by BC Parks: taken as Washington State Parks' 45 ft over all until better information is found",
+   "url": "https://bcparks.ca/plumper-cove-marine-park/"
+  },
+  {
+   "id": "ca-reef-harbour",
+   "name": "Reef Harbour (Cabbage Island), Gulf Islands National Park Reserve",
+   "owner": "Parks Canada",
+   "country": "CA",
+   "count": 10,
+   "anchorage": "reef-harbour",
+   "limits": [
+    {
+     "max_length_ft": 49.2,
+     "below_kn": 30
+    },
+    {
+     "max_length_ft": 39.4,
+     "below_kn": 37
+    }
+   ],
+   "rules": "first come, first served; one vessel per buoy, no rafting; fee after 15:00; up to 15 m (50 ft) in winds under 30 kn, up to 12 m (40 ft) in 30–37 kn",
+   "sources": [
+    {
+     "doc": "Parks Canada",
+     "what": "buoys and limits",
+     "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating",
+     "quote": "Only one vessel per buoy is allowed, and rafting is prohibited. Up to 15 meters (50 feet) with winds under 30 knots. Up to 12 meters (40 feet) with winds from 30-37 knots."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "lat": 48.7972,
+   "lon": -123.093,
+   "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating"
+  },
+  {
+   "id": "ca-beaumont",
+   "name": "Beaumont (South Pender Island), Gulf Islands National Park Reserve",
+   "owner": "Parks Canada",
+   "country": "CA",
+   "count": 12,
+   "anchorage": "bedwell-harbour",
+   "limits": [
+    {
+     "max_length_ft": 49.2,
+     "below_kn": 30
+    },
+    {
+     "max_length_ft": 39.4,
+     "below_kn": 37
+    }
+   ],
+   "rules": "first come, first served; one vessel per buoy, no rafting; fee after 15:00; up to 15 m (50 ft) in winds under 30 kn, up to 12 m (40 ft) in 30–37 kn; the campground is closed for overnight stays, the buoys remain open",
+   "sources": [
+    {
+     "doc": "Parks Canada",
+     "what": "buoys and limits",
+     "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating",
+     "quote": "Only one vessel per buoy is allowed, and rafting is prohibited. Up to 15 meters (50 feet) with winds under 30 knots. Up to 12 meters (40 feet) with winds from 30-37 knots."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "lat": 48.7526,
+   "lon": -123.2469,
+   "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating"
+  },
+  {
+   "id": "ca-sidney-spit",
+   "name": "Sidney Spit (Sidney Island), Gulf Islands National Park Reserve",
+   "owner": "Parks Canada",
+   "country": "CA",
+   "count": 11,
+   "anchorage": null,
+   "lat": null,
+   "lon": null,
+   "not_placed": "no official position of the buoys, and no PAC 201 anchorage there: not used until placed on the chart",
+   "limits": [
+    {
+     "max_length_ft": 49.2,
+     "below_kn": 30
+    },
+    {
+     "max_length_ft": 39.4,
+     "below_kn": 37
+    }
+   ],
+   "rules": "first come, first served; one vessel per buoy, no rafting; fee after 15:00; up to 15 m (50 ft) in winds under 30 kn, up to 12 m (40 ft) in 30–37 kn; 15 Oct 2026 to 14 Feb 2027 the island is closed, the buoys remain open",
+   "sources": [
+    {
+     "doc": "Parks Canada",
+     "what": "buoys and limits",
+     "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating",
+     "quote": "Only one vessel per buoy is allowed, and rafting is prohibited. Up to 15 meters (50 feet) with winds under 30 knots. Up to 12 meters (40 feet) with winds from 30-37 knots."
+    },
+    {
+     "doc": "Parks Canada",
+     "what": "closure",
+     "url": "https://parks.canada.ca/pn-np/bc/gulf/bulletins/3bae846f-20b2-4fc3-bed2-12cf03abf322",
+     "quote": "Mooring buoys will remain open, however there will be no visitor access to the beaches, day use areas, washrooms or public dock facilities."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "url": "https://parks.canada.ca/pn-np/bc/gulf/activ/navigation-de-plaisance-boating"
+  },
+  {
+   "id": "ca-princess-louisa",
+   "name": "Princess Louisa Marine Park",
+   "owner": "BC Parks",
+   "country": "CA",
+   "count": 1,
+   "anchorage": null,
+   "lat": null,
+   "lon": null,
+   "not_placed": "no official position of the buoy, and no PAC 201 anchorage record there: not used until placed on the chart",
+   "limits": [
+    {
+     "max_length_ft": 45,
+     "below_kn": null
+    }
+   ],
+   "rules": "one buoy, stern pins and a dock",
+   "sources": [
+    {
+     "doc": "BC Parks",
+     "what": "buoy",
+     "url": "https://bcparks.ca/princess-louisa-marine-park/",
+     "quote": "For boaters there is a mooring buoy, stern pins, a boat dock and a dinghy dock."
+    }
+   ],
+   "anchorage_set_by_hand": true,
+   "limits_note": "not published by BC Parks: taken as Washington State Parks' 45 ft over all until better information is found",
+   "url": "https://bcparks.ca/princess-louisa-marine-park/"
+  }
+ ]
+}

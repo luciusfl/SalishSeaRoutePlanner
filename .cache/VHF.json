@@ -1,0 +1,669 @@
+{
+ "about": "VHF channels of the Salish Sea other than the marinas' (those are in marinas.json) and the bridge tenders' (in bridges.json): Vessel Traffic Service sectors, locks, harbour masters, military areas, fog signals. Each entry quotes its source; 'box' [s, w, n, e] is an approximate box around the area, for finding the entries near a route, not the legal limit (see 'area' and the source). Check again yearly (tools/marinas.py --build lists it when 'checked' is older than a year).",
+ "checked": "2026-12-17",
+ "entries": [
+  {
+   "id": "seattle-traffic-14",
+   "name": "Seattle Traffic (Puget Sound VTS)",
+   "channels": [
+    "14"
+   ],
+   "mhz": "156.700",
+   "use": "Vessel Traffic Service: traffic information; required for VTS users, recommended listening watch for small craft",
+   "area": "Puget Sound, Hood Canal and adjacent waters south of a line from Nodule Point (Marrowstone Island) to Bush Point (Whidbey Island), and south of a line due east from Possession Point",
+   "box": [
+    46.9,
+    -123.2,
+    48.04,
+    -122.0
+   ],
+   "sources": [
+    {
+     "doc": "33 CFR 161.12, Table 1 (VTS and VMRS centers)",
+     "url": "https://www.ecfr.gov/current/title-33/chapter-I/subchapter-P/part-161/subpart-A/subject-group-ECFRe82fc9226f7e666/section-161.12"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 12,
+     "page": 2,
+     "edition": "28 SEP 2025",
+     "quote": "In Admiralty Inlet, south of a line between Nodule Point on Marrowstone Island and Bush Point on Whidbey Island, vessels should use VHF-FM channel 14 to contact SEATTLE TRAFFIC."
+    }
+   ]
+  },
+  {
+   "id": "seattle-traffic-5a",
+   "name": "Seattle Traffic (Puget Sound VTS)",
+   "channels": [
+    "5A"
+   ],
+   "mhz": "156.250",
+   "use": "Vessel Traffic Service: traffic information",
+   "area": "US waters of the Salish Sea east of 124°40′W outside the channel 14 area: Strait of Juan de Fuca (both sides south of the Church Point – Race Rocks line, under the Cooperative Vessel Traffic Service), Rosario Strait, the San Juan Islands, northern Puget Sound north of the Nodule Point – Bush Point line, Bellingham Bay to Semiahmoo Bay",
+   "box": [
+    47.9,
+    -124.67,
+    49.0,
+    -122.2
+   ],
+   "sources": [
+    {
+     "doc": "33 CFR 161.12, Table 1 (VTS and VMRS centers)",
+     "url": "https://www.ecfr.gov/current/title-33/chapter-I/subchapter-P/part-161/subpart-A/subject-group-ECFRe82fc9226f7e666/section-161.12"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 12,
+     "page": 2,
+     "edition": "28 SEP 2025",
+     "quote": "Vessels so desiring may while transiting the Strait of Juan de Fuca contact the Puget Sound Vessel Traffic Service by calling SEATTLE TRAFFIC on VHF-FM channel 5A to receive desired information on known traffic, aids to navigation discrepancies and locally hazardous weather conditions."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 19,
+     "page": "1-2",
+     "edition": "2026/08",
+     "quote": "Seattle CVTS Zone Juan de Fuca Strait, containing all Canadian and United States waters east of longitude 124°40′W, and south of a line from Church Point to Race Rocks light, to the intersection of the Canada/ U.S. border at 48°17′06′′N, 123°14′51′′W, then NE to Hein Bank, then to Cattle Point, is administered by Seattle Traffic. Frequency is channel 5A (156.25 MHz). Calling-in points in Juan de Fuca Strait are listed in Table 1.1. Table 1.1: Calling-in-Points — Juan de Fuca Strait Number Name Description 1 Zone Limit Line running north from 48°28′36′′N, 124°40′00′′W to 48°34′58′′N, 124°40′00′′W 3 Race Rocks Line running 090° – 270° (True) through 48°17′54′′N, 123°31′54′′W 4 Buoy VH Line running 000° – 180° (True) through 48°22′32′′N, 123°23′29′′W 5 Hein Bank Line running from 48°22′00′′N, 123°02′01′′W to 48°27′03′′N, 122°57′45′′W"
+    }
+   ]
+  },
+  {
+   "id": "victoria-traffic-11",
+   "name": "Victoria Traffic, Sector One (Vancouver Traffic Zone)",
+   "channels": [
+    "11"
+   ],
+   "mhz": "156.550",
+   "use": "Vessel Traffic Service; Active Pass and Porlier Pass: report before entering and after leaving (VTS vessels)",
+   "area": "Canadian waters north of the Church Point – Race Rocks – Hein Bank – Cattle Point line: Haro Strait, Boundary Pass, the Gulf Islands (Swanson and Trincomali Channels, Active and Porlier Passes), the SE Strait of Georgia (except the approaches to Howe Sound, Burrard Inlet, Vancouver Harbour and the Fraser River), Nanaimo Harbour, Cowichan Bay",
+   "box": [
+    48.3,
+    -124.0,
+    49.45,
+    -122.75
+   ],
+   "sources": [
+    {
+     "doc": "33 CFR 161.12, Table 1 (VTS and VMRS centers)",
+     "url": "https://www.ecfr.gov/current/title-33/chapter-I/subchapter-P/part-161/subpart-A/subject-group-ECFRe82fc9226f7e666/section-161.12"
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 22,
+     "page": "1-3",
+     "edition": "2026/08",
+     "quote": "Sector One of the Vancouver Traffic Zone consists of the waters through which the international boundary runs north of a line joining Church Point, Race Rocks light, to the intersection of the Canada/U.S. border at 48°17′06′′N, 123°14′51′′W, then NE to Hein Bank, then to Cattle Point. This sector is administered by Victoria Traffic. Frequency is channel 11 (156.55 MHz). Calling-in Point 4 Buoy VH is a line running 000°–180° through Victoria Harbour Cautionary light buoy (203)."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-3",
+     "para": 100,
+     "page": "3-8",
+     "edition": "2026/08",
+     "quote": "A Co-operative Vessel Traffic System (CVTS) between Canada and the United States has been established in the Strait of Georgia through which the international boundary runs. The SE part of the Strait of Georgia, with the exception of the approaches to Howe Sound, Burrard Inlet, Vancouver Harbour and the Fraser River, is in Sector One of the Vancouver Traffic Zone. It is administered by Victoria  Traffic and the assigned frequency is Channel 11 (156.55 MHz). Details are in Radio Aids to Marine Navigation (Pacific and Western Arctic). See Table 3.2 for a summary of calling-in points in this area."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-6",
+     "para": 446,
+     "page": "6-41",
+     "edition": "2026/08",
+     "quote": "Before entering and after leaving Active Pass report to Victoria Traffic on 156.55 MHz, Channel 11. A summary of Calling-in points is listed in Table 6.3. ACTIVE PASS FROM STRAIT OF GEORGIA (2007) Table 6.3: Calling-in-Points — Active Pass Number Name Description 9 Portlock Point Line running 090° – 270° (True) through 48°49′41″N, 123°21′02″W 10 Peile Point Line running 045° – 225° (True) through 48°51′00″N, 123°24′14″W 11 Active Pass An arc centered on 48°52′24.5″N, 123°17′24.5″W, radius 3 nautical miles"
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-6",
+     "para": 609,
+     "page": "6-56",
+     "edition": "2026/08",
+     "quote": "Before entering and after leaving Porlier Pass report to Victoria Traffic on 156.55 MHz, Channel 11. Calling-in points are listed in Table 6.5."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-7",
+     "para": 108,
+     "page": "7-14",
+     "edition": "2026/08",
+     "quote": "Nanaimo Harbour in Sector One of the Vancouver Traffic Zone is administered by Victoria Traffic; assigned frequency is Channel 11 (156.55 MHz). A brief description of Vessel Traffic Services (VTS) is in PAC 200 — General Information — Pacific Coast. Details are in Radio Aids to Marine Navigation (Pacific and Western Arctic). See Table 7.2 for Calling-in point details."
+    }
+   ]
+  },
+  {
+   "id": "victoria-traffic-74-fraser",
+   "name": "Victoria Traffic, Sector Two (Fraser River)",
+   "channels": [
+    "74"
+   ],
+   "mhz": "156.725",
+   "use": "Vessel Traffic Service",
+   "area": "The Fraser River: the South Arm east of Sand Heads light to Shoal Point light, and the river south of Shoal Point light at the east end of the North Arm",
+   "box": [
+    49.0,
+    -123.3,
+    49.25,
+    -122.85
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 21,
+     "page": "4-3",
+     "edition": "2026/08",
+     "quote": "The South Arm of the Fraser River from east of Sand Heads light (see LL 311) to Shoal Point light (see LL 367) is in Sector Two of the Vancouver Traffic Zone and is administered by Victoria Traffic. Assigned frequency is  Channel 74 (156.725 MHz). Details are in Radio Aids to Marine  Navigation (Pacific and Western Arctic). Calling-in points are listed in Table 4.1."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 123,
+     "page": "4-12",
+     "edition": "2026/08",
+     "quote": "The Fraser River south of Shoal Point light (see LL 367), at the east end of the North Arm, is in Sector Two of the Vancouver Traffic Zone and is administered by Victoria Traffic. Assigned frequency is Remarks Handles containers, lumber, pulp, paper, steel and general cargo. Two 40 tonne container cranes, one 65 tonne container crane. Large forklifts, yard tractors, trailers and container handlers. 68 ha paved storage, six fully serviced warehouses three have fully enclosed rail tracks. Fresh water, power and telephone. Hydraulic barge ramp with 40 tonne weight capacity. Handles containers, lumber, pulp, paper, steel and general cargo. Two 40 tonne container cranes, one 65 tonne container crane. Large forklifts, yard tractors, trailers and container handlers. 68 ha paved storage, six fully serviced warehouses, three with fully enclosed rail tracks. Fresh water, power and telephone. Berth 9 has rail line along berth face and a heavy lift pad for up to 100 tonnes. Canola Oil Transload Facility. Unloading bulk gypsum by hopper feeder conveyor belts with 454 tonnes / hour capacity. Loading plasterboard by forklift at 45 tonnes / hour. Bulk storage 16 326 tonnes gypsum. Covered storage 2 081 m². Fresh water, power (110 / 550 volts) and shore gangway. Being developed. 54 m barge berth and potential for 4 deep sea terminals. Channel 74 (156.725 MHz). Details are in Radio Aids to Marine  Navigation (Pacific and Western Arctic)."
+    }
+   ]
+  },
+  {
+   "id": "victoria-traffic-12",
+   "name": "Victoria Traffic, Sector Three (Vancouver Harbour, Howe Sound)",
+   "channels": [
+    "12"
+   ],
+   "mhz": "156.600",
+   "use": "Vessel Traffic Service; Vancouver Police Marine Unit also on 12",
+   "area": "Vancouver Harbour and its approach (English Bay, Burrard Inlet), Howe Sound, and the Strait of Georgia at the west end of the Fraser River North Arm",
+   "box": [
+    49.15,
+    -123.6,
+    49.75,
+    -122.85
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 34,
+     "page": "5-3",
+     "edition": "2026/08",
+     "quote": "Vancouver Harbour and its approach, in Sector Three of the Vancouver Traffic Zone, are administered by Victoria Traffic. Assigned frequency is channel 12 (156.6 MHz). A brief description of this VTS is in PAC 200. Details are in Radio Aids to Marine Navigation (Pacific and Western Arctic). Calling-in points are listed in Table 5.1."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 208,
+     "page": "5-28",
+     "edition": "2026/08",
+     "quote": "Howe Sound in Sector Three of the Vancouver Traffic Zone is administered by Victoria Traffic, assigned frequency is Channel 12 (156.6 MHz). The Master of a vessel must request clearance from Victoria Traffic before proceeding to or leaving any berth within Sector Three."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 122,
+     "page": "4-12",
+     "edition": "2026/08",
+     "quote": "3.0 4.4Fraser Surrey Docks Berths 7, 8 & 9 7 – 229 8 – 229 9 – 244 12.5 7 – 3.9 8 – 3.9 9 – 4.1 Fraser Surrey Docks Berth 10 65 11.6 —Georgia Pacific 195 11.0 4.1 Richmond Properties — — — 122 The Strait of Georgia, at the west end of the North Arm, is in Sector Three of the Vancouver Traffic Zone and is administered by Victoria Traffic."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 46,
+     "page": "5-4",
+     "edition": "2026/08",
+     "quote": "Vancouver Police Department Marine Unit has two patrol vessels based in the harbour. They can be reached on Channel 12, or in an emergency on Channel 16, or call 911."
+    }
+   ]
+  },
+  {
+   "id": "victoria-traffic-71",
+   "name": "Victoria Traffic, Sector Four (NW Strait of Georgia)",
+   "channels": [
+    "71"
+   ],
+   "mhz": "156.575",
+   "use": "Vessel Traffic Service; northbound check out of Sector One on 11, then call on 71 (southbound the reverse)",
+   "area": "The NW part of the Strait of Georgia (north of Sector One, toward Comox, Texada, Malaspina Strait and Desolation Sound)",
+   "box": [
+    49.3,
+    -125.3,
+    50.3,
+    -123.6
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 9,
+     "page": "8-1",
+     "edition": "2026/08",
+     "quote": "The NW part of the Strait of Georgia is in Sector Four of the Vancouver Traffic Zone and is administered by Victoria Traffic. Sector Four is bounded on the south by a line from Reception Point light (448.8), to Merry Island light (449), to Ballenas Islands light (490), to Cottam Point (49°18′15.7″N, 124°12′45″W); and bounded to the north by a line from Cape Scott light (66) to Cape Caution light (578). Frequency is Channel 71 (156.575 MHz)."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 10,
+     "page": "8-2",
+     "edition": "2026/08",
+     "quote": "Special operating procedures when changing from Sector One to Sector Four require: a) Northbound vessels to call Victoria Traffic Channel 11 and check out of Sector One then call Victoria Traffic Channel 71 for Sector Four b) Southbound vessels to call Victoria Traffic Channel 71 and check out of Sector Four then call Victoria Traffic Channel 11 for Sector One."
+    }
+   ]
+  },
+  {
+   "id": "prince-rupert-traffic-74",
+   "name": "Prince Rupert Traffic",
+   "channels": [
+    "74"
+   ],
+   "mhz": "156.725",
+   "use": "Vessel Traffic Service",
+   "area": "The western approach to Juan de Fuca Strait, west of 124°40′W, within 12 nm of the Vancouver Island coast",
+   "box": [
+    48.0,
+    -125.4,
+    48.7,
+    -124.67
+   ],
+   "sources": [
+    {
+     "doc": "33 CFR 161.12, Table 1 (VTS and VMRS centers)",
+     "url": "https://www.ecfr.gov/current/title-33/chapter-I/subchapter-P/part-161/subpart-A/subject-group-ECFRe82fc9226f7e666/section-161.12"
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 17,
+     "page": "1-2",
+     "edition": "2026/08",
+     "quote": "Vessel Traffic Services (VTS) for Canadian waters in the approach to Juan de Fuca Strait west of longitude 124°40′W are in the Prince Rupert Traffic Zone. Frequency is channel 74 (156.725 MHz)."
+    }
+   ]
+  },
+  {
+   "id": "bridge-to-bridge-13",
+   "name": "Bridge-to-bridge (passing arrangements)",
+   "channels": [
+    "13"
+   ],
+   "mhz": "156.650",
+   "use": "Passing arrangements between vessels; Seattle Traffic's secondary channel. Not the bridge-to-bridge channel in Canadian waters: there use the VTS sector's channel",
+   "area": "US waters",
+   "box": [
+    46.9,
+    -125.0,
+    49.0,
+    -122.0
+   ],
+   "sources": [
+    {
+     "doc": "33 CFR 161.12, Table 1 (VTS and VMRS centers)",
+     "url": "https://www.ecfr.gov/current/title-33/chapter-I/subchapter-P/part-161/subpart-A/subject-group-ECFRe82fc9226f7e666/section-161.12"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 12,
+     "page": 2,
+     "edition": "28 SEP 2025",
+     "quote": "VHF-FM channel 13 should be used to make passing arrangements in U."
+    }
+   ]
+  },
+  {
+   "id": "channel-16",
+   "name": "Distress, safety and calling",
+   "channels": [
+    "16"
+   ],
+   "mhz": "156.800",
+   "use": "Distress, urgency and safety calls, calling; a securité call on 16 before Malibu Rapids; bridge tenders listen on 16",
+   "area": "Everywhere",
+   "box": [
+    46.9,
+    -125.4,
+    50.5,
+    -122.0
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-9",
+     "para": 224,
+     "page": "9-16",
+     "edition": "2026/08",
+     "quote": "Before entering from either direction, make a securité call on Channel 16 to announce passage to other vessels."
+    }
+   ]
+  },
+  {
+   "id": "ccg-navwarn-21b",
+   "name": "Canadian Coast Guard Notices to Shipping (NAVWARN)",
+   "channels": [
+    "21B"
+   ],
+   "mhz": "161.650",
+   "use": "Navigational warnings, incl. military exercise area activity",
+   "area": "Canadian waters",
+   "box": [
+    48.2,
+    -125.4,
+    50.5,
+    -122.7
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 18,
+     "page": "8-3",
+     "edition": "2026/08",
+     "quote": "Additional information is available from: • Winchelsea Control VHF Channel 10 or 16 • Winchelsea Control toll free 1-888-221-1011 • VHF Channel 21B (NAVWARN)"
+    }
+   ]
+  },
+  {
+   "id": "winchelsea-control",
+   "name": "Winchelsea Control (CFMETR, military exercise areas WF off Nanoose)",
+   "channels": [
+    "10",
+    "16"
+   ],
+   "phone": "1-888-221-1011",
+   "use": "Whether the exercise area is active; pleasure craft must call in south of Maude Island when visiting Nanoose Harbour",
+   "area": "Whiskey Golf (WF) exercise area off Nanoose and Nanoose Harbour",
+   "box": [
+    49.25,
+    -124.15,
+    49.48,
+    -123.7
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 18,
+     "page": "8-3",
+     "edition": "2026/08",
+     "quote": "Additional information is available from: • Winchelsea Control VHF Channel 10 or 16 • Winchelsea Control toll free 1-888-221-1011 • VHF Channel 21B (NAVWARN)"
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 34,
+     "page": "8-4",
+     "edition": "2026/08",
+     "quote": "Nanoose Harbour is defined as “All tidal waters West of a line drawn South from the high water line at Wallis Point to the high water line of the southerly shore of the harbour”. It is governed by the Canada Marine Act and the Natural and Man-made Harbour Navigation and Use Regulations. The north shore and adjacent waters of the harbour are an Administration Control and Benefit Area of the Department of National Defence (DND). Naval vessels use Nanoose Harbour for exercises and mooring. Shore areas within these limits are restricted and landing is prohibited. Pleasure craft may only anchor south of a line drawn west of Datum Rock and in the vicinity of Fleet NANOOSE HARBOUR — FLEET POINT (2005) Point. All pleasure craft anchored in Nanoose Harbour shall be moored in the manner directed by a harbour official. Rafting of pleasure craft, at anchor, is not permitted. A harbour official must first approve anchoring in any other area of the harbour. All pleasure craft must call in to Winchelsea Control (VHF Channel 10 or 16), when south of Maude Island, to inform of their visit to Nanoose Harbour."
+    }
+   ]
+  },
+  {
+   "id": "esquimalt-qhm",
+   "name": "Queen's Harbour Master, Esquimalt (QHM Operations)",
+   "channels": [
+    "10"
+   ],
+   "phone": "250-363-2160",
+   "use": "All vessels entering or leaving Esquimalt Harbour; permission to anchor",
+   "area": "Esquimalt Harbour",
+   "box": [
+    48.41,
+    -123.46,
+    48.45,
+    -123.41
+   ],
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 9,
+     "page": "2-2",
+     "edition": "2026/08",
+     "quote": "All vessels entering or departing Esquimalt Harbour are requested to contact QHM Operations on marine VHF channel 10 or by telephone at 250-363-2160."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 263,
+     "page": "1-18",
+     "edition": "2026/08",
+     "quote": "Anchorage in Royal Roads (48º25’N, 123º27’W) is prohibited. Permission and an anchorage position must be obtained from an Esquimalt Harbour Official, by contacting the Queen’s Harbour Master, on VHF Channel 10, or by telephone at 250-363-2160."
+    }
+   ]
+  },
+  {
+   "id": "ballard-locks",
+   "name": "Hiram M. Chittenden (Ballard) Locks",
+   "channels": [
+    "13"
+   ],
+   "phone": "206-783-7000",
+   "use": "Lock tenders monitor 13",
+   "area": "Entrance to Salmon Bay and the Lake Washington Ship Canal",
+   "lat": 47.6655,
+   "lon": -122.3975,
+   "box": [
+    47.66,
+    -122.41,
+    47.67,
+    -122.39
+   ],
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 206,
+     "page": 15,
+     "edition": "28 SEP 2025",
+     "quote": "The lock tenders monitor VHF-FM channel 13 and can be contacted at 206–783–7000 for additional information."
+    }
+   ],
+   "position": "approximate, from the chart"
+  },
+  {
+   "id": "mrass-ediz-hook-light",
+   "name": "Ediz Hook Light: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Ediz Hook Light",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 136,
+     "page": 10,
+     "edition": "28 SEP 2025",
+     "quote": "Ediz Hook Light (48°08'24\"N."
+    }
+   ],
+   "lat": 48.14,
+   "lon": -123.4025,
+   "position": "as stated in the source"
+  },
+  {
+   "id": "mrass-burrows-island-light",
+   "name": "Burrows Island Light: mariner-radio-activated sound signal",
+   "channels": [
+    "83A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Burrows Island Light",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 354,
+     "page": 22,
+     "edition": "28 SEP 2025",
+     "quote": "Burrows Island Light (48°28'41\"N."
+    }
+   ],
+   "lat": 48.4781,
+   "lon": -122.7136,
+   "position": "as stated in the source"
+  },
+  {
+   "id": "mrass-shannon-point",
+   "name": "Shannon Point: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Shannon Point",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 395,
+     "page": 24,
+     "edition": "28 SEP 2025",
+     "quote": "Shannon Point, the south point at the west entrance of Guemes Channel, is low and rounding and marked by a light and a mariner-radio-activated sound signal, initiated by keying the microphone five times on VHF- FM channel 81A."
+    }
+   ]
+  },
+  {
+   "id": "mrass-west-point-light",
+   "name": "West Point Light: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "West Point Light",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 135,
+     "page": 10,
+     "edition": "28 SEP 2025",
+     "quote": "West Point, at the north entrance to Elliott Bay, is a low, sandy point that rises abruptly to an elevation of over 300 feet 0."
+    }
+   ],
+   "lat": 47.6619,
+   "lon": -122.4358,
+   "position": "as stated in the source"
+  },
+  {
+   "id": "mrass-mukilteo-light",
+   "name": "Mukilteo Light: mariner-radio-activated sound signal",
+   "channels": [
+    "83A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Mukilteo Light",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 231,
+     "page": 17,
+     "edition": "28 SEP 2025",
+     "quote": "Mukilteo Light (47°56'55\"N."
+    }
+   ],
+   "lat": 47.9486,
+   "lon": -122.3061,
+   "position": "as stated in the source"
+  },
+  {
+   "id": "mrass-orchard-point",
+   "name": "Orchard Point: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Orchard Point",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 376,
+     "page": 25,
+     "edition": "28 SEP 2025",
+     "quote": "Orchard Point, the south point at the entrance to Rich Passage, is marked by a light with a mariner-radio-activated sound signal, initiated by keying the microphone five times on VHF-FM channel 81A."
+    }
+   ]
+  },
+  {
+   "id": "mrass-point-glover",
+   "name": "Point Glover: mariner-radio-activated sound signal",
+   "channels": [
+    "83A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Point Glover",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 377,
+     "page": 25,
+     "edition": "28 SEP 2025",
+     "quote": "The reef off Point Glover is marked by a light and a mariner-radio-activated sound signal, initiated by keying the microphone five times on VHF- FM channel 83A."
+    }
+   ]
+  },
+  {
+   "id": "mrass-waterman-point",
+   "name": "Waterman Point: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Waterman Point",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 377,
+     "page": 25,
+     "edition": "28 SEP 2025",
+     "quote": "Waterman Point, at the west entrance, is marked by a light and a mariner-radio-activated sound signal, initiated by keying the microphone five times on VHF-FM channel 81A."
+    }
+   ]
+  },
+  {
+   "id": "mrass-three-tree-point",
+   "name": "Three Tree Point: mariner-radio-activated sound signal",
+   "channels": [
+    "83A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Three Tree Point",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 426,
+     "page": 28,
+     "edition": "28 SEP 2025",
+     "quote": "Three Tree Point, about 7."
+    }
+   ]
+  },
+  {
+   "id": "mrass-robinson-point-light",
+   "name": "Robinson Point Light: mariner-radio-activated sound signal",
+   "channels": [
+    "81A"
+   ],
+   "use": "Fog signal: key the microphone five times on the channel",
+   "area": "Robinson Point Light",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 430,
+     "page": 28,
+     "edition": "28 SEP 2025",
+     "quote": "Robinson Point Light (47°23'17\"N."
+    }
+   ],
+   "lat": 47.3881,
+   "lon": -122.3744,
+   "position": "as stated in the source"
+  }
+ ]
+}

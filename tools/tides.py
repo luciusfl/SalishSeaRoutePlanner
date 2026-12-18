@@ -1,0 +1,316 @@
+"""Tide heights and tidal datums anywhere in the Salish Sea.
+
+US waters: NOAA predictions in ft above MLLW. Harmonic stations give a 6-min series; subordinate
+stations only high/low times, which are interpolated with a cosine curve.
+Canadian waters: CHS predictions in m above chart datum (LLWLT), converted to ft.
+The nearest station of either agency is used.
+
+CLI:  python -m tools.tides LAT LON [--start ISO] [--hours 24] [--step 1]
+      python -m tools.tides LAT LON --datums
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from .common import (utf8_console, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
+                     parse_time, prediction_json)
+from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
+
+
+# The largest recorded difference between the observed water level and the harmonic prediction in
+# the Salish Sea: +3 ft (observed above predicted: storm surge, low air pressure, river runoff). The
+# safety margin for bridges: the water can stand this much higher than predicted, so the clearance
+# under a bridge can be this much less.
+RESIDUAL_FT = 3.0
+
+
+@dataclass
+class Tide:
+    time: datetime
+    height_ft: float
+    datum: str          # "MLLW" (NOAA) or "chart datum (LLWLT)" (CHS)
+    station: str
+
+
+_stations: list[dict] | None = None
+
+
+def tide_stations() -> list[dict]:
+    """NOAA and CHS tide-prediction stations in the Salish Sea, built once per run (read-only)."""
+    global _stations
+    if _stations is None:
+        _stations = _tide_stations()
+    return _stations
+
+
+def _tide_stations() -> list[dict]:
+    noaa = cached_json("noaa_tide_stations.json", f"{NOAA_MDAPI}/stations.json", {"type": "tidepredictions"})
+    out = [{"id": s["id"], "name": s["name"], "lat": s["lat"], "lng": s["lng"], "agency": "NOAA",
+            "harmonic": s.get("type") == "R"}
+           for s in noaa["stations"] if _in_bbox(s["lat"], s["lng"])]
+    for s in chs_stations():
+        codes = {t["code"] for t in s.get("timeSeries", [])}
+        if "wlp" in codes and _in_bbox(s["latitude"], s["longitude"]):
+            out.append({"id": s["id"], "name": s["officialName"].strip(), "lat": s["latitude"],
+                        "lng": s["longitude"], "agency": "CHS", "harmonic": True})
+    return out
+
+
+MAX_STATION_KM = 20      # tide station search by water; beyond it the nearest in a straight line
+_series: dict[tuple[str, str], list[tuple[datetime, float]]] = {}
+_hilo: dict[tuple[str, str], list[tuple[datetime, float]]] = {}
+
+
+def _noaa(sid: str, day: datetime, interval: str) -> list[tuple[datetime, float]]:
+    """Predictions in ft above MLLW for 48 h. The API now and then answers a valid request with
+    "No Predictions data was found" and serves it on the next try, so it is asked up to 3 times."""
+    for attempt in range(3):
+        d = prediction_json(NOAA_DATA, {"station": sid, "product": "predictions", "datum": "MLLW", "time_zone": "gmt",
+                                  "units": "english", "format": "json", "interval": interval,
+                                  "begin_date": day.strftime("%Y%m%d %H:%M"), "range": "48"})
+        if "error" not in d:
+            break
+        time.sleep(2 * (attempt + 1))
+    else:
+        raise LookupError(f"NOAA station {sid}: " + d["error"].get("message", "no data"))
+    return [(datetime.strptime(r["t"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC), float(r["v"])) for r in d["predictions"]]
+
+
+def _chs(sid: str, day: datetime, code: str) -> list[tuple[datetime, float]]:
+    rows = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": code,
+                                                "from": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                "to": (day + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    return [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), float(r["value"]) * FT_PER_M) for r in rows]
+
+
+def _cosine(hilo: list[tuple[datetime, float]], t: datetime) -> float | None:
+    for (t0, h0), (t1, h1) in zip(hilo, hilo[1:]):
+        if t0 <= t <= t1:
+            f = (t - t0) / (t1 - t0)
+            return h0 + (h1 - h0) * (1 - math.cos(math.pi * f)) / 2
+    return None
+
+
+def _linear(series: list[tuple[datetime, float]], t: datetime) -> float | None:
+    for (t0, h0), (t1, h1) in zip(series, series[1:]):
+        if t0 <= t <= t1:
+            return h0 + (h1 - h0) * (t - t0) / (t1 - t0)
+    return None
+
+
+class _Skip:
+    """ok() filter for water.nearest: stations whose predictions failed in this run are skipped.
+    Hashed by the station ids, so water.nearest's memo tells one set of skipped stations from another."""
+
+    def __init__(self, ids):
+        self.ids = frozenset(ids)
+
+    def __call__(self, st: dict) -> bool:
+        return st["id"] not in self.ids
+
+    def __hash__(self):
+        return hash(self.ids)
+
+    def __eq__(self, other):
+        return isinstance(other, _Skip) and other.ids == self.ids
+
+
+_failed: set[str] = set()       # stations with no predictions in this run (API error after retries)
+
+
+def tide_at(lat: float, lon: float, t: datetime | str) -> Tide | None:
+    """Predicted tide height at the station nearest by water (tools/water.py: a station across
+    land is not used), within MAX_STATION_KM; beyond, the nearest in a straight line, so labelled.
+    A station that gives no predictions is skipped for the rest of the run and the next nearest used."""
+    from . import water
+    t = parse_time(t)
+    skipped = []
+    for _ in range(4):
+        ok = _Skip(_failed) if _failed else None
+        found = water.nearest(tide_stations(), lat, lon, MAX_STATION_KM * 1000, ok=ok)
+        if found is not None:
+            dist, st, _s = found
+            how = "by water"
+        else:
+            pool = [x for x in tide_stations() if x["id"] not in _failed]
+            if not pool:
+                return None
+            dist, st = nearest(pool, lat, lon)[0]
+            how = "straight line, none by water within %d km" % MAX_STATION_KM
+        try:
+            tide = _tide(st, t, dist, how)
+        except LookupError:
+            _failed.add(st["id"])
+            skipped.append(st["name"])
+            continue
+        if tide and skipped:
+            tide.station += f"; {', '.join(skipped)} gave no prediction"
+        return tide
+    return None
+
+
+def _tide(st: dict, t: datetime, dist: float, how: str) -> Tide | None:
+    day = t.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=12)
+    key = (st["id"], day.strftime("%Y%m%d%H"))
+    label = f"{st['agency']} {st['name']} ({dist / 1000:.1f} km {how})"
+    if st["agency"] == "NOAA":
+        datum = "MLLW"
+        if st["harmonic"]:
+            if key not in _series:
+                _series[key] = _noaa(st["id"], day, "6")
+            h = _linear(_series[key], t)
+        else:
+            if key not in _hilo:
+                _hilo[key] = _noaa(st["id"], day, "hilo")
+            h = _cosine(_hilo[key], t)
+            label += " hi/lo interpolated"
+    else:
+        datum = "chart datum (LLWLT)"
+        if key not in _series:
+            _series[key] = _chs(st["id"], day, "wlp")
+        h = _linear(_series[key], t)
+    return Tide(t, h, datum, label) if h is not None else None
+
+
+def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime) -> list[dict]:
+    """Predicted low waters between start and end at the tide stations nearest by water to the
+    points (each station once, in the order first met): [{"station", "agency", "datum", "lows":
+    [(time, ft)]}]. NOAA heights in ft above MLLW, CHS above chart datum (LLWLT)."""
+    from . import water
+    out: dict[str, dict] = {}
+    for la, lo in points:
+        found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None)
+        if found is None or found[1]["id"] in out:
+            continue
+        st = found[1]
+        series, t = [], (start - timedelta(hours=24)).astimezone(UTC)   # padded: a low at either end has
+        try:                                                              # its highs on both sides
+            while t < (end + timedelta(hours=24)).astimezone(UTC):
+                series += _noaa(st["id"], t, "hilo") if st["agency"] == "NOAA" else _chs(st["id"], t, "wlp")
+                t += timedelta(hours=48)
+        except LookupError:
+            _failed.add(st["id"])
+            continue
+        series = sorted(dict(series).items())
+        lows = [(tm, h) for (_, h0), (tm, h), (_, h1) in zip(series, series[1:], series[2:])
+                if h < h0 and h <= h1 and start <= tm < end]
+        out[st["id"]] = {"station": st["name"], "agency": st["agency"],
+                         "datum": "MLLW" if st["agency"] == "NOAA" else "chart datum (LLWLT)", "lows": lows}
+    return list(out.values())
+
+
+def datums(lat: float, lon: float, need: tuple[str, ...] = ("MHHW", "MHW", "MLLW", "NAVD88"),
+           max_km: float = 80.0, straight_km: float | None = None) -> dict:
+    """Datums (ft above MLLW) from the nearest NOAA station that publishes all of `need`.
+
+    Subordinate stations often publish none, so the search moves outward, up to max_km
+    (no station in the San Juan Islands publishes NAVD88: the nearest is NAS Whidbey, ~30 km).
+    US waters only.
+    Distance is by water (tools/water.py): a station across land is not used. Where none is found by
+    water (a channel narrower than the raster closes it), the nearest in a straight line within
+    straight_km (default DATUM_STRAIGHT_KM), so labelled.
+    Returns e.g. {"station": ..., "distance_km": ..., "MHHW": 11.36, "MHW": 10.5, "NAVD88": 2.34}.
+    """
+    from . import water
+    key = tuple(need)
+    if key not in _datum_ok:
+        def ok(st, need=need):
+            vals = _datum_values(st["id"])
+            return all(n in vals for n in need)
+        _datum_ok[key] = ok
+    noaa = _noaa_tide_stations()
+    found = water.nearest(noaa, lat, lon, max_km * 1000, ok=_datum_ok[key])
+    line = ""
+    if found is None:
+        # a channel narrower than the raster's cells (Swinomish Channel) closes it: the nearest in a
+        # straight line within DATUM_STRAIGHT_KM, so labelled, as tide_at does
+        near = sorted((distance_m(lat, lon, st["lat"], st["lng"]), i) for i, st in enumerate(noaa))
+        near = [noaa[i] for d, i in near if d <= (straight_km or DATUM_STRAIGHT_KM) * 1000][:MAX_STRAIGHT]
+        st = next((x for x in near if _datum_ok[key](x)), None)
+        if st is None:
+            raise LookupError("No NOAA station with those datums nearby by water (Canadian waters?)")
+        found, line = (distance_m(lat, lon, st["lat"], st["lng"]), st, None), ", in a straight line"
+    dist, st, _ = found
+    vals = _datum_values(st["id"])
+    base = vals["MLLW"]
+    out = {n: round(vals[n] - base, 2) for n in need if n != "MLLW"}
+    return {"station": f"{st['name']} ({st['id']}{line})", "distance_km": round(dist / 1000, 1), **out}
+
+
+DATUM_STRAIGHT_KM = 10      # datums() without a station by water: the nearest in a straight line this near
+MAX_STRAIGHT = 40
+
+
+_datum_ok: dict = {}
+_noaa_list: list = []
+_chs_heights_ok: dict = {}
+
+
+def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_km: float = 80.0) -> dict:
+    """Heights (ft above chart datum, LLWLT) from the nearest CHS station by water that publishes
+    all of `need` (HHWLT, MHHW, MWL, HAT ...): the reference of the clearances on Canadian charts
+    (HHWLT), on the same datum as the CHS tide predictions. Returns e.g.
+    {"station": "Point Atkinson", "distance_km": 3.1, "HHWLT": 16.4}."""
+    from . import water
+    key = tuple(need)
+    if key not in _chs_heights_ok:
+        def ok(st, need=need):
+            vals = _chs_heights(st["id"])
+            return all(n in vals for n in need)
+        _chs_heights_ok[key] = ok
+    chs = [s for s in tide_stations() if s["agency"] == "CHS"]
+    found = water.nearest(chs, lat, lon, max_km * 1000, ok=_chs_heights_ok[key])
+    if found is None:
+        raise LookupError("No CHS station with those heights nearby by water")
+    dist, st, _ = found
+    vals = _chs_heights(st["id"])
+    return {"station": st["name"], "distance_km": round(dist / 1000, 1),
+            **{n: round(vals[n] * FT_PER_M, 2) for n in need}}
+
+
+def _chs_heights(sid: str) -> dict:
+    """A CHS station's published heights in m above chart datum, by code (HHWLT, MHHW, MWL ...)."""
+    types = cached_json("chs_height_types.json", "https://api-iwls.dfo-mpo.gc.ca/api/v1/height-types", max_age_days=365)
+    code = {t["id"]: t["code"] for t in types}
+    m = cached_json(f"chs_metadata/{sid}.json", f"{CHS_API}/{sid}/metadata", max_age_days=90)
+    return {code[h["heightTypeId"]]: h["value"] for h in m.get("heights") or []
+            if h.get("heightTypeId") in code and h.get("value") is not None}
+
+
+def _noaa_tide_stations() -> list[dict]:
+    if not _noaa_list:
+        _noaa_list.extend(s for s in tide_stations() if s["agency"] == "NOAA")
+    return _noaa_list
+
+
+def _datum_values(sid: str) -> dict:
+    d = cached_json(f"datums/{sid}.json", f"{NOAA_MDAPI}/stations/{sid}/datums.json", max_age_days=90)
+    return {x["name"]: x["value"] for x in (d.get("datums") or [])}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("lat", type=float)
+    ap.add_argument("lon", type=float)
+    ap.add_argument("--start", help="ISO time; Pacific if no offset (default: now)")
+    ap.add_argument("--hours", type=float, default=24)
+    ap.add_argument("--step", type=float, default=1.0)
+    ap.add_argument("--datums", action="store_true", help="print datums (ft above MLLW) and exit")
+    a = ap.parse_args()
+    utf8_console()
+    if a.datums:
+        print(datums(a.lat, a.lon))
+        return
+    start = floor_hour(parse_time(a.start) if a.start else now_utc())
+    for i in range(int(a.hours / a.step) + 1):
+        tt = tide_at(a.lat, a.lon, start + hours(i * a.step))
+        print(f"{local_str(start + hours(i * a.step)):22} " +
+              (f"{tt.height_ft:6.2f} ft {tt.datum:6}  {tt.station}" if tt else "no data"))
+
+
+if __name__ == "__main__":
+    main()

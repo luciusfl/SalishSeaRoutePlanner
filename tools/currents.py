@@ -1,0 +1,553 @@
+"""Tidal currents at any point and time in the Salish Sea.
+
+1. SSCOFS (NOAA ocean model, whole Salish Sea incl. Canadian side, ~72 h ahead): surface current at
+   the model element nearest the point, interpolated between forecast hours. Fetched over OPeNDAP,
+   only the elements needed, never whole files.
+2. Beyond SSCOFS's range: nearest station prediction, NOAA (US) or CHS (Canada), whichever is closer.
+
+CLI:  python -m tools.currents LAT LON [--start ISO] [--hours 6] [--compare]
+      --compare also prints the nearest station prediction next to SSCOFS.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+import numpy as np
+
+from .common import (utf8_console, CACHE_DIR, KN_PER_MS, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
+                     local_str, nearest, now_utc, parse_time, prediction_json)
+
+THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
+SSCOFS_PATH = "NOAA/SSCOFS/MODELS"
+CYCLES = (3, 9, 15, 21)
+MAX_FH = 72
+EPOCH = datetime(2018, 1, 1, tzinfo=UTC)      # SSCOFS 'time' is seconds since this
+MAX_ELEMENT_DIST_M = 6000                    # farther than this: point is outside the model mesh
+                                             # (mesh is ~100 m near shore, several km in open water)
+MAX_STATION_DIST_M = 10_000                  # don't borrow a station prediction from farther away
+
+NOAA_MDAPI = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi"
+NOAA_DATA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
+CHS_API = "https://api-iwls.dfo-mpo.gc.ca/api/v1/stations"
+SALISH_BBOX = (46.9, 50.6, -125.6, -121.9)  # lat min, lat max, lon min, lon max
+
+
+@dataclass
+class Current:
+    time: datetime      # UTC
+    speed_kn: float
+    set_deg: float      # direction the water flows TOWARD, degrees true
+    source: str         # e.g. "SSCOFS 15z" or "NOAA PUG1606 (2.1 km)"
+
+
+# ================================================================ OPeNDAP (.dods) reader
+
+_DECL = re.compile(r"(Float32|Float64|Int32)\s+(\w+)((?:\[[^\]]+\])+);")
+_DTYPE = {"Float32": ">f4", "Float64": ">f8", "Int32": ">i4"}
+
+
+def _read_dods(raw: bytes) -> dict[str, np.ndarray]:
+    """Parse a DAP2 .dods response with plain arrays (no Grids/Structures)."""
+    head, sep, data = raw.partition(b"\nData:\n")
+    if not sep:
+        raise RuntimeError("Unexpected OPeNDAP response: " + raw[:300].decode(errors="replace"))
+    out, pos = {}, 0
+    for typ, name, dims in _DECL.findall(head.decode()):
+        shape = [int(n) for n in re.findall(r"=\s*(\d+)", dims)]
+        n = int(np.frombuffer(data, ">u4", 1, pos)[0])
+        pos += 8                                            # count is written twice
+        arr = np.frombuffer(data, _DTYPE[typ], n, pos)
+        pos += n * arr.itemsize
+        out[name] = arr.reshape(shape)
+    return out
+
+
+def _enc(constraint: str) -> str:
+    return constraint.replace("[", "%5B").replace("]", "%5D")
+
+
+# ================================================================ SSCOFS
+
+_grid: tuple[np.ndarray, np.ndarray] | None = None
+_available: dict[str, set[str]] = {}
+_uv: dict[str, dict[int, tuple[float, float]]] = {}    # per forecast file: element -> (u, v) m/s
+
+
+def _file_url(cycle: datetime, fh: int) -> str:
+    d = cycle.strftime("%Y%m%d")
+    return (f"{THREDDS}/dodsC/{SSCOFS_PATH}/{cycle:%Y/%m/%d}/"
+            f"sscofs.t{cycle:%H}z.{d}.fields.f{fh:03d}.nc")
+
+
+def _day_files(day: datetime) -> set[str]:
+    key = day.strftime("%Y%m%d")
+    if key not in _available:
+        try:
+            xml = forecast_bytes(f"{THREDDS}/catalog/{SSCOFS_PATH}/{day:%Y/%m/%d}/catalog.xml", timeout=60)
+            _available[key] = {e.get("name") for e in ET.fromstring(xml).iter() if e.get("name", "").endswith(".nc")}
+        except Exception:
+            _available[key] = set()
+    return _available[key]
+
+
+def _cycles_newest_first() -> list[datetime]:
+    """Cycles that have at least their f000 file published, newest first (last 2 days)."""
+    out = []
+    today = now_utc().replace(hour=0, minute=0, second=0, microsecond=0)
+    for back in range(3):
+        day = today - timedelta(days=back)
+        files = _day_files(day)
+        for c in sorted(CYCLES, reverse=True):
+            if f"sscofs.t{c:02d}z.{day:%Y%m%d}.fields.f000.nc" in files:
+                out.append(day.replace(hour=c))
+    return sorted(out, reverse=True)
+
+
+def _has(cycle: datetime, fh: int) -> bool:
+    return f"sscofs.t{cycle:%H}z.{cycle:%Y%m%d}.fields.f{fh:03d}.nc" in _day_files(cycle)
+
+
+def grid() -> tuple[np.ndarray, np.ndarray]:
+    """Element-center lon/lat (lon in -180..180), cached in .cache/sscofs_grid.npz."""
+    global _grid
+    if _grid is None:
+        path = CACHE_DIR / "sscofs_grid.npz"
+        cyc = _cycles_newest_first()[0]
+        # The cached grid is valid only while the model mesh is unchanged: compare element counts.
+        try:
+            dds = http_bytes(_file_url(cyc, 0) + ".dds?lonc", timeout=60).decode()
+            m = re.search(r"lonc\[nele = (\d+)\]", dds)
+            nele = int(m.group(1)) if m else -1
+        except Exception:                      # the server not answering: the saved mesh, if any
+            if not path.exists():
+                raise
+            nele = None
+        if path.exists():
+            z = np.load(path)
+            if nele is None or len(z["lonc"]) == nele:
+                _grid = (z["lonc"], z["latc"])
+        if _grid is None:
+            d = _read_dods(http_bytes(_file_url(cyc, 0) + ".dods?lonc,latc", timeout=180))
+            lonc = np.where(d["lonc"] > 180, d["lonc"] - 360, d["lonc"]).astype(np.float32)
+            CACHE_DIR.mkdir(exist_ok=True)
+            np.savez(path, lonc=lonc, latc=d["latc"])
+            from .common import record_fetch
+            record_fetch(path, refresh="fetched again when the SSCOFS mesh changes (element count)")
+            _grid = (lonc, d["latc"])
+    return _grid
+
+
+INDEX_DLAT, INDEX_DLON = 0.01, 0.015      # buckets of the element index, about 1.1 x 1.1 km
+_index: tuple[np.ndarray, dict[tuple[int, int], tuple[int, int]]] | None = None
+
+
+def _element_index():
+    """Element numbers sorted by bucket, and each bucket's (start, end) in that order: a lookup
+    then measures only the elements in the buckets around the point, not all 433,000."""
+    global _index
+    if _index is None:
+        lonc, latc = grid()
+        by = np.floor(latc / INDEX_DLAT).astype(np.int64)
+        bx = np.floor(lonc / INDEX_DLON).astype(np.int64)
+        key = by * 100_000 + bx
+        order = np.argsort(key, kind="stable")
+        k = key[order]
+        starts = np.flatnonzero(np.r_[True, k[1:] != k[:-1]])
+        ends = np.r_[starts[1:], len(k)]
+        buckets = {(int(by[order[a]]), int(bx[order[a]])): (int(a), int(b)) for a, b in zip(starts, ends)}
+        _index = (order, buckets)
+    return _index
+
+
+def nearest_element(lat: float, lon: float) -> tuple[int, float] | None:
+    """(element, distance m) of the element center nearest the point, None beyond MAX_ELEMENT_DIST_M.
+    Searches rings of buckets outward; an element outside ring k is at least k bucket sizes away,
+    so the search stops once the best distance found is within that."""
+    lonc, latc = grid()
+    order, buckets = _element_index()
+    k = math.cos(math.radians(lat))
+    cy, cx = math.floor(lat / INDEX_DLAT), math.floor(lon / INDEX_DLON)
+    ring_m = min(INDEX_DLAT, INDEX_DLON * k) * 111_195
+    best_i, best_d2 = -1, math.inf
+    ring = 0
+    while True:
+        idx = []
+        for dy in range(-ring, ring + 1):
+            for dx in range(-ring, ring + 1):
+                if max(abs(dy), abs(dx)) == ring and (cy + dy, cx + dx) in buckets:
+                    a, b = buckets[(cy + dy, cx + dx)]
+                    idx.append(order[a:b])
+        if idx:
+            e = np.concatenate(idx)
+            d2 = ((lonc[e] - lon) * k) ** 2 + (latc[e] - lat) ** 2
+            j = int(np.argmin(d2))
+            if float(d2[j]) < best_d2:
+                best_i, best_d2 = int(e[j]), float(d2[j])
+        reach = ring * ring_m                 # everything farther out is at least this far away
+        if best_i >= 0 and math.sqrt(best_d2) * 111_195 <= reach:
+            break
+        if reach > MAX_ELEMENT_DIST_M:
+            break
+        ring += 1
+    if best_i < 0:
+        return None
+    dist = math.sqrt(best_d2) * 111_195
+    return (best_i, dist) if dist <= MAX_ELEMENT_DIST_M else None
+
+
+SSCOFS_CACHE = CACHE_DIR / "sscofs"   # u, v already fetched, per forecast file: local only (in .gitignore)
+SSCOFS_KEEP_DAYS = 4                   # a run is no longer used after 3 days (72 h forecast)
+_disk_loaded: set[str] = set()
+_disk_pruned = False
+
+
+def _disk_file(url: str):
+    return SSCOFS_CACHE / (url.rsplit("/", 1)[-1].removesuffix(".nc") + ".npz")
+
+
+def _disk_load(url: str) -> None:
+    """Read the values of this forecast file fetched in earlier runs. A published SSCOFS file
+    never changes, so they stay valid; files of runs older than SSCOFS_KEEP_DAYS are deleted."""
+    global _disk_pruned
+    if not _disk_pruned:
+        _disk_pruned = True
+        if SSCOFS_CACHE.exists():
+            for f in SSCOFS_CACHE.glob("*.npz"):
+                try:
+                    if time.time() - f.stat().st_mtime > SSCOFS_KEEP_DAYS * 86400:
+                        f.unlink()
+                except OSError:
+                    pass
+    if url in _disk_loaded:
+        return
+    _disk_loaded.add(url)
+    f = _disk_file(url)
+    vals = _uv.setdefault(url, {})
+    if f.exists():
+        try:
+            z = np.load(f)
+            for e, u, v in zip(z["elem"].tolist(), z["u"].tolist(), z["v"].tolist()):
+                vals.setdefault(e, (u, v))
+        except (OSError, ValueError, KeyError):
+            pass
+
+
+def _disk_save(url: str) -> None:
+    import os
+    items = sorted(_uv.get(url, {}).items())
+    if not items:
+        return
+    SSCOFS_CACHE.mkdir(parents=True, exist_ok=True)
+    f = _disk_file(url)
+    tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp.npz")
+    np.savez(tmp, elem=np.array([e for e, _ in items], dtype=np.int32),
+             u=np.array([uv[0] for _, uv in items], dtype=np.float32),
+             v=np.array([uv[1] for _, uv in items], dtype=np.float32))
+    os.replace(tmp, f)
+
+
+_file_locks: dict[str, "threading.Lock"] = {}
+
+
+def _fetch_uv(url: str, elems: set[int]) -> None:
+    """Surface u, v for the given elements of one file. Contiguous index ranges, one request each.
+    Values fetched before (this run or an earlier one, see _disk_load) are not fetched again.
+    One thread at a time per file (its values and its .npz)."""
+    import threading
+    with _file_locks.setdefault(url, threading.Lock()):
+        _fetch_uv_locked(url, elems)
+
+
+def _fetch_uv_locked(url: str, elems: set[int]) -> None:
+    _disk_load(url)
+    vals = _uv[url]
+    need = sorted(e for e in elems if e not in vals)
+    if not need:
+        return
+    groups, start, prev = [], need[0], need[0]
+    for e in need[1:]:
+        if e - prev > 20_000:              # big gap: start a new request rather than fetch the gap
+            groups.append((start, prev))
+            start = e
+        prev = e
+    groups.append((start, prev))
+    for a, b in groups:
+        c = f"u[0:1:0][0:1:0][{a}:1:{b}],v[0:1:0][0:1:0][{a}:1:{b}]"
+        d = _read_dods(http_bytes(url + ".dods?" + _enc(c), timeout=120))
+        u, v = d["u"].ravel(), d["v"].ravel()
+        for e in need:
+            if a <= e <= b:
+                vals[e] = (float(u[e - a]), float(v[e - a]))
+    _disk_save(url)
+
+
+SSCOFS_FAILED: set[str] = set()   # forecast files that could not be read in this run
+
+
+def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Current | None]:
+    """SSCOFS surface current for many (lat, lon, time) at once. None where SSCOFS has no data."""
+    try:
+        cycles = _cycles_newest_first()
+        grid()
+    except Exception as ex:                    # no SSCOFS at all: every point takes the stations
+        SSCOFS_FAILED.add("mesh")
+        print(f"SSCOFS not reached ({str(ex)[:100]}): the current station predictions are used", file=sys.stderr)
+        return [None] * len(queries)
+    plan = []                                   # per query: (elem, [(url, weight)], cycle) or None
+    wanted: dict[str, set[int]] = {}
+    for lat, lon, t in queries:
+        t = parse_time(t)
+        ne = nearest_element(lat, lon)
+        chosen = None
+        if ne:
+            for cyc in cycles:
+                x = (t - cyc).total_seconds() / 3600
+                f0 = math.floor(x)
+                if f0 < 0 or f0 > MAX_FH:
+                    continue
+                frac = x - f0
+                parts = [(f0, 1 - frac)] + ([(f0 + 1, frac)] if frac > 1e-6 else [])
+                if all(fh <= MAX_FH and _has(cyc, fh) for fh, _ in parts):
+                    chosen = (ne[0], [(_file_url(cyc, fh), w) for fh, w in parts], cyc)
+                    break
+        plan.append(chosen)
+        if chosen:
+            for url, _ in chosen[1]:
+                wanted.setdefault(url, set()).add(chosen[0])
+    # one forecast file per thread (the values of each file are kept apart, so threads don't share a
+    # dict); at most PER_HOST requests to the server run at once anyway (common.http_bytes)
+    from concurrent.futures import ThreadPoolExecutor
+    def fetch(kv):
+        try:
+            _fetch_uv(*kv)
+            return None
+        except Exception as ex:                # the server down (504 …): those points take the stations
+            return kv[0], str(ex)[:100]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        failed = dict(f for f in ex.map(fetch, wanted.items()) if f)
+    for url, why in failed.items():
+        SSCOFS_FAILED.add(url)
+        print(f"SSCOFS file not read ({why}): the current station predictions are used there", file=sys.stderr)
+    out = []
+    for (lat, lon, t), p in zip(queries, plan):
+        if p is None or any(url in failed for url, _ in p[1]):
+            out.append(None)
+            continue
+        elem, parts, cyc = p
+        u = sum(_uv[url][elem][0] * w for url, w in parts)
+        v = sum(_uv[url][elem][1] * w for url, w in parts)
+        out.append(Current(parse_time(t), math.hypot(u, v) * KN_PER_MS,
+                           math.degrees(math.atan2(u, v)) % 360, f"SSCOFS run {cyc:%m-%d %H}z"))
+    return out
+
+
+# ================================================================ station predictions
+
+def _in_bbox(lat, lon) -> bool:
+    return SALISH_BBOX[0] <= lat <= SALISH_BBOX[1] and SALISH_BBOX[2] <= lon <= SALISH_BBOX[3]
+
+
+_stations: list[dict] | None = None
+
+
+def current_stations() -> list[dict]:
+    """NOAA and CHS current-prediction stations in the Salish Sea: {id, name, lat, lng, agency}.
+    Built once per run (read-only)."""
+    global _stations
+    if _stations is None:
+        _stations = _current_stations()
+    return _stations
+
+
+def _current_stations() -> list[dict]:
+    noaa = cached_json("noaa_current_stations.json", f"{NOAA_MDAPI}/stations.json", {"type": "currentpredictions"})
+    seen, out = set(), []
+    for s in noaa["stations"]:
+        if _in_bbox(s["lat"], s["lng"]) and s["id"] not in seen:
+            seen.add(s["id"])
+            out.append({"id": s["id"], "name": s["name"], "lat": s["lat"], "lng": s["lng"], "agency": "NOAA"})
+    for s in chs_stations():
+        codes = {t["code"] for t in s.get("timeSeries", [])}
+        if "wcsp1" in codes and _in_bbox(s["latitude"], s["longitude"]):
+            out.append({"id": s["id"], "name": s["officialName"].strip(), "lat": s["latitude"],
+                        "lng": s["longitude"], "agency": "CHS"})
+    return out
+
+
+def chs_stations() -> list[dict]:
+    return cached_json("chs_stations.json", CHS_API, {"chs-region-code": "PAC"})
+
+
+_station_cache: dict[tuple[str, int], list[tuple[datetime, float, float, float]]] = {}
+BLOCK_DAYS = 3                                   # station predictions fetched in 3-day blocks: one request per passage
+_BLOCK_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+def _block(t: datetime) -> int:
+    return (t - _BLOCK_EPOCH).days // BLOCK_DAYS
+
+
+def _noaa_series(sid: str, block: int) -> list[tuple[datetime, float, float, float]]:
+    """(time, signed speed kn: flood +, ebb -, flood dir, ebb dir) every 30 min for one 3-day UTC block (+ 1 h)."""
+    key = (sid, block)
+    if key not in _station_cache:
+        start = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
+        d = prediction_json(NOAA_DATA, {"station": sid, "product": "currents_predictions", "time_zone": "gmt",
+                                  "units": "english", "format": "json", "interval": "30",
+                                  "begin_date": start.strftime("%Y%m%d 00:00"), "range": str(24 * BLOCK_DAYS + 1)})
+        rows = []
+        cp = (d.get("current_predictions") or {}).get("cp", [])
+        # some stations publish no table, only a remark (e.g. PUG1504 "Currents are weak and variable")
+        for r in cp if isinstance(cp, list) else []:
+            if not isinstance(r, dict):
+                continue
+            v = float(r["Velocity_Major"])
+            t = datetime.strptime(r["Time"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
+            rows.append((t, v, float(r["meanFloodDir"]), float(r["meanEbbDir"])))
+        _station_cache[key] = rows
+    return _station_cache[key]
+
+
+def _chs_series(sid: str, block: int) -> list[tuple[datetime, float, float]]:
+    """(time, speed kn, set deg) every 15 min for one 3-day UTC block (+ 1 h)."""
+    key = (sid, block)
+    if key not in _station_cache:
+        start = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
+        rng = {"from": start.strftime("%Y-%m-%dT00:00:00Z"),
+               "to": (start + timedelta(hours=24 * BLOCK_DAYS + 1)).strftime("%Y-%m-%dT%H:00:00Z")}
+        spd = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcsp1", **rng})
+        drc = {r["eventDate"]: r["value"] for r in prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcdp1", **rng})}
+        rows = []
+        for r in spd:
+            if r["eventDate"] in drc:
+                t = datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00"))
+                rows.append((t, float(r["value"]), float(drc[r["eventDate"]])))
+        _station_cache[key] = rows
+    return _station_cache[key]
+
+
+def station_series(st: dict, t0: datetime, t1: datetime) -> list[tuple[datetime, float, float]]:
+    """A station's prediction from t0 to t1 as (time, signed speed kn, set deg). NOAA: flood positive.
+    CHS (no flood/ebb in the feed): positive along the set of the strongest current in the span."""
+    rows, seen = [], set()
+    for b in range(_block(t0), _block(t1) + 1):
+        if st["agency"] == "NOAA":
+            for t, v, fl, eb in _noaa_series(st["id"], b):
+                if t0 <= t <= t1 and t not in seen:
+                    seen.add(t)
+                    rows.append((t, v, fl if v >= 0 else eb))
+        else:
+            for t, v, d in _chs_series(st["id"], b):
+                if t0 <= t <= t1 and t not in seen:
+                    seen.add(t)
+                    rows.append((t, v, d))
+    rows.sort()
+    if st["agency"] != "NOAA" and rows:
+        axis = max(rows, key=lambda r: r[1])[2]
+        rows = [(t, v if math.cos(math.radians(d - axis)) >= 0 else -v, d) for t, v, d in rows]
+    return rows
+
+
+def station_current(lat: float, lon: float, t: datetime | str) -> Current | None:
+    """Prediction of the station nearest by water (NOAA or CHS), within MAX_STATION_DIST_M by
+    water: a station across land is not used (tools/water.py). CHS speeds assumed knots (see AGENTS.md)."""
+    from . import water
+    found = water.nearest(current_stations(), lat, lon, MAX_STATION_DIST_M)
+    if found is None:
+        return None
+    dist, st, _ = found
+    return station_value(st, t, dist)
+
+
+def station_value(st: dict, t: datetime | str, dist: float | None = None) -> Current | None:
+    """The prediction of one station at time t; dist (m by water) goes into the label."""
+    t = parse_time(t)
+    label = f"{st['agency']} {st['name']}" + (f" ({dist / 1000:.1f} km by water)" if dist is not None else "")
+    if st["agency"] == "NOAA":
+        rows = _noaa_series(st["id"], _block(t))
+        for (t0, v0, fl, eb), (t1, v1, _, _) in zip(rows, rows[1:]):
+            if t0 <= t <= t1:
+                v = v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+                return Current(t, abs(v), fl if v >= 0 else eb, label)
+    else:
+        rows = _chs_series(st["id"], _block(t))
+        if rows:
+            r = min(rows, key=lambda r: abs((r[0] - t).total_seconds()))
+            return Current(t, r[1], r[2], label)
+    return None
+
+
+# ================================================================ combined
+
+def currents_at(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
+    """Best available current per (lat, lon, time): SSCOFS, else nearest station prediction."""
+    q = [(la, lo, parse_time(t)) for la, lo, t in queries]
+    res = sscofs_currents(q)
+    return [r if r is not None else station_current(la, lo, t) for r, (la, lo, t) in zip(res, q)]
+
+
+def station_currents(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
+    """Station predictions only (tide only, no SSCOFS), per (lat, lon, time)."""
+    return [station_current(la, lo, parse_time(t)) for la, lo, t in queries]
+
+
+MIX_STATION_M = 1852      # mixed currents: a station this close by water replaces SSCOFS (as crosscheck.STATION_NM)
+
+
+def mixed_currents(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
+    """For the second ETA: the station prediction where a current station lies within MIX_STATION_M by
+    water (the passes, where the stations were measured and SSCOFS is least proven), SSCOFS elsewhere,
+    and the nearest station within MAX_STATION_DIST_M beyond SSCOFS's range (as currents_at)."""
+    from . import water
+    q = [(la, lo, parse_time(t)) for la, lo, t in queries]
+    res = sscofs_currents(q)
+    out = []
+    for r, (la, lo, t) in zip(res, q):
+        if r is None:
+            out.append(station_current(la, lo, t))
+            continue
+        found = water.nearest(current_stations(), la, lo, MIX_STATION_M)
+        s = station_value(found[1], t, found[0]) if found else None
+        out.append(s if s is not None else r)
+    return out
+
+
+def current_at(lat: float, lon: float, t: datetime | str) -> Current | None:
+    return currents_at([(lat, lon, t)])[0]
+
+
+def along_course(c: Current, course_deg: float) -> float:
+    """Current component along a course, kn (positive = helping)."""
+    return c.speed_kn * math.cos(math.radians(c.set_deg - course_deg))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("lat", type=float)
+    ap.add_argument("lon", type=float)
+    ap.add_argument("--start", help="ISO time; Pacific if no offset (default: now)")
+    ap.add_argument("--hours", type=int, default=6)
+    ap.add_argument("--step", type=float, default=1.0, help="hours between rows")
+    ap.add_argument("--compare", action="store_true", help="also show nearest station prediction")
+    a = ap.parse_args()
+    utf8_console()
+    start = floor_hour(parse_time(a.start) if a.start else now_utc())
+    times = [start + hours(i * a.step) for i in range(int(a.hours / a.step) + 1)]
+    res = currents_at([(a.lat, a.lon, t) for t in times])
+    for t, c in zip(times, res):
+        line = f"{local_str(t):22} " + (f"{c.speed_kn:4.1f} kn toward {c.set_deg:3.0f}  {c.source}" if c else "no data")
+        if a.compare:
+            s = station_current(a.lat, a.lon, t)
+            line += f"   | station: {s.speed_kn:4.1f} kn toward {s.set_deg:3.0f}  {s.source}" if s else "   | station: no data"
+        print(line)
+
+
+if __name__ == "__main__":
+    main()

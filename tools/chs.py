@@ -1,0 +1,705 @@
+"""Canadian chart land (CHS ENC): the land outline of the Canadian Salish Sea, for distances by
+water, station choice and fetch where NOAA's ENC Direct has no land.
+
+Source: the Canadian Hydrographic Service's ENC Maritime Chart Service (Fisheries and Oceans
+Canada, Open Government Licence - Canada). Its `identify` call returns the S-57 objects of the
+charts with their geometry: LNDARE (land area) from the layer "Natural and man-made features",
+M_COVR (chart coverage) from "Additional chart information". Each object carries its chart cell
+and the cell's compilation scale.
+
+Stored in fixed tiles of TILE_LAT x TILE_LON over REGION, each a PNG of TILE_PX x TILE_PX cells
+(about 25 m) in .cache/chs_land/ (in git, like the ENC named waters):
+  0 water (charted, not land)   1 land   2 no Canadian chart
+Each cell takes the class from the most detailed chart that covers it (cells painted coarse to
+fine), so a coarse chart can't close a narrow pass that a detailed one keeps open (Dodd Narrows).
+A tile is fetched when missing or older than MAX_AGE_DAYS (by its modification time); if that
+fails, the old one is used. `python -m tools.chs --build` fetches the whole region.
+
+The service answers a box that is too large for its display scale with no objects at all, and no
+error; a tile whose land layer comes back empty is therefore asked again in quarters.
+"""
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+from pathlib import Path
+
+from .common import CACHE_DIR, http_json, is_fresh, record_fetch
+
+MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer"
+       "/exts/MaritimeChartService/MapServer")
+LAYER_FEATURES = 1          # "Natural and man-made features, port features": LNDARE
+LAYER_INFO = 10             # "Additional chart information": M_COVR
+
+REGION = (48.2, -125.4, 50.5, -122.7)   # south, west, north, east: Juan de Fuca to Desolation Sound and Bute Inlet
+TILE_LAT, TILE_LON = 0.1, 0.15          # about 11 x 11 km
+TILE_PX = 450                           # cells per tile side: about 25 m
+DISPLAY_PX = 4000                       # the display size the service draws a tile at (about 1:10,000)
+MAX_AGE_DAYS = 365                      # land and chart coverage hardly ever change
+WATER, LAND, NO_CHART, UNKNOWN = 0, 1, 2, 3
+TILE_DIR = CACHE_DIR / "chs_land"
+
+_locks: dict[tuple[int, int], threading.Lock] = {}
+_locks_lock = threading.Lock()
+_mem: dict[tuple[int, int], object] = {}
+_failed: set[tuple[int, int]] = set()      # tiles whose fetch failed in this run
+
+
+def _tile_box(i: int, j: int) -> tuple[float, float, float, float]:
+    s, w = REGION[0] + i * TILE_LAT, REGION[1] + j * TILE_LON
+    return s, w, s + TILE_LAT, w + TILE_LON
+
+
+def _n_tiles() -> tuple[int, int]:
+    return (round((REGION[2] - REGION[0]) / TILE_LAT), round((REGION[3] - REGION[1]) / TILE_LON))
+
+
+def tiles_for_box(south: float, west: float, north: float, east: float) -> list[tuple[int, int]]:
+    """The tiles of REGION that a box overlaps."""
+    ni, nj = _n_tiles()
+    i0 = max(0, math.floor((south - REGION[0]) / TILE_LAT))
+    i1 = min(ni - 1, math.floor((north - REGION[0]) / TILE_LAT))
+    j0 = max(0, math.floor((west - REGION[1]) / TILE_LON))
+    j1 = min(nj - 1, math.floor((east - REGION[1]) / TILE_LON))
+    return [(i, j) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)]
+
+
+def _identify(box, layer: int) -> list[dict]:
+    s, w, n, e = box
+    d = http_json(f"{MCS}/identify", {
+        "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
+        "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
+        "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{DISPLAY_PX},{DISPLAY_PX},96",
+        "returnGeometry": "true", "f": "json"}, timeout=180, retries=3)
+    if "error" in d:
+        raise RuntimeError(f"CHS identify: {d['error']}")
+    return d.get("results", [])
+
+
+def _land_objects(box, depth: int = 0) -> list[dict]:
+    """LNDARE of the box; asked again in quarters when the answer is empty (see module doc)."""
+    res = _identify(box, LAYER_FEATURES)
+    if not res and depth < 1:
+        s, w, n, e = box
+        ms, mw = (s + n) / 2, (w + e) / 2
+        out = []
+        for q in ((s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)):
+            out += _land_objects(q, depth + 1)
+        return out
+    return [x for x in res if x["attributes"].get("objectType") == "LNDARE"]
+
+
+def _draw(draw, geom: dict, to_px) -> None:
+    """Draw one Esri geometry: polygon rings (clockwise outer rings filled, counter-clockwise
+    holes cleared), lines and points as single cells."""
+    rings = geom.get("rings")
+    if rings:
+        for hole in (False, True):
+            for ring in rings:
+                if len(ring) < 3:
+                    continue
+                a = sum(x1 * y2 - x2 * y1 for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:]))
+                if (a > 0) == hole:
+                    draw.polygon([to_px(p[0], p[1]) for p in ring], fill=0 if hole else 1)
+        return
+    for path in geom.get("paths") or []:
+        draw.line([to_px(p[0], p[1]) for p in path], fill=1)
+    if "x" in geom:
+        draw.point([to_px(geom["x"], geom["y"])], fill=1)
+
+
+def _paint(box) -> "object":
+    """Fetch and paint one tile: uint8 array TILE_PX x TILE_PX of WATER / LAND / NO_CHART."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    s, w, n, e = box
+    dx, dy = (e - w) / TILE_PX, (n - s) / TILE_PX
+    def to_px(lon, lat):
+        return (lon - w) / dx - 0.5, (n - lat) / dy - 0.5
+    cover = [x for x in _identify(box, LAYER_INFO) if x["attributes"].get("objectType") == "M_COVR"
+             and "coverage available" in str(x["attributes"].get("CATCOV", ""))]
+    grid = np.full((TILE_PX, TILE_PX), NO_CHART, dtype=np.uint8)
+    if not cover:
+        return grid
+    land = _land_objects(box)
+    def scale(cell):
+        try:
+            return int(cell["compilationScale"])
+        except (KeyError, TypeError, ValueError):
+            return 10 ** 9
+    cells: dict[str, int] = {}
+    for x in cover + land:
+        cells.setdefault(x["attributes"].get("cellName", ""), scale(x["attributes"]))
+    for cell in sorted(cells, key=lambda c: -cells[c]):          # coarse to fine: finer overwrites
+        cov_img, land_img = Image.new("L", (TILE_PX, TILE_PX), 0), Image.new("L", (TILE_PX, TILE_PX), 0)
+        cd, ld = ImageDraw.Draw(cov_img), ImageDraw.Draw(land_img)
+        for x in cover:
+            if x["attributes"].get("cellName", "") == cell:
+                _draw(cd, x["geometry"], to_px)
+        for x in land:
+            if x["attributes"].get("cellName", "") == cell:
+                _draw(ld, x["geometry"], to_px)
+        cov = np.array(cov_img, dtype=bool)
+        grid[cov] = np.where(np.array(land_img, dtype=bool)[cov], LAND, WATER)
+    return grid
+
+
+def _path(i: int, j: int) -> Path:
+    return TILE_DIR / f"{i:02d}_{j:02d}.png"
+
+
+PALETTE = [170, 211, 223, 245, 233, 198, 200, 200, 200]   # water blue, land tan, no chart grey
+
+
+def _tile_image(grid):
+    """A tile as a palette PNG: the pixel values stay the classes (0, 1, 2), and the palette makes
+    the file readable as a small chart when opened."""
+    from PIL import Image
+    im = Image.fromarray(grid, mode="P")
+    im.putpalette(PALETTE)
+    return im
+
+
+def tile(i: int, j: int, fetch: bool = True, force: bool = False):
+    """The tile's class array, fetched when missing (or, with force, again: build() when the family
+    of tiles is due); None if it can't be had (offline and never fetched). A tile whose fetch failed
+    is in _failed."""
+    import numpy as np
+    from PIL import Image
+    key = (i, j)
+    if key in _mem:
+        return _mem[key]
+    with _locks_lock:
+        lock = _locks.setdefault(key, threading.Lock())
+    with lock:
+        if key in _mem:
+            return _mem[key]
+        p = _path(i, j)
+        # age from .cache/fetch_cycle.json (tiles are in git), for all tiles together: when they are due a
+        # plan keeps using them with a note, and --build fetches them all again
+        fresh = not force and is_fresh(p, MAX_AGE_DAYS)
+        grid = None
+        if fetch and not fresh:
+            try:
+                grid = _paint(_tile_box(i, j))
+                TILE_DIR.mkdir(parents=True, exist_ok=True)
+                tmp = p.with_suffix(".tmp")
+                _tile_image(grid).save(tmp, format="PNG", optimize=True)
+                tmp.replace(p)
+                record_fetch(p)
+            except Exception:
+                grid = None
+                _failed.add(key)
+        if grid is None and p.exists():
+            grid = np.array(Image.open(p), dtype=np.uint8)
+        _mem[key] = grid
+        return grid
+
+
+def prepare(south: float, west: float, north: float, east: float, workers: int = 3) -> None:
+    """Load (fetch where needed) every tile a box overlaps, a few at a time."""
+    from concurrent.futures import ThreadPoolExecutor
+    keys = [k for k in tiles_for_box(south, west, north, east) if k not in _mem]
+    if keys:
+        with ThreadPoolExecutor(workers) as ex:
+            list(ex.map(lambda k: tile(*k), keys))
+
+
+def classes(lats, lons):
+    """Class (WATER, LAND, NO_CHART, UNKNOWN) of each point: lats and lons are numpy arrays of the
+    same shape. UNKNOWN outside REGION or where a tile can't be had."""
+    import numpy as np
+    out = np.full(lats.shape, UNKNOWN, dtype=np.uint8)
+    inside = (lats >= REGION[0]) & (lats < REGION[2]) & (lons >= REGION[1]) & (lons < REGION[3])
+    if not inside.any():
+        return out
+    ti = np.floor((lats - REGION[0]) / TILE_LAT).astype(int)
+    tj = np.floor((lons - REGION[1]) / TILE_LON).astype(int)
+    sel_lat, sel_lon = lats[inside], lons[inside]
+    prepare(float(sel_lat.min()), float(sel_lon.min()), float(sel_lat.max()), float(sel_lon.max()))
+    # the points grouped by tile once (sorted by tile number), not the whole array scanned per tile
+    flat_out = out.reshape(-1)
+    flat_lat, flat_lon = np.asarray(lats).reshape(-1), np.asarray(lons).reshape(-1)
+    idx = np.flatnonzero(inside.reshape(-1))
+    key = ti.reshape(-1)[idx] * 1000 + tj.reshape(-1)[idx]
+    order = np.argsort(key, kind="stable")
+    idx, key = idx[order], key[order]
+    starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+    for a, b in zip(starts, np.r_[starts[1:], len(key)]):
+        i, j = divmod(int(key[a]), 1000)
+        grid = tile(i, j)
+        if grid is None:
+            continue
+        m = idx[a:b]
+        s, w, n, _ = _tile_box(i, j)
+        r = np.clip(((n - flat_lat[m]) / (TILE_LAT / TILE_PX)).astype(int), 0, TILE_PX - 1)
+        c = np.clip(((flat_lon[m] - w) / (TILE_LON / TILE_PX)).astype(int), 0, TILE_PX - 1)
+        flat_out[m] = grid[r, c]
+    return out
+
+
+def grid_classes(south: float, west: float, north: float, east: float, nr: int, nc: int,
+                 dlat: float, dlon: float):
+    """Classes at the cell centres of a raster whose top-left corner is (north, west), nr x nc
+    cells of dlat x dlon (as anchorages.land_raster lays it out)."""
+    import numpy as np
+    lat = north - (np.arange(nr) + 0.5) * dlat
+    lon = west + (np.arange(nc) + 0.5) * dlon
+    if lat.min() >= REGION[2] or lat.max() < REGION[0] or lon.min() >= REGION[3] or lon.max() < REGION[1]:
+        return None
+    return classes(*np.meshgrid(lat, lon, indexing="ij"))
+
+
+# ---------------------------------------------------------------- chart objects (names, depths)
+
+LAYER_NAMES = 0             # "Meta and named features": SEAARE (named waters), LNDRGN (named land)
+LAYER_DEPTHS = 2            # "Depths and currents": DEPARE, DRGARE, SOUNDG
+OBJ_CACHE = CACHE_DIR / "enc" / "chs"   # local only, like the NOAA ENC answers
+OBJ_MAX_AGE_DAYS = 7                    # CHS publishes chart updates weekly (Notices to Mariners)
+
+
+def tile_objects(i: int, j: int, layer: int) -> list[dict]:
+    """The S-57 objects of one layer in tile (i, j), kept in .cache/enc/chs/ for 7 days."""
+    return _objects_box(_tile_box(i, j), layer, DISPLAY_PX)
+
+
+_service_down = ""          # set when the service stops answering, for the rest of the run
+
+
+def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
+    """identify for a box, kept like tile_objects. The service now and then drops the connection
+    on a large answer (a hazard layer in the Gulf Islands): the box is then asked in quarters, at
+    the same display scale."""
+    from .common import stored_json
+    global _service_down
+    s, w, n, e = box
+    if _service_down:
+        raise RuntimeError(f"CHS chart service not answering: {_service_down}")
+    try:
+        d = stored_json(f"{MCS}/identify", {
+            "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
+            "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
+            "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{px},{px},96",
+            "returnGeometry": "true", "f": "json"}, OBJ_CACHE, OBJ_MAX_AGE_DAYS, timeout=180)
+    except RuntimeError as ex:
+        if depth >= 2:
+            # even a box a sixteenth the size fails: the service is down (or refuses this computer),
+            # so ask it nothing more in this run (answers already kept in .cache/enc/chs/ still serve)
+            _service_down = str(ex)[:120]
+            raise
+        ms, mw = (s + n) / 2, (w + e) / 2
+        out = []
+        for q in ((s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)):
+            out += _objects_box(q, layer, px // 2, depth + 1)
+        return out
+    if isinstance(d, dict) and "error" in d:
+        raise RuntimeError(f"CHS identify: {d['error']}")
+    return d.get("results", [])
+
+
+def objects_near(lat: float, lon: float, layer: int, radius_m: float = 0) -> list[dict]:
+    """Objects of a layer in the tiles within radius_m of a point (merged, each object once)."""
+    dlat = radius_m / 111_320
+    dlon = dlat / math.cos(math.radians(lat))
+    seen, out = set(), []
+    for i, j in tiles_for_box(lat - dlat, lon - dlon, lat + dlat, lon + dlon):
+        for x in tile_objects(i, j, layer):
+            a = x["attributes"]
+            key = (a.get("objectType"), a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
+                   json.dumps(x["geometry"], sort_keys=True)[:200])
+            if key not in seen:
+                seen.add(key)
+                out.append(x)
+    return out
+
+
+def _scale(x: dict) -> int:
+    try:
+        return int(x["attributes"]["compilationScale"])
+    except (KeyError, TypeError, ValueError):
+        return 10 ** 9
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def named_waters_at(lat: float, lon: float) -> list[str]:
+    """Names of the charted sea areas (bays, coves, channels) a point lies in."""
+    from .common import point_in_rings
+    return sorted({x["attributes"]["OBJNAM"] for x in objects_near(lat, lon, LAYER_NAMES)
+                   if x["attributes"].get("objectType") == "SEAARE" and x["attributes"].get("OBJNAM")
+                   and x["geometry"].get("rings") and point_in_rings(lat, lon, x["geometry"]["rings"])})
+
+
+def sea_area(name: str, lat: float, lon: float, radius_m: float = 6000) -> dict | None:
+    """The charted sea area of that name nearest the point (Esri geometry, rings), or None."""
+    from .common import distance_m
+    best = None
+    for x in objects_near(lat, lon, LAYER_NAMES, radius_m):
+        a = x["attributes"]
+        if a.get("objectType") != "SEAARE" or (a.get("OBJNAM") or "").lower() != name.lower():
+            continue
+        g = x["geometry"]
+        pts = [p for r in g.get("rings", []) for p in r] or ([[g["x"], g["y"]]] if "x" in g else [])
+        if not pts:
+            continue
+        d = min(distance_m(lat, lon, p[1], p[0]) for p in pts)
+        if best is None or d < best[0]:
+            best = (d, x)
+    return best[1] if best else None
+
+
+def chart_depth_m(lat: float, lon: float, radius_m: float = 50) -> dict:
+    """The charted depth at a point, in m above chart datum (LLWLT): "area" = the shallow limit
+    (DRVAL1) of the depth or dredged area of the most detailed chart there (negative: dries),
+    "sounding" = the least sounding within radius_m, "land" = True on charted land."""
+    from .common import distance_m, point_in_rings
+    out = {"area": None, "sounding": None, "land": False}
+    best_scale = None
+    for x in objects_near(lat, lon, LAYER_DEPTHS, radius_m):
+        a, g = x["attributes"], x["geometry"]
+        t = a.get("objectType")
+        if t in ("DEPARE", "DRGARE") and g.get("rings") and point_in_rings(lat, lon, g["rings"]):
+            sc = _scale(x)
+            if best_scale is None or sc < best_scale:
+                best_scale, out["area"] = sc, _num(a.get("DRVAL1"))
+        elif t == "SOUNDG":
+            pts = g.get("points") or ([[g["x"], g["y"], g.get("z")]] if "x" in g else [])
+            for p in pts:
+                z = p[2] if len(p) > 2 else _num(a.get("Depth") or a.get("VALSOU"))
+                if z is not None and distance_m(lat, lon, p[1], p[0]) <= radius_m:
+                    out["sounding"] = z if out["sounding"] is None else min(out["sounding"], z)
+    import numpy as np
+    cls = classes(np.array([lat]), np.array([lon]))
+    out["land"] = bool(cls is not None and int(cls[0]) == LAND)
+    return out
+
+
+# ---------------------------------------------------------------- depths for routes (path finder, leg check)
+
+LAYER_HAZARDS = 3           # "Dangers": UWTROC, WRECKS, OBSTRN
+D_NONE, D_OPEN, D_BAND, D_SHOAL = 0, 1, 2, 3   # no depth area / at least the minimum / spans it / under it
+
+
+def depth_objects(south: float, west: float, north: float, east: float) -> tuple[list[dict], list[dict]]:
+    """(depth and dredged areas, hazards) of the tiles covering the box, each object once: depth
+    areas with "d1", "d2" (m above chart datum; a depth area without DRVAL1 dries, -2 m), "scale"
+    and the Esri geometry; hazards as {"x", "y", "kind", "depth"} (depth None when unknown), from
+    soundings, rocks, wrecks and obstructions (points; obstruction and wreck areas count as
+    depth areas without a known safe depth)."""
+    from concurrent.futures import ThreadPoolExecutor
+    keys = tiles_for_box(south, west, north, east)
+    jobs = [(k, L) for k in keys for L in (LAYER_DEPTHS, LAYER_HAZARDS)]
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        got = list(ex.map(lambda j: tile_objects(j[0][0], j[0][1], j[1]), jobs))
+    seen, areas, hz = set(), [], []
+    for res in got:
+        for x in res:
+            a, g = x["attributes"], x["geometry"]
+            t = a.get("objectType")
+            key = (t, a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
+                   json.dumps(g, sort_keys=True)[:200])
+            if key in seen:
+                continue
+            seen.add(key)
+            if t in ("DEPARE", "DRGARE") and g.get("rings"):
+                d1 = _num(a.get("DRVAL1"))
+                d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
+                d2 = _num(a.get("DRVAL2"))
+                areas.append({"d1": d1, "d2": d1 if d2 is None else d2, "scale": _scale(x), "geometry": g})
+            elif t in ("OBSTRN", "WRECKS") and g.get("rings"):
+                v = _num(a.get("VALSOU"))
+                areas.append({"d1": -2.0 if v is None else v, "d2": -2.0 if v is None else v, "scale": 0,
+                              "geometry": g, "hazard_area": True})
+            elif t == "SOUNDG":
+                pts = g.get("points") or ([[g["x"], g["y"], g.get("z")]] if "x" in g else [])
+                for p in pts:
+                    z = p[2] if len(p) > 2 and p[2] is not None else _num(a.get("Depth") or a.get("VALSOU"))
+                    if z is not None:
+                        hz.append({"x": p[0], "y": p[1], "kind": "sounding", "depth": z})
+            elif t in ("UWTROC", "WRECKS", "OBSTRN") and "x" in g:
+                hz.append({"x": g["x"], "y": g["y"], "kind": {"UWTROC": "rock", "WRECKS": "wreck"}.get(t, "obstruction"),
+                           "depth": _num(a.get("VALSOU")), "name": a.get("OBJNAM") or ""})
+    return areas, hz
+
+
+def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int, min_m: float,
+                 objects=None):
+    """Depth class (D_NONE, D_OPEN, D_BAND, D_SHOAL) of each cell of a raster with its top-left
+    corner at (north, west), from the Canadian charts: each cell takes the class of the most
+    detailed chart's depth area there (painted coarse to fine; within one chart the shallower class
+    wins where cells touch). Obstruction and wreck areas without a known depth of at least min_m
+    are shoal on top. Returns (classes, hazards) with the hazards of depth_objects."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    south, east = north - nrow * dlat, west + ncol * dlon
+    areas, hz = objects if objects is not None else depth_objects(south, west, north, east)
+    to_px = lambda lo, la: ((lo - west) / dlon, (north - la) / dlat)
+    out = np.zeros((nrow, ncol), dtype=np.uint8)
+
+    def mask(geoms):
+        im = Image.new("1", (ncol, nrow), 0)
+        d = ImageDraw.Draw(im)
+        for g in geoms:
+            _draw(d, g, to_px)
+        return np.array(im, dtype=bool)
+
+    def cls(a):
+        return D_OPEN if a["d1"] >= min_m - 1e-6 else D_SHOAL if a["d2"] <= min_m + 1e-6 else D_BAND
+
+    plain = [a for a in areas if not a.get("hazard_area")]
+    for sc in sorted({a["scale"] for a in plain}, reverse=True):          # coarse (large number) first
+        layer = [a for a in plain if a["scale"] == sc]
+        sc_cls = np.zeros_like(out)
+        for k in (D_OPEN, D_BAND, D_SHOAL):
+            m = mask([a["geometry"] for a in layer if cls(a) == k])
+            sc_cls[m] = k
+        out[sc_cls > 0] = sc_cls[sc_cls > 0]
+    haz = [a["geometry"] for a in areas if a.get("hazard_area") and a["d1"] < min_m]
+    if haz:
+        out[mask(haz) & (out > 0)] = D_SHOAL
+    return out, hz
+
+
+def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=None) -> list[tuple[int, float, float]]:
+    """(class, d1, d2) of the most detailed Canadian depth area at each point (class D_NONE where
+    none: no Canadian depth area, or land)."""
+    from .common import point_in_rings
+    if not pts:
+        return []
+    la, lo = [p[0] for p in pts], [p[1] for p in pts]
+    areas, _ = objects if objects is not None else depth_objects(min(la), min(lo), max(la), max(lo))
+    boxes = []
+    for a in areas:
+        if a.get("hazard_area"):
+            continue
+        xs = [q[0] for r in a["geometry"]["rings"] for q in r]
+        ys = [q[1] for r in a["geometry"]["rings"] for q in r]
+        boxes.append((min(ys), min(xs), max(ys), max(xs), a))
+    out = []
+    for y, x in pts:
+        best = None
+        for s, w, n, e, a in boxes:
+            if s <= y <= n and w <= x <= e and (best is None or a["scale"] < best["scale"]) \
+                    and point_in_rings(y, x, a["geometry"]["rings"]):
+                best = a
+        if best is None:
+            out.append((D_NONE, float("nan"), float("nan")))
+        else:
+            k = D_OPEN if best["d1"] >= min_m - 1e-6 else D_SHOAL if best["d2"] <= min_m + 1e-6 else D_BAND
+            out.append((k, best["d1"], best["d2"]))
+    return out
+
+
+def land_name_near(lat: float, lon: float, radius_m: float = 1852) -> str:
+    """The nearest named land on the Canadian chart (LNDRGN: points, heads, islands) within
+    radius_m, by nearest vertex or label point; "" when none."""
+    from .common import distance_m
+    best = None
+    for x in objects_near(lat, lon, LAYER_NAMES, radius_m):
+        a, g = x["attributes"], x["geometry"]
+        if a.get("objectType") != "LNDRGN" or not a.get("OBJNAM"):
+            continue
+        pts = [p for r in g.get("rings", []) for p in r] or ([[g["x"], g["y"]]] if "x" in g else [])
+        if not pts:
+            continue
+        d = min(distance_m(lat, lon, p[1], p[0]) for p in pts[::max(1, len(pts) // 200)])
+        if d <= radius_m and (best is None or d < best[0]):
+            best = (d, a["OBJNAM"])
+    return best[1] if best else ""
+
+
+# NONNA: the CHS non-navigational bathymetry (10 m and 100 m grids), elevations in m above chart
+# datum (negative = depth), Open Government Licence - Canada. Used where a chart depth band spans
+# the minimum depth, as NCEI and BlueTopo are in US waters.
+NONNA_WCS = "https://nonna-geoserver.data.chs-shc.ca/geoserver/wcs"
+NONNA_COVERAGE = "nonna__NONNA 10 Coverage"
+NONNA_PAD_M = 30
+
+
+def _merc(lat, lon):
+    return lon * 20037508.342789 / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137
+
+
+def nonna_depths(pts: list[tuple[float, float]], radius_m: float = 0) -> list[float | None]:
+    """NONNA depth (m below chart datum, positive) at each point, the shallowest cell within
+    radius_m; None where NONNA has no data. One request per run of nearby points (boxes of at
+    most 2 km)."""
+    import io
+    import numpy as np
+    from .common import http_bytes
+    out: list[float | None] = [None] * len(pts)
+    order = list(range(len(pts)))
+    groups, cur = [], []
+    for k in order:
+        if cur:
+            y0, x0 = pts[cur[0]]
+            from .common import distance_m
+            if distance_m(y0, x0, *pts[k]) > 2000:
+                groups.append(cur)
+                cur = []
+        cur.append(k)
+    if cur:
+        groups.append(cur)
+    try:
+        import rasterio
+        from rasterio.io import MemoryFile
+    except ImportError:
+        return out
+    for g in groups:
+        xy = [_merc(*pts[k]) for k in g]
+        pad = (NONNA_PAD_M + radius_m) / math.cos(math.radians(pts[g[0]][0]))
+        x0, x1 = min(p[0] for p in xy) - pad, max(p[0] for p in xy) + pad
+        y0, y1 = min(p[1] for p in xy) - pad, max(p[1] for p in xy) + pad
+        params = [("service", "WCS"), ("request", "GetCoverage"), ("version", "2.0.1"), ("CoverageId", NONNA_COVERAGE),
+                  ("format", "image/tiff"), ("subset", f"X({x0},{x1})"), ("subset", f"Y({y0},{y1})")]
+        try:
+            data = http_bytes(NONNA_WCS, params, timeout=120)
+        except Exception:
+            continue
+        if not data.startswith((b"II*", b"MM\x00*")):
+            continue
+        with MemoryFile(data) as mf, mf.open() as ds:
+            arr = ds.read(1).astype(float)
+            arr[(arr > 1e30) | (arr < -1e5)] = np.nan
+            inv = ~ds.transform
+            k_m = abs(ds.transform.a) * math.cos(math.radians(pts[g[0]][0]))   # ground m per cell
+            rc = max(0, int(math.ceil(radius_m / max(k_m, 1e-6))))
+            for k, (x, y) in zip(g, xy):
+                c, r = inv * (x, y)
+                r, c = int(r), int(c)
+                win = arr[max(0, r - rc):r + rc + 1, max(0, c - rc):c + rc + 1]
+                if win.size and np.isfinite(win).any():
+                    out[k] = float(-np.nanmax(win))          # the shallowest: highest elevation
+    return out
+
+
+def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, buffer_m: float = 100) -> dict:
+    """Depth check of a leg on the Canadian charts, as depth.chart_check does on the NOAA charts:
+    every 25 m along the leg the most detailed chart's depth area (FAIL in one under min_m or on
+    land, UNDECIDED in a band that spans it), and soundings, rocks, wrecks and obstructions
+    under min_m (or of unknown depth) within buffer_m (FAIL). An UNDECIDED leg is decided with
+    NONNA: its shallowest value within 25 m of the undecided stretches, else it stays UNDECIDED.
+    Returns {"status", "reasons", "min_m", "nonna_min_m", "covered"}; covered False when no
+    Canadian chart covers the leg."""
+    import numpy as np
+    from .common import distance_m
+    D = distance_m(lat1, lon1, lat2, lon2)
+    n = max(2, int(D / 25) + 1)
+    f = np.linspace(0, 1, n)
+    pts = [(lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t) for t in f]
+    cl = classes(np.array([p[0] for p in pts]), np.array([p[1] for p in pts]))
+    res = {"status": "PASS", "reasons": [], "min_m": None, "nonna_min_m": None, "covered": True}
+    if cl is None or not ((cl == WATER) | (cl == LAND)).any():
+        res.update(status="NO CHART DATA", covered=False, reasons=["no Canadian chart"])
+        return res
+    pad = (buffer_m + 50) / 111_320
+    padx = pad / math.cos(math.radians(max(lat1, lat2)))
+    objs = depth_objects(min(lat1, lat2) - pad, min(lon1, lon2) - padx, max(lat1, lat2) + pad, max(lon1, lon2) + padx)
+    dc = depth_classes_along(pts, min_m, objs)
+    ft = lambda m: f"{m * 3.28084:.0f} ft"
+    if (cl == LAND).any():
+        res["status"] = "FAIL"
+        res["reasons"].append("crosses land (Canadian chart)")
+    shoal = [d for (k, d, d2), c in zip(dc, cl) if k == D_SHOAL]
+    nodep = sum(1 for (k, _, _), c in zip(dc, cl) if k == D_NONE and c == WATER)
+    band = [i for i, (k, _, _) in enumerate(dc) if k == D_BAND]
+    d1s = [d for k, d, _ in dc if k != D_NONE]
+    res["min_m"] = min(d1s) if d1s else None
+    if shoal:
+        res["status"] = "FAIL"
+        res["reasons"].append(f"crosses charted depths from {ft(min(shoal))} for {len(shoal) * D / (n - 1):.0f} m (Canadian chart)")
+    if nodep > 2:
+        res["status"] = "FAIL"
+        res["reasons"].append(f"no charted depth area for {nodep * D / (n - 1):.0f} m (Canadian chart: land or drying)")
+    # hazards within buffer_m of the leg
+    _, hz = objs
+    if hz:
+        c0 = math.cos(math.radians(lat1))
+        bx, by = (lon2 - lon1) * c0 * 111_320, (lat2 - lat1) * 111_320
+        L2 = bx * bx + by * by or 1.0
+        for h in hz:
+            if h["depth"] is not None and h["depth"] >= min_m:
+                continue
+            hx, hy = (h["x"] - lon1) * c0 * 111_320, (h["y"] - lat1) * 111_320
+            t = max(0.0, min(1.0, (hx * bx + hy * by) / L2))
+            if math.hypot(hx - t * bx, hy - t * by) <= buffer_m:
+                res["status"] = "FAIL"
+                what = h["kind"] if h["kind"] != "sounding" else "sounding"
+                dep = ft(h["depth"]) if h["depth"] is not None else "unknown depth"
+                r = f"{what}{(' ' + repr(h['name'])) if h.get('name') else ''} {dep} within {buffer_m:.0f} m (Canadian chart)"
+                if r not in res["reasons"]:
+                    res["reasons"].append(r)
+    if res["status"] == "PASS" and band:
+        sel = [pts[i] for i in band]
+        nd = nonna_depths(sel, radius_m=25)
+        have = [v for v in nd if v is not None]
+        if have and len(have) == len(nd):
+            res["nonna_min_m"] = min(have)
+            if min(have) < min_m:
+                res["status"] = "FAIL"
+                res["reasons"].append(f"NONNA depth grid {ft(min(have))} within 25 m, where the Canadian chart has a band")
+            else:
+                res["reasons"].append(f"Canadian chart band {ft(min(dc[i][1] for i in band))}–{ft(max(dc[i][2] for i in band))} "
+                                      f"settled by NONNA: least {ft(min(have))} within 25 m")
+        else:
+            res["status"] = "UNDECIDED"
+            res["reasons"].append(f"Canadian chart depth band spans {ft(min_m)} for {len(band) * D / (n - 1):.0f} m"
+                                  + ("; NONNA has no data for all of it" if nd else ""))
+    return res
+
+
+def build(workers: int = 3, force: bool | None = None) -> None:
+    """Fetch every tile of REGION that is missing, or all of them when the tiles are due (older than
+    MAX_AGE_DAYS by .cache/fetch_cycle.json) or force is set, reporting progress. The family is
+    recorded as fetched again only when every tile came."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from .common import family_due, record_family, _now_iso
+    if force is None:
+        force = family_due("chs_land/")
+    ni, nj = _n_tiles()
+    keys = [(i, j) for i in range(ni) for j in range(nj)]
+    started = _now_iso()
+    t0, done, failed = time.time(), 0, []
+    _failed.clear()
+    with ThreadPoolExecutor(workers) as ex:
+        futs = {ex.submit(tile, *k, True, force): k for k in keys}
+        for f in as_completed(futs):
+            done += 1
+            if f.result() is None or futs[f] in _failed:
+                failed.append(futs[f])
+            if done % 20 == 0 or done == len(keys):
+                print(f"{done}/{len(keys)} tiles, {time.time() - t0:.0f} s", flush=True)
+    if failed:
+        print(f"{len(failed)} tiles could not be fetched: {sorted(failed)}; run --build again")
+    elif force:
+        record_family("chs_land/", started)
+
+
+def main() -> None:
+    import argparse
+    import numpy as np
+    ap = argparse.ArgumentParser(description="Canadian chart land (CHS ENC) for distances by water")
+    ap.add_argument("--build", action="store_true", help="fetch every tile that is missing or older than a year")
+    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--at", nargs=2, type=float, metavar=("LAT", "LON"), help="class of a point")
+    a = ap.parse_args()
+    if a.build:
+        build(a.workers)
+    if a.at:
+        k = classes(np.array([a.at[0]]), np.array([a.at[1]]))[0]
+        print({WATER: "water", LAND: "land", NO_CHART: "no Canadian chart", UNKNOWN: "outside the region / no tile"}[int(k)])
+    if not a.build and not a.at:
+        ni, nj = _n_tiles()
+        have = sorted(TILE_DIR.glob("*.png")) if TILE_DIR.exists() else []
+        print(f"{len(have)} of {ni * nj} tiles in {TILE_DIR}")
+
+
+if __name__ == "__main__":
+    main()

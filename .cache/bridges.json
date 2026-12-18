@@ -1,0 +1,1484 @@
+{
+ "about": "What the pilots and the opening regulations say about the bridges of the Salish Sea, written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (read from the govinfo.gov annual edition; ecfr.gov refuses automated reading). The charts' own facts (outline, kind, charted clearance) are in enc_clearances.json; a record here is matched to a charted crossing within 300 m of one of its points (at: [lat, lon]). closed_ft, open_ft: the pilot's vertical clearance, above its reference: MHW, lake (the lakes' mean level, 21 ft above MLLW), floating (the same at all tides) or HHWLT. The plan takes the lower of the pilot's and the chart's.",
+ "checked": "2026-12-17",
+ "bridges": [
+  {
+   "id": "spokane-street-swing",
+   "name": "Southwest Spokane Street bridge",
+   "at": [
+    [
+     47.57139,
+     -122.35389
+    ]
+   ],
+   "kind": "swing",
+   "closed_ft": 44,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1041",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1041",
+    "rule": "Opens on signal."
+   },
+   "note": "55 ft at the centre",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "Southwest Spokane Street bridge swing 47°34'17\"N., 122°21'14\"W. 250 44 (55 at center)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean high water"
+    }
+   ]
+  },
+  {
+   "id": "west-seattle-bridge",
+   "name": "West Seattle bridge",
+   "at": [
+    [
+     47.57083,
+     -122.35333
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 140,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "West Seattle bridge fixed 47°34'15\"N., 122°21'12\"W. 150 140"
+    }
+   ]
+  },
+  {
+   "id": "duwamish-bnsf",
+   "name": "Burlington Northern Santa Fe railroad bridge (Duwamish)",
+   "at": [
+    [
+     47.57,
+     -122.35194
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 7,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1041",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1041",
+    "rule": "Opens on signal."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "Burlington Northern Santa Fe Railroad bridge bascule 47°34'12\"N., 122°21'07\"W. 150 7"
+    }
+   ]
+  },
+  {
+   "id": "first-avenue-south",
+   "name": "First Avenue South bridges",
+   "at": [
+    [
+     47.54222,
+     -122.33444
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 22,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1041",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1041",
+    "rule": "Opens on signal, except Monday to Friday (Federal holidays excepted, but not Columbus Day) 06:00–09:00 and 15:00–18:00, when it need not open for vessels under 5000 gross tons."
+   },
+   "note": "32 ft for the central 100 ft",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "First Avenue South bridges bascule 47°32'32\"N., 122°20'04\"W. 145 22 (32 for central 100 feet)"
+    }
+   ]
+  },
+  {
+   "id": "south-park-bridge",
+   "name": "16th Avenue South / South Park bridge",
+   "at": [
+    [
+     47.52972,
+     -122.31417
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 29,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1041",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1041",
+    "rule": "Opens on signal, except Monday to Friday (Federal holidays other than Columbus Day excepted) 06:30–08:30 and 15:30–17:30, when it need not open; 23:00–07:00 only with 12 hours' notice by phone or VHF to the drawtender."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-549-2896"
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "16th Avenue/South Park bridge bascule 47°31'47\"N., 122°18'51\"W. 125 29"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 158,
+     "page": 11,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–549–2896"
+    }
+   ]
+  },
+  {
+   "id": "salmon-bay-bnsf",
+   "name": "Burlington Northern Railroad bridge (Salmon Bay)",
+   "at": [
+    [
+     47.66694,
+     -122.40222
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 43,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1051",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1051",
+    "rule": "Opens on signal."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-386-4251",
+    "call_sign": "KCE-201"
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Burlington Northern Railroad bridge bascule 47°40'01\"N., 122°24'08\"W. 150 43 Notes 1, 2 and 3 Call sign KCE-201"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Note 1 – Vertical clearance is referenced to Mean High Water"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
+    }
+   ]
+  },
+  {
+   "id": "ballard-bridge",
+   "name": "Ballard Bridge",
+   "at": [
+    [
+     47.65972,
+     -122.37611
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 29,
+   "reference": "lake",
+   "cfr": {
+    "section": "33 CFR 117.1051",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1051",
+    "rule": "Opens on signal, but may wait up to 10 minutes for road traffic; need not open Monday to Friday (Federal holidays excepted, but not Columbus Day) 07:00–09:00 and 16:00–18:00 for vessels under 1000 tons; 23:00–07:00 only with 1 hour's notice to the Fremont Bridge drawtender."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-386-4251",
+    "call_sign": "KJA-445"
+   },
+   "note": "46 ft at the centre",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Ballard bridge bascule 47°39'35\"N., 122°22'34\"W. 150 29 (46 at center) Notes 2 and 3 Call sign KJA-445"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
+    }
+   ]
+  },
+  {
+   "id": "fremont-bridge",
+   "name": "Fremont Bridge",
+   "at": [
+    [
+     47.6475,
+     -122.34972
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 14,
+   "reference": "lake",
+   "cfr": {
+    "section": "33 CFR 117.1051",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1051",
+    "rule": "Opens on signal, but may wait up to 10 minutes for road traffic; need not open Monday to Friday (Federal holidays excepted, but not Columbus Day) 07:00–09:00 and 16:00–18:00 for vessels under 1000 tons; 23:00–07:00 only with 1 hour's notice to the Fremont Bridge drawtender."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-386-4251",
+    "call_sign": "KJA-442"
+   },
+   "note": "31 ft for the central 38 ft",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Fremont bridge bascule 47°38'51\"N., 122°20'59\"W. 150 (120 open) 14 (31 for central 38 feet) Notes 2 and 3 Call sign KJA-442"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
+    }
+   ]
+  },
+  {
+   "id": "aurora-bridge",
+   "name": "George Washington Memorial (Aurora) bridge",
+   "at": [
+    [
+     47.64667,
+     -122.34722
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 136,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "George Washington Memorial bridge fixed 47°38'48\"N., 122°20'50\"W. 150 525 136 73 Over navigation channel"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "ship-canal-freeway",
+   "name": "Freeway (Interstate 5) bridge, Ship Canal",
+   "at": [
+    [
+     47.65306,
+     -122.3225
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 127,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Freeway bridge fixed 47°39'11\"N., 122°19'21\"W. 250 127 (138 at center)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "university-bridge",
+   "name": "University Bridge",
+   "at": [
+    [
+     47.65278,
+     -122.32028
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 30,
+   "reference": "lake",
+   "cfr": {
+    "section": "33 CFR 117.1051",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1051",
+    "rule": "Opens on signal, but may wait up to 10 minutes for road traffic; need not open Monday to Friday (Federal holidays excepted, but not Columbus Day) 07:00–09:00 and 16:00–18:00 for vessels under 1000 tons; 23:00–07:00 only with 1 hour's notice to the Fremont Bridge drawtender."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-386-4251",
+    "call_sign": "KJA-441"
+   },
+   "note": "45 ft at the centre",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "University bridge bascule 47°39'10\"N., 122°19'13\"W. 171 (157 open) 30 (45 at center) Notes 2 and 3 Call sign KJA-441"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
+    }
+   ]
+  },
+  {
+   "id": "montlake-bridge",
+   "name": "Montlake Bridge",
+   "at": [
+    [
+     47.64722,
+     -122.30472
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 32,
+   "reference": "lake",
+   "cfr": {
+    "section": "33 CFR 117.1051",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1051",
+    "rule": "Opens on signal, but may wait up to 10 minutes for road traffic. For vessels under 1,000 gross tons, Monday to Friday (Federal holidays excepted): need not open 07:00–09:00 and 15:30–18:30 from 30 April to 1 September, 07:00–10:00 and 15:30–19:00 from 1 September to 30 April; opens only on the hour and half hour 12:30–15:30 and 18:00–18:30."
+   },
+   "tender": {
+    "vhf": [
+     "13",
+     "16"
+    ],
+    "works": "13",
+    "phone": "206-386-4251",
+    "call_sign": "KJA-438"
+   },
+   "note": "48 ft at the centre",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Montlake bridge bascule 47°38'50\"N., 122°18'17\"W. 146 (129 open) 32 (48 at center) Notes 2 and 3 Call sign KJA-438"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
+    }
+   ]
+  },
+  {
+   "id": "evergreen-point-west",
+   "name": "Evergreen Point bridge, western navigation channel",
+   "at": [
+    [
+     47.64333,
+     -122.27444
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 41,
+   "reference": "lake",
+   "note": "two spans over this channel: 44 ft (west span), 41 ft (east span)",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Evergreen Point bridge (western navigation channel) fixed 47°38'36\"N., 122°16'28\"W. 142 44 (west span) 41 (east span)"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "evergreen-point-east",
+   "name": "Evergreen Point bridge, eastern navigation channel",
+   "at": [
+    [
+     47.63833,
+     -122.24333
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 67,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Evergreen Point bridge (eastern navigation channel) fixed 47°38'18\"N., 122°14'36\"W. 226 67"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "i90-west-channel",
+   "name": "Interstate 90 bridge, western navigation channel",
+   "at": [
+    [
+     47.59028,
+     -122.28417
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 29,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 90 bridge (western navigation channel) fixed 47°35'25\"N., 122°17'03\"W. 195 29"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "i90-east-channel",
+   "name": "Interstate 90 bridge, eastern navigation channel",
+   "at": [
+    [
+     47.58972,
+     -122.25528
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 29,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 90 bridge (eastern navigation channel) fixed 47°35'23\"N., 122°15'19\"W. 195 29"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "i90-mercer-east",
+   "name": "Interstate 90 bridge, east side of Mercer Island",
+   "at": [
+    [
+     47.57889,
+     -122.20056
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 71,
+   "reference": "lake",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 90 bridge (fixed) fixed 47°34'44\"N., 122°12'02\"W. 200 71 East side of Mercer Island"
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 214,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
+    }
+   ]
+  },
+  {
+   "id": "snohomish-bnsf",
+   "name": "Snohomish River BNSF railroad bridge (Everett)",
+   "at": [
+    [
+     48.0175,
+     -122.18889
+    ]
+   ],
+   "kind": "swing",
+   "closed_ft": 9,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.5",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.5",
+    "rule": "No section of its own: the general rule applies, the draw opens promptly on signal."
+   },
+   "note": "horizontal clearance 100 ft is for the north draw",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "Snohomish River BNSF Railroad bridge swing 48°01'03\"N., 122°11'20\"W. 100 9 Horizontal clearance is for the north draw"
+    }
+   ]
+  },
+  {
+   "id": "snohomish-sr529",
+   "name": "State Route 529 bridges, Snohomish River",
+   "at": [
+    [
+     48.01722,
+     -122.1875
+    ]
+   ],
+   "kind": "vertical lift",
+   "closed_ft": 38,
+   "open_ft": 78,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1059",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1059",
+    "rule": "Opens on signal with at least 1 hour's notice by marine radio or phone to the drawtender; one signal opens both draws."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "State Route 529 bridges vertical lift 48°01'02\"N., 122°11'15\"W. 105 78 (up) 38 (down)"
+    }
+   ]
+  },
+  {
+   "id": "snohomish-i5",
+   "name": "Interstate 5 bridge, Snohomish River",
+   "at": [
+    [
+     47.99306,
+     -122.18
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 66,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 5 bridge fixed 47°59'35\"N., 122°10'48\"W. 184 66"
+    }
+   ]
+  },
+  {
+   "id": "snohomish-us2-a",
+   "name": "US Highway 2 bridge, Snohomish River (north)",
+   "at": [
+    [
+     47.97944,
+     -122.18111
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 56,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "US Highway 2 bridge fixed 47°58'46\"N., 122°10'52\"W. 130 56"
+    }
+   ]
+  },
+  {
+   "id": "snohomish-us2-b",
+   "name": "US Highway 2 bridge, Snohomish River (south)",
+   "at": [
+    [
+     47.97889,
+     -122.18278
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 54,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "US Highway 2 bridge fixed 47°58'44\"N., 122°10'58\"W. 229 54"
+    }
+   ]
+  },
+  {
+   "id": "steamboat-bnsf",
+   "name": "Steamboat Slough BNSF railroad bridge",
+   "at": [
+    [
+     48.03583,
+     -122.18361
+    ]
+   ],
+   "kind": "swing",
+   "closed_ft": 7,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1059",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1059",
+    "rule": "Opens on signal with at least 4 hours' notice."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "Steamboat Slough BNSF Railroad bridge swing 48°02'09\"N., 122°11'01\"W. 100 7"
+    }
+   ]
+  },
+  {
+   "id": "steamboat-sr529",
+   "name": "State Route 529 bridges, Steamboat Slough",
+   "at": [
+    [
+     48.03611,
+     -122.1825
+    ]
+   ],
+   "kind": "swing",
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1059",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1059",
+    "rule": "Opens on signal with at least 4 hours' notice by marine radio or phone to the drawtender of the SR 529 bridges on the Snohomish River; one signal opens both draws."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "State Route 529 bridges swing 48°02'10\"N., 122°10'57\"W. N/A N/A"
+    }
+   ]
+  },
+  {
+   "id": "steamboat-i5",
+   "name": "Interstate 5 bridge, Steamboat Slough",
+   "at": [
+    [
+     48.03583,
+     -122.17833
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 41,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 5 bridge fixed 48°02'09\"N., 122°10'42\"W. 100 41"
+    }
+   ]
+  },
+  {
+   "id": "ebey-i5",
+   "name": "Interstate 5 bridge, Ebey Slough",
+   "at": [
+    [
+     48.04722,
+     -122.18278
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 41,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "Interstate 5 bridge fixed 48°02'50\"N., 122°10'58\"W. 110 41"
+    }
+   ]
+  },
+  {
+   "id": "ebey-bnsf",
+   "name": "Ebey Slough BNSF railroad bridge",
+   "at": [
+    [
+     48.04722,
+     -122.18083
+    ]
+   ],
+   "kind": "swing",
+   "closed_ft": 5,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1059",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1059",
+    "rule": "Opens on signal with at least 4 hours' notice."
+   },
+   "tender": {
+    "vhf": [
+     "16"
+    ],
+    "works": "13",
+    "call_sign": "KZ-2475"
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "BNSF Railroad bridge swing 48°02'50\"N., 122°10'51\"W. 5 Bridgetender monitors VHF-FM channel 16 and works channel 13; call sign KZ-2475"
+    }
+   ]
+  },
+  {
+   "id": "ebey-sr529",
+   "name": "State Route 529 bridge, Ebey Slough",
+   "at": [
+    [
+     48.04611,
+     -122.17833
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 16,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 268,
+     "page": 19,
+     "edition": "13 DEC 2026",
+     "quote": "State Route 529 bridge fixed 48°02'46\"N., 122°10'42\"W. 110 16"
+    }
+   ]
+  },
+  {
+   "id": "swinomish-swing",
+   "name": "Swinomish Channel railroad swing bridge",
+   "at": [
+    [
+     48.458,
+     -122.5144
+    ]
+   ],
+   "kind": "swing",
+   "closed_ft": 8,
+   "reference": "MHW",
+   "normally": "left open until a train approaches",
+   "cfr": {
+    "section": "33 CFR 117.5",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.5",
+    "rule": "No section of its own: the general rule applies, the draw opens promptly on signal."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 389,
+     "page": 24,
+     "edition": "13 DEC 2026",
+     "quote": "At the Padilla Bay entrance, the railroad swing bridge has a vertical clearance of 8 feet. The span is left in the open position until a train approaches."
+    }
+   ]
+  },
+  {
+   "id": "swinomish-twin",
+   "name": "Swinomish Channel twin highway bridges",
+   "at": [
+    [
+     48.4545,
+     -122.5137
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 75,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 389,
+     "page": 24,
+     "edition": "13 DEC 2026",
+     "quote": "Twin fixed highway bridges 0.2 mile south of the swing bridge have a vertical clearance of 75 feet."
+    }
+   ]
+  },
+  {
+   "id": "la-conner-bridge",
+   "name": "La Conner highway bridge (Swinomish Channel)",
+   "at": [
+    [
+     48.3868,
+     -122.5024
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 75,
+   "reference": "MHW",
+   "note": "for a centre width of 275 ft",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 389,
+     "page": 24,
+     "edition": "13 DEC 2026",
+     "quote": "Just south of La Conner, the highway fixed bridge has a vetical clearance of 75 feet for a center width of 275 feet."
+    }
+   ]
+  },
+  {
+   "id": "deception-pass-bridge",
+   "name": "Deception Pass bridge",
+   "at": [
+    [
+     48.4062,
+     -122.6446
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 104,
+   "reference": "MHW",
+   "note": "144 ft at the centre, 104 ft elsewhere",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "7",
+     "para": 343,
+     "page": 21,
+     "edition": "13 DEC 2026",
+     "quote": "A fixed highway bridge over the pass between Pass Island and Whidbey Island has a clearance of 144 feet at the center and 104 feet elsewhere."
+    }
+   ]
+  },
+  {
+   "id": "port-townsend-canal-bridge",
+   "name": "Port Townsend Canal bridge",
+   "at": [
+    [
+     48.0318,
+     -122.7322
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 58,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 67,
+     "page": 6,
+     "edition": "13 DEC 2026",
+     "quote": "The canal is crossed by a fixed highway bridge with a clearance of 58 feet."
+    }
+   ]
+  },
+  {
+   "id": "agate-pass-bridge",
+   "name": "Agate Pass bridge",
+   "at": [
+    [
+     47.7124,
+     -122.5659
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 75,
+   "reference": "MHW",
+   "note": "for a mid-width of 300 ft",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 363,
+     "page": 24,
+     "edition": "13 DEC 2026",
+     "quote": "A fixed highway bridge, 0.7 mile south of Agate Point, has a clearance of 75 feet for a midwidth of 300 feet."
+    }
+   ]
+  },
+  {
+   "id": "manette-bridge",
+   "name": "Manette Bridge (Port Washington Narrows)",
+   "at": [
+    [
+     47.5699,
+     -122.6204
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 74,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 406,
+     "page": 27,
+     "edition": "13 DEC 2026",
+     "quote": "The Manette Bridge, in the south part of the narrows, has a clearance of 74 feet."
+    }
+   ]
+  },
+  {
+   "id": "warren-avenue-bridge",
+   "name": "Northern bridge over Port Washington Narrows (Warren Avenue)",
+   "at": [
+    [
+     47.5793,
+     -122.6324
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 80,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 406,
+     "page": 27,
+     "edition": "13 DEC 2026",
+     "quote": "The northerly of the two bridges has a clearance of 80 feet."
+    }
+   ]
+  },
+  {
+   "id": "hood-canal-west",
+   "name": "Hood Canal Bridge, west opening",
+   "at": [
+    [
+     47.8657,
+     -122.6348
+    ]
+   ],
+   "kind": "pontoon",
+   "closed_ft": 35,
+   "reference": "floating",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 318,
+     "page": 22,
+     "edition": "13 DEC 2026",
+     "quote": "the clearance of the west opening is 35 feet, and that of the east opening is 50 feet (at all tide levels)"
+    }
+   ]
+  },
+  {
+   "id": "hood-canal-east",
+   "name": "Hood Canal Bridge, east opening",
+   "at": [
+    [
+     47.8532,
+     -122.6128
+    ]
+   ],
+   "kind": "pontoon",
+   "closed_ft": 50,
+   "reference": "floating",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 318,
+     "page": 22,
+     "edition": "13 DEC 2026",
+     "quote": "the clearance of the west opening is 35 feet, and that of the east opening is 50 feet (at all tide levels)"
+    }
+   ]
+  },
+  {
+   "id": "hood-canal-draw",
+   "name": "Hood Canal Bridge, centre opening",
+   "at": [
+    [
+     47.859,
+     -122.623
+    ]
+   ],
+   "kind": "draw (retracting pontoons)",
+   "reference": "floating",
+   "normally": "closed: the pontoons of the 600 ft centre opening are retracted for larger vessels",
+   "cfr": {
+    "section": "33 CFR 117.1045",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1045",
+    "rule": "Opens on signal with at least 1 hour's notice, 300 ft wide unless the full 600 ft is asked for; need not open 15:00–18:15 daily from 22 May to 30 September, except for commercial tugs and tows and US Navy and other public vessels."
+   },
+   "tender": {
+    "vhf": [
+     "16"
+    ],
+    "works": "13",
+    "call_sign": "WHD-721",
+    "phone": "360-779-3233"
+   },
+   "note": "anchor cables reach nearly 500 yards north and south of the bridge: don't anchor there",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 318,
+     "page": 22,
+     "edition": "13 DEC 2026",
+     "quote": "In the 600-foot center opening there are pontoons that are retracted for larger vessels. The bridgetender monitors VHF-FM channel 16, works on channel 13 (call sign, WHD–721) and can be contacted at 360–779–3233."
+    }
+   ]
+  },
+  {
+   "id": "hylebos-bridge",
+   "name": "11th Street bridge, Hylebos Waterway",
+   "at": [
+    [
+     47.2772,
+     -122.395
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 21,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.5",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.5",
+    "rule": "The Coast Pilot cites 33 CFR 117.1061, which no longer names this bridge: the general rule applies, the draw opens promptly on signal."
+   },
+   "tender": {
+    "vhf": [
+     "16"
+    ],
+    "works": "13",
+    "call_sign": "KZN-574"
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 468,
+     "page": 30,
+     "edition": "13 DEC 2026",
+     "quote": "The 11th Street bascule bridge over Hylebos Waterway has a clearance of 21 feet."
+    },
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 468,
+     "page": 30,
+     "edition": "13 DEC 2026",
+     "quote": "The bridgetender monitors VHF-FM channel 16 and works on channel 13."
+    }
+   ]
+  },
+  {
+   "id": "murray-morgan-bridge",
+   "name": "Murray Morgan (South 11th Street) bridge, Thea Foss Waterway",
+   "at": [
+    [
+     47.2539,
+     -122.4343
+    ]
+   ],
+   "kind": "vertical lift",
+   "closed_ft": 64,
+   "open_ft": 139,
+   "reference": "MHW",
+   "cfr": {
+    "section": "33 CFR 117.1061",
+    "url": "https://www.ecfr.gov/current/title-33/section-117.1061",
+    "rule": "Opens on signal with at least 2 hours' notice; for an opening between 22:00 and 08:00 notify the City of Tacoma by 20:00."
+   },
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 463,
+     "page": 30,
+     "edition": "13 DEC 2026",
+     "quote": "the South 11th Street vertical lift bridge, 0.5 mile from the entrance to the waterway, has vertical clearances of 64 feet down and 139 feet up."
+    }
+   ]
+  },
+  {
+   "id": "thea-foss-sr509",
+   "name": "Fixed bridge near the head of Thea Foss Waterway",
+   "at": [
+    [
+     47.2435,
+     -122.432
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 28,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 463,
+     "page": 30,
+     "edition": "13 DEC 2026",
+     "quote": "A fixed highway bridge near the head of the waterway has a vertical clearance of 28 feet."
+    }
+   ]
+  },
+  {
+   "id": "puyallup-bridge",
+   "name": "Puyallup Waterway bridge",
+   "at": [
+    [
+     47.26,
+     -122.4187
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 29,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 465,
+     "page": 30,
+     "edition": "13 DEC 2026",
+     "quote": "A fixed bridge, with a clearance of 29 feet, crosses the waterway about 0.7 mile above the mouth."
+    }
+   ]
+  },
+  {
+   "id": "tacoma-narrows-bridge",
+   "name": "Tacoma Narrows Bridge",
+   "at": [
+    [
+     47.2641,
+     -122.546
+    ],
+    [
+     47.2675,
+     -122.5503
+    ],
+    [
+     47.2717,
+     -122.5556
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 160,
+   "reference": "MHW",
+   "note": "180 ft at the centre, 160 ft at the piers",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 503,
+     "page": 33,
+     "edition": "13 DEC 2026",
+     "quote": "The bridge has a clearance 160 feet at the piers and 180 feet at the center"
+    }
+   ]
+  },
+  {
+   "id": "fox-island-bridge",
+   "name": "Fox Island bridge (Hale Passage)",
+   "at": [
+    [
+     47.275,
+     -122.6505
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 31,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 510,
+     "page": 33,
+     "edition": "13 DEC 2026",
+     "quote": "Near the west end the passage is crossed by a fixed highway bridge with a clearance of 31 feet."
+    }
+   ]
+  },
+  {
+   "id": "harstine-island-bridge",
+   "name": "Harstine Island bridge (Pickering Passage)",
+   "at": [
+    [
+     47.2444,
+     -122.9249
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 31,
+   "reference": "MHW",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 547,
+     "page": 35,
+     "edition": "13 DEC 2026",
+     "quote": "A fixed highway bridge with a clearance of 31 feet crosses the passage from Graham Point to Harstine Island"
+    }
+   ]
+  },
+  {
+   "id": "johnson-street-bridge",
+   "name": "Johnson Street Bridge, Victoria",
+   "at": [
+    [
+     48.4283,
+     -123.372
+    ]
+   ],
+   "kind": "bascule",
+   "closed_ft": 16.1,
+   "reference": "HHWLT",
+   "normally": "operator on duty 09:00–16:00 daily except 25 and 26 December and 1 January; at other times by call-out, 90 minutes' notice recommended",
+   "tender": {
+    "vhf": [
+     "12"
+    ],
+    "call_sign": "VAH20",
+    "phone": "250-385-5717"
+   },
+   "note": "5.9 m (19.4 ft) in mid-channel, 4.9 m (16.1 ft) on the east side; keep watch on channel 12 while passing",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 89,
+     "page": "2-12",
+     "edition": "2026/11",
+     "quote": "A Bridge Operator is on duty 09h00 to 16h00, seven days a week, except December 25, 26, and January 1."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 89,
+     "page": "2-12",
+     "edition": "2026/11",
+     "quote": "Contact the Bridge Operator on VHF channel 12 (156.6 MHz), call sign VAH20, or telephone 250-385-5717."
+    },
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 93,
+     "page": "2-12",
+     "edition": "2026/11",
+     "quote": "Vertical clearance under the Johnson Street Bridge, when closed, is 5.9 m in the middle of the channel. This clearance increases to the west side, but decreases towards the east side to a value of 4.9 m."
+    }
+   ]
+  },
+  {
+   "id": "pender-canal-bridge",
+   "name": "Pender Canal bridge",
+   "at": [
+    [
+     48.7649,
+     -123.2568
+    ]
+   ],
+   "kind": "fixed",
+   "closed_ft": 27.9,
+   "reference": "HHWLT",
+   "note": "8.5 m; 12.0 m between piers",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-6",
+     "para": 373,
+     "page": "6-32",
+     "edition": "2026/11",
+     "quote": "A road bridge crosses Pender Canal near its N end. It has a vertical clearance of 8.5 m and a width of 12.0 m between piers."
+    }
+   ]
+  }
+ ]
+}

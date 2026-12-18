@@ -1,0 +1,1137 @@
+"""Route map: one self-contained HTML page (works offline and as an artifact page).
+
+Base: NOAA ENC chart image (Maritime Chart Service) for the route area, embedded as PNG.
+On top: sailed track (with the tack/gybe boards), rhumb line (on the page only, off until ticked), waypoints with passing times,
+hourly time marks, tidal current arrows along the route and wind arrows at
+nearby points, each at the time the boat passes (not departure time). Leaflet is inlined from its
+npm package (cached in .cache/).
+The page also holds a static picture of the same map (Pillow), shown where scripts don't run
+(email previews) and when printing.
+write_pdf() prints the page to PDF with a headless Edge or Chrome: the plan to keep and email.
+The page itself is only for the artifact page (the interactive map); with --pdf alone it is a
+temporary file, deleted once printed.
+
+CLI:  python -m tools.map route.json [-o route.html] [--pdf plan.pdf] [--title "Shilshole to Port Ludlow"]
+      (route.json from: python -m tools.route ... --json route.json)
+      or directly: python -m tools.route ... --pdf plan.pdf [--map route.html]
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import io
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import wind as wind_mod
+from .common import (CACHE_DIR, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, osm_link,
+                     utf8_console)
+
+LEAFLET_VERSION = "1.9.4"
+LEAFLET_TGZ = f"https://registry.npmjs.org/leaflet/-/leaflet-{LEAFLET_VERSION}.tgz"
+MCS_EXPORT = ("https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/"
+              "exts/MaritimeChartService/MapServer/export")
+
+CURRENT_SPACING_NM = 0.5     # current arrow every ... along the route
+WIND_SPACING_NM = 2.0        # wind arrows every ... along the route
+WIND_OFFSET_NM = 1.2         # ... at this distance either side of the route
+MARGIN_NM = 1.5              # chart margin around everything drawn
+MIN_M_PER_PX = 12            # finest chart resolution (MCS renders ENC detail to about this)
+MAX_PIXELS = 12_000_000      # total chart pixels; coarser resolution for long routes
+TILE_PX = 2000               # MCS export image limit is larger; keeps each request quick
+STATIC_W = 1200             # static picture: width in px (the page width when printed; fonts 15-17 px ≈ 7 pt)
+STATIC_MAX_H = 4 * STATIC_W  # ...and at most this high (a long north-south route)
+STATIC_SLICE_H = 1450        # printed in slices of this height: one letter page each at full width (+ caption)
+STATIC_PAD_NM = 0.8          # static picture: margin around the track and arrows
+DETAIL_M_PER_PX = 25         # atlas detail pages: ground m per px (a page about 16 x 20 nm, labels readable)
+ATLAS_FROM = 1.25            # one picture while the route fits at up to this times DETAIL_M_PER_PX, else an atlas
+LEADER_PX = 55             # a waypoint label sits this far from its point, toward land, with a line to it
+TRACK = "#1f5fd6"            # sailed track and waypoints: the ETA blue (charts draw many lines in magenta)
+ACCENT = "#1f5fd6"           # ETA and the PDF button: readable on white (5.7:1) and on the dark theme (3.3:1, large text)
+RATING_COLOR = {"great": "#0b5d2a", "good": "#2e9e4f", "acceptable": "#c77700", "unknown": "#5b6670"}   # shelter anchorages
+RHUMB = "#e53935"            # rhumb line (dashed)
+CUR = "#00695c"              # tidal current arrows: dark teal, apart from the blue track (6.6:1 on white)
+
+
+# ================================================================ assets
+
+def leaflet_assets() -> tuple[str, str]:
+    """(leaflet.js, leaflet.css) text, read from the npm tarball without extracting it."""
+    js, css = CACHE_DIR / "leaflet" / f"leaflet-{LEAFLET_VERSION}.js", CACHE_DIR / "leaflet" / f"leaflet-{LEAFLET_VERSION}.css"
+    if not (js.exists() and css.exists()):
+        tgz = http_bytes(LEAFLET_TGZ, timeout=120)
+        with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as t:
+            js.parent.mkdir(parents=True, exist_ok=True)
+            js.write_bytes(t.extractfile("package/dist/leaflet.js").read())
+            css.write_bytes(t.extractfile("package/dist/leaflet.css").read())
+        from .common import record_fetch
+        for f in (js, css):
+            record_fetch(f, refresh=f"never: fixed version {LEAFLET_VERSION}")
+    return js.read_text(encoding="utf-8"), css.read_text(encoding="utf-8")
+
+
+def _merc(lat: float, lon: float) -> tuple[float, float]:
+    return lon * 20037508.342789 / 180, math.log(math.tan((90 + lat) * math.pi / 360)) * 6378137
+
+
+def _unmerc(x: float, y: float) -> tuple[float, float]:
+    return math.degrees(2 * math.atan(math.exp(y / 6378137)) - math.pi / 2), x * 180 / 20037508.342789
+
+
+def _blank(png: bytes) -> bool:
+    """True for a chart image that is almost all one dark colour (a failed render)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    hist = Image.open(io.BytesIO(png)).convert("L").resize((64, 64)).histogram()
+    return sum(hist[:24]) > 0.6 * sum(hist)
+
+
+CANADA_CELL_PX = 6           # the Canadian-chart mask is worked out every ... px, then scaled up
+CHS_USED = {"any": False, "feet": False, "metres": False}
+FEET_PARAMS = json.dumps({"ECDISParameters": {"version": "10.9.1", "DynamicParameters": {
+    "Parameter": [{"name": "DisplayDepthUnits", "value": 2}]}}})    # set when a Canadian chart image went into the map (for the credits)
+
+
+def _canada_mask(bbox_merc: tuple[float, float, float, float], w: int, h: int):
+    """Where the Canadian chart should show in a w x h image of the box: a Canadian chart covers the
+    spot (chs.py) and no NOAA harbour, approach or coastal chart does (the US charts draw the Canadian
+    islands only roughly outside their coverage). Bool array (h, w), or None when it is nowhere."""
+    import numpy as np
+    from . import chs
+    a, b, c, d = bbox_merc
+    s, w_ = _unmerc(a, b)
+    n, e = _unmerc(c, d)
+    rs, re_, ws, es = chs.REGION[0], chs.REGION[2], chs.REGION[1], chs.REGION[3]
+    if n < rs or s > re_ or e < ws or w_ > es:
+        return None
+    gw, gh = max(2, math.ceil(w / CANADA_CELL_PX)), max(2, math.ceil(h / CANADA_CELL_PX))
+    xs = a + (np.arange(gw) + 0.5) * (c - a) / gw
+    ys = d - (np.arange(gh) + 0.5) * (d - b) / gh
+    lats = np.degrees(2 * np.arctan(np.exp(ys / 6378137)) - math.pi / 2)
+    lons = xs * 180 / 20037508.342789
+    LA, LO = np.meshgrid(lats, lons, indexing="ij")
+    cls = chs.classes(LA.ravel(), LO.ravel())
+    if cls is None:
+        return None
+    canada = ((cls == chs.WATER) | (cls == chs.LAND)).reshape(gh, gw)
+    if not canada.any():
+        return None
+    from .anchorages import noaa_coverage
+    nr, nc = 2 * gh, 2 * gw                      # on equal steps of latitude: finer than the mask needs
+    cov = noaa_coverage(s, w_, n, e, nr, nc)
+    r = np.clip(((n - LA) / ((n - s) / nr)).astype(int), 0, nr - 1)
+    k = np.clip(((LO - w_) / ((e - w_) / nc)).astype(int), 0, nc - 1)
+    m = canada & ~cov[r, k]
+    if not m.any():
+        return None
+    m = np.repeat(np.repeat(m, CANADA_CELL_PX, axis=0), CANADA_CELL_PX, axis=1)[:h, :w]
+    return m
+
+
+def _with_canada(png: bytes, bbox_merc, w: int, h: int) -> bytes:
+    """The NOAA chart image with the Canadian chart (CHS ENC Maritime Chart Service) put in where
+    _canada_mask says; the NOAA image unchanged where the CHS image can't be had."""
+    try:
+        m = _canada_mask(bbox_merc, w, h)
+    except Exception:                            # the Canadian chart service down: keep NOAA's
+        m = None
+    if m is None:
+        return png
+    from PIL import Image
+    import numpy as np
+    from .chs import MCS
+    a, b, c, d = bbox_merc
+    try:
+        q = {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857, "size": f"{w},{h}",
+             "format": "png", "transparent": "false", "f": "image"}
+        # depths in feet, as on the NOAA image (Esri Maritime Chart Service: 1 m, 2 ft, 3 fathoms);
+        # if the service refuses the setting, its own (metres) image, and the caption says so
+        ca = http_bytes(f"{MCS}/export", {**q, "display_params": FEET_PARAMS}, timeout=180)
+        if ca.startswith(b"\x89PNG"):
+            CHS_USED["feet"] = True
+        else:
+            ca = http_bytes(f"{MCS}/export", q, timeout=180)
+            CHS_USED["metres"] = True
+        if not ca.startswith(b"\x89PNG") or _blank(ca):
+            return png
+        us = np.array(Image.open(io.BytesIO(png)).convert("RGB"))
+        cn = np.array(Image.open(io.BytesIO(ca)).convert("RGB").resize((us.shape[1], us.shape[0])))
+    except Exception:
+        return png
+    mm = m[:us.shape[0], :us.shape[1]]
+    us[mm] = cn[mm]
+    out = io.BytesIO()
+    Image.fromarray(us).save(out, format="PNG", optimize=True)
+    CHS_USED["any"] = True
+    return out.getvalue()
+
+
+def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict]:
+    """NOAA chart images covering the box, as [{"url": data-URI, "bounds": [[s, w], [n, e]]}]."""
+    x0, y0 = _merc(lat0, lon0)
+    x1, y1 = _merc(lat1, lon1)
+    w_m, h_m = x1 - x0, y1 - y0
+    res = max(MIN_M_PER_PX, math.sqrt(w_m * h_m / MAX_PIXELS))
+    nx, ny = math.ceil(w_m / res / TILE_PX), math.ceil(h_m / res / TILE_PX)
+    jobs = []
+    for i in range(nx):
+        for j in range(ny):
+            tx0, tx1 = x0 + w_m * i / nx, x0 + w_m * (i + 1) / nx
+            ty0, ty1 = y0 + h_m * j / ny, y0 + h_m * (j + 1) / ny
+            size = f"{round((tx1 - tx0) / res)},{round((ty1 - ty0) / res)}"
+            jobs.append(((tx0, ty0, tx1, ty1), size))
+
+    def fetch(job):
+        (a, b, c, d), size = job
+        # the server now and then sends back an all-black image (seen on a busy evening): fetch again
+        for attempt in range(3):
+            q = {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857, "size": size,
+                 "format": "png8", "transparent": "false", "f": "image"}
+            if attempt:
+                q["_try"] = attempt          # a new address, so no cache in between returns the same image
+            img = http_bytes(MCS_EXPORT, q, timeout=180)
+            if img.startswith(b"\x89PNG") and not _blank(img):
+                break
+            time.sleep(3 * (attempt + 1))
+        else:
+            return None
+        img = _with_canada(img, (a, b, c, d), *map(int, size.split(",")))
+        s, w = _unmerc(a, b)
+        n, e = _unmerc(c, d)
+        return {"url": "data:image/png;base64," + base64.b64encode(img).decode(), "bounds": [[s, w], [n, e]]}
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return [t for t in ex.map(fetch, jobs) if t]
+
+
+# ================================================================ map data
+
+def _t(iso: str) -> datetime:
+    return datetime.fromisoformat(iso)
+
+
+def _hm(dt: datetime) -> str:
+    return clock(dt)
+
+
+def _hmz(dt: datetime) -> str:
+    return clock(dt, zone=True)
+
+
+def _dur_min(minutes: float) -> str:
+    h, m = divmod(round(minutes), 60)
+    return f"{h} h {m:02d} min" if h else f"{m} min"
+
+
+def _track(route: dict) -> list[dict]:
+    """All steps in order with cumulative distance, course and leg index."""
+    out, cum = [], 0.0
+    for i, leg in enumerate(route["legs"]):
+        for s in leg["steps"]:
+            out.append({**s, "cum": cum + s["dist_nm"] / 2, "course": leg["course"], "leg": i})
+            cum += s["dist_nm"]
+    return out
+
+
+def _every(track: list[dict], spacing: float) -> list[dict]:
+    picks, nxt = [], spacing / 2
+    for s in track:
+        if s["cum"] >= nxt:
+            picks.append(s)
+            nxt += spacing
+    return picks
+
+
+def map_winds(route: dict) -> list[dict]:
+    """The wind arrows 1.2 nm either side of the track, at the time the boat passes. Kept in the
+    route (route["map_winds"], so in the saved track): a rebuild from the track asks no wind again,
+    and its arrows are those of the plan's forecast, not a newer one."""
+    if "map_winds" in route:
+        return route["map_winds"]
+    track = _track(route)
+    winds, pts = [], []
+    for row, s in enumerate(_every(track, WIND_SPACING_NM)):
+        for side in (-90, 90):
+            pts.append((destination(s["lat"], s["lon"], (s["course"] + side) % 360, WIND_OFFSET_NM * M_PER_NM), s, row))
+    wind_mod.fetch([wind_mod._key(round(la / 0.02) * 0.02, round(lo / 0.02) * 0.02) for (la, lo), _, _ in pts])
+    for (la, lo), s, row in pts:
+        w = wind_mod.wind_at(round(la / 0.02) * 0.02, round(lo / 0.02) * 0.02, _t(s["t"]))
+        if w:
+            winds.append({"lat": la, "lon": lo, "kn": round(w.speed_kn), "from": round(w.dir_from),
+                          "gust": round(w.gust_kn) if w.gust_kn is not None else None,
+                          "model": w.model, "time": _hm(_t(s["t"])), "row": row})
+    route["map_winds"] = winds
+    return winds
+
+
+def map_data(route: dict) -> dict:
+    track = _track(route)
+    legs = route["legs"]
+    wps = [legs[0]["from"]] + [l["to"] for l in legs]
+    times = [legs[0]["start"]] + [l["end"] for l in legs]
+
+    currents = [{"lat": s["lat"], "lon": s["lon"], "kn": round(s["cur_speed"], 1), "dir": round(s["cur_set"]),
+                 "time": _hm(_t(s["t"])), "src": s["cur_source"]}
+                for s in _every(track, CURRENT_SPACING_NM) if s.get("cur_speed") is not None]
+
+    winds = map_winds(route)
+
+    # hourly time marks along the track (local clock hours)
+    ticks = []
+    times_ = [_t(x["t"]) for x in track]
+    h = times_[0].astimezone(LOCAL_TZ).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    i = 0
+    while h < times_[-1]:
+        while i + 1 < len(track) and times_[i + 1] <= h:
+            i += 1
+        if i + 1 >= len(track):
+            break
+        a, b = track[i], track[i + 1]
+        f = (h - times_[i]) / (times_[i + 1] - times_[i])
+        ticks.append({"lat": a["lat"] + (b["lat"] - a["lat"]) * f, "lon": a["lon"] + (b["lon"] - a["lon"]) * f,
+                      "label": h.strftime("%H:%M")})
+        h += timedelta(hours=1)
+    # sailed track: rhumb line with each tack/gybe stretch replaced by its boards (from route.py)
+    track_pts, zigs = [], []
+    for l in legs:
+        track_pts.append([l["from"]["lat"], l["from"]["lon"]])
+        for z in l.get("zigzag", []):
+            track_pts += z["path"]
+            zigs.append({"path": z["path"], "label": z["label"], "clear": z.get("clear"),
+                         "blocked": z.get("blocked", []), "mid": z["path"][len(z["path"]) // 2]})
+    track_pts.append([legs[-1]["to"]["lat"], legs[-1]["to"]["lon"]])
+
+
+    anchors = [{"n": x["n"], "lat": x["lat"], "lon": x["lon"], "name": x["name"], "rating": x["rating"],
+                "tip": f"{x['n']}. {x['name']}: {x['rating']}. {x['cells']['wind']}. {x['reason']}"}
+               for x in (route.get("anchorages") or {}).get("offered", [])]
+    lats = ([w["lat"] for w in wps] + [w["lat"] for w in winds] + [p[0] for p in track_pts] + [a["lat"] for a in anchors])
+    lons = ([w["lon"] for w in wps] + [w["lon"] for w in winds] + [p[1] for p in track_pts] + [a["lon"] for a in anchors])
+    m = MARGIN_NM / 60
+    box = (min(lats) - m, min(lons) - m / math.cos(math.radians(min(lats))),
+           max(lats) + m, max(lons) + m / math.cos(math.radians(max(lats))))
+
+    # labelled: the start, the end, and the waypoints a warning or note names (exactly: "Off X" is not "Off X 2"),
+    # so the reader finds them on the map; the others are only bends in the track
+    said = " ".join(route.get("warnings", []) + route.get("extra_notes", [])
+                    + [l["summary"]["leg"] for l in route.get("legs", []) if l.get("notes")])
+    named = lambda n: bool(n) and re.search(re.escape(n) + r"(?![\w ]*\d)(?!\w)", said) is not None
+    shown = [i in (0, len(times) - 1) or named(w.get("name")) for i, w in enumerate(wps)]
+    from .marinas import label_bearings          # the directions toward land, most land first
+    return {
+        "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": _hm(_t(t)),
+                       "label": shown[i], **({"bearings": label_bearings(w["lat"], w["lon"])} if shown[i] else {})}
+                      for i, (w, t) in enumerate(zip(wps, times))],
+        "route": [[w["lat"], w["lon"]] for w in wps],
+        "track": track_pts, "zigs": zigs, "currents": currents, "winds": winds,
+        "ticks": ticks, "box": box, "anchors": anchors,
+        # the destination marina's VHF channel, in a small white box placed toward the land
+        "vhf_label": _vhf_label(route, len(wps)),
+        "min_depth_ft": (route.get("boat") or {}).get("min_depth_ft", 20),
+    }
+
+
+def _vhf_label(route: dict, n_wps: int) -> dict | None:
+    """The destination marina's VHF label, its directions toward land without those on the side
+    where the last waypoint's label goes (right for an odd index, left for an even one)."""
+    v = (route.get("marinas") or {}).get("label")
+    if not v:
+        return None
+    right = (n_wps - 1) % 2 == 1
+    bs = v.get("bearings") or [v["bearing"]]
+    clear = [b for b in bs if not (right and math.sin(math.radians(b)) > 0.3)
+             and not (not right and math.sin(math.radians(b)) < -0.3)]
+    return {**v, "bearings": clear or bs, "bearing": (clear or bs)[0]}
+
+
+# ================================================================ static picture
+
+def _font(size: int, bold: bool = True):
+    from PIL import ImageFont
+    for name in (("arialbd.ttf", "DejaVuSans-Bold.ttf") if bold else ("arial.ttf", "DejaVuSans.ttf")):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size)
+
+
+def _thin(items: list, xy, min_px: float) -> list:
+    """Keep items at least min_px apart on the picture (greedy, in route order)."""
+    kept = []
+    for it in items:
+        x, y = xy(it)
+        if all((x - a) ** 2 + (y - b) ** 2 >= min_px ** 2 for a, b in (xy(k) for k in kept)):
+            kept.append(it)
+    return kept
+
+
+def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
+    """One NOAA chart image of a Web Mercator box at w x h px (PIL image), or None."""
+    from PIL import Image
+    a, b, c, d = bbox_merc
+    for attempt in range(3):
+        q = {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857, "size": f"{w},{h}",
+             "format": "png8", "transparent": "false", "f": "image"}
+        if attempt:
+            q["_try"] = attempt
+        img = http_bytes(MCS_EXPORT, q, timeout=180)
+        if img.startswith(b"\x89PNG") and not _blank(img):
+            return Image.open(io.BytesIO(_with_canada(img, bbox_merc, w, h))).convert("RGB")
+        time.sleep(3 * (attempt + 1))
+    return None
+
+
+def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) -> None:
+    """Draw the plan onto a chart picture: xy(lat, lon) -> (x, y) in px. full=False (the overview)
+    draws only the track and the start and end. Items outside the picture are left out, so a
+    detail page doesn't pull the labels of the next page's waypoints onto its edge."""
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(img)
+    W, H = img.size
+
+    def inside(x, y, m=0):
+        return -m <= x <= W + m and -m <= y <= H + m
+
+    def label(x, y, text, font, color, border=None, anchor="lm"):
+        l, t, r, b = d.textbbox((x, y), text, font=font, anchor=anchor)
+        dx = max(0, 6 - l) - max(0, r - (W - 6))       # keep the label inside the picture
+        dy = max(0, 5 - t) - max(0, b - (H - 5))
+        x, y, l, t, r, b = x + dx, y + dy, l + dx, t + dy, r + dx, b + dy
+        d.rectangle((l - 4, t - 3, r + 4, b + 3), fill="white", outline=border, width=2 if border else 0)
+        d.text((x, y), text, font=font, fill=color, anchor=anchor)
+        return (l - 4, t - 3, r + 4, b + 3)
+
+    def arrow(x, y, deg, length, color, text, font):
+        vx, vy = math.sin(math.radians(deg)), -math.cos(math.radians(deg))
+        tail, tip = (x - vx * length / 2, y - vy * length / 2), (x + vx * length / 2, y + vy * length / 2)
+        h = min(10, length * 0.45)
+        heads = [(tip[0] - h * math.sin(math.radians(deg + a)), tip[1] + h * math.cos(math.radians(deg + a)))
+                 for a in (-28, 28)]
+        for col, wd in (("white", 7), (color, 3)):
+            d.line([tail, tip], fill=col, width=wd)
+            d.line([heads[0], tip, heads[1]], fill=col, width=wd, joint="curve")
+        label(x + 8, y + 6, text, font, color)
+
+    small, wp_font = _font(15), _font(15, bold=False)
+    track = [xy(*p) for p in data["track"]]
+    # no rhumb line in the picture (print and PDF): the sailed track says where the boat goes
+    d.line(track, fill="white", width=9, joint="curve")
+    d.line(track, fill=TRACK, width=4, joint="curve")
+    wps = data["waypoints"]
+    if not full:
+        for i in (0, len(wps) - 1):
+            x, y = xy(wps[i]["lat"], wps[i]["lon"])     # no circle: the track shows the turn
+            label(x + 16, y, f"{wps[i]['name']} · {wps[i]['time']}", wp_font, "#101418", TRACK)
+        return
+    for z in data["zigs"]:
+        for i in z["blocked"]:
+            d.line([xy(*z["path"][i]), xy(*z["path"][i + 1])], fill="#7a8288", width=6)
+    on = lambda it: inside(*xy(it["lat"], it["lon"]))
+    for w in _thin([w for w in data["winds"] if on(w)], lambda w: xy(w["lat"], w["lon"]), 110):
+        x, y = xy(w["lat"], w["lon"])
+        arrow(x, y, (w["from"] + 180) % 360, max(16, min(46, 12 + 1.6 * w["kn"])), "#111111", f"{w['kn']} kn", small)
+    for c in _thin([c for c in data["currents"] if on(c)], lambda c: xy(c["lat"], c["lon"]), 60):
+        x, y = xy(c["lat"], c["lon"])
+        arrow(x, y, c["dir"], max(14, min(52, 12 + 14 * c["kn"])), CUR, f"{c['kn']:.1f}", small)
+    for t in data["ticks"]:
+        x, y = xy(t["lat"], t["lon"])
+        if inside(x, y):
+            d.ellipse((x - 4, y - 4, x + 4, y + 4), fill="white", outline="#b52a0b", width=2)
+            label(x - 10, y, t["label"], small, "#b52a0b", anchor="rm")
+    for a in data["anchors"]:
+        x, y = xy(a["lat"], a["lon"])
+        if inside(x, y):
+            col = RATING_COLOR.get(a["rating"], "#5b6670")
+            d.ellipse((x - 12, y - 12, x + 12, y + 12), fill=col, outline="white", width=3)
+            d.text((x, y), str(a["n"]), font=small, fill="white", anchor="mm")
+    boxes, k = [], 0
+    for i, w in enumerate(wps):
+        x, y = xy(w["lat"], w["lon"])
+        if inside(x, y):                           # no circle: it would hide the chart; the track shows the turn
+            if not w.get("label", True):
+                continue
+            text = f"{w['name']} · {w['time']}"
+
+            def place(deg, k, x=x, y=y, text=text):   # the box's corner nearest the point, k × LEADER_PX toward deg
+                b = math.radians(deg)
+                cx, cy = x + k * LEADER_PX * math.sin(b), y - k * LEADER_PX * math.cos(b)
+                anchor = ("l" if cx >= x else "r") + ("t" if cy >= y else "s")
+                l, t, r, bt = d.textbbox((cx, cy), text, font=wp_font, anchor=anchor)
+                box = (l - 4, t - 3, r + 4, bt + 3)
+                ok = (box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
+                      and not any(box[0] < q[2] + 6 and q[0] - 6 < box[2] and box[1] < q[3] + 6 and q[1] - 6 < box[3] for q in boxes))
+                return cx, cy, anchor, ok, (_cover(img, box) if ok else -9) - 0.1 * (k > 1)
+            order = (w.get("bearings") or []) + [float(b) for b in range(0, 360, 45)]
+            tries = [place(b, k) for k in (1, 1.6) for b in dict.fromkeys(order)]
+            cx, cy, anchor, _, _ = max(tries, key=lambda p: p[4])   # the most land, the least track; ties: land first
+            d.line([(x, y), (cx, cy)], fill=TRACK, width=2)
+            boxes.append(label(cx, cy, text, wp_font, "#101418", TRACK, anchor=anchor))
+    if (v := data.get("vhf_label")):
+        x, y = xy(v["lat"], v["lon"])
+        if inside(x, y):
+            # the first direction toward land where the box fits the picture and misses the waypoint labels
+            def spot(cand):
+                deg, k = cand
+                b = math.radians(deg)
+                cx, cy = x + 38 * k * math.sin(b), y - 30 * k * math.cos(b)
+                l, t, r, bt = d.textbbox((cx, cy), v["text"], font=small, anchor="mm")
+                box = (l - 4, t - 3, r + 4, bt + 3)
+                fits = box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
+                free = not any(box[0] < q[2] + 12 and q[0] - 12 < box[2] and box[1] < q[3] + 12 and q[1] - 12 < box[3] for q in boxes)
+                return cx, cy, fits and free
+            bs = v.get("bearings") or [v["bearing"]]
+            rest = [float(b) for b in range(0, 360, 45) if float(b) not in bs]
+            cands = [(b, 1) for b in bs] + [(b, 1.8) for b in bs] + [(b, k) for k in (1, 1.8) for b in rest]
+            cx, cy = next(((cx, cy) for cx, cy, ok in map(spot, cands) if ok), spot(cands[0])[:2])
+            d.ellipse((x - 3, y - 3, x + 3, y + 3), fill="#101418")
+            label(cx, cy, v["text"], small, "#101418", "#101418", anchor="mm")
+    if page_no:
+        label(12, 18, page_no, _font(17), "#101418", "#101418")
+
+
+def _cover(img, box) -> float:
+    """How well a label box sits on the picture: its share of chart land (tan: red well above blue) less its
+    share of sailed track (the track blue), from a grid of pixels."""
+    l, t, r, b = (int(v) for v in box)
+    land = track = n = 0
+    for x in range(l, r + 1, max(1, (r - l) // 12)):
+        for y in range(t, b + 1, max(1, (b - t) // 4)):
+            pr, pg, pb = img.getpixel((min(max(x, 0), img.width - 1), min(max(y, 0), img.height - 1)))[:3]
+            n += 1
+            land += pr > 200 and pr - pb > 30
+            track += pb > 150 and pr < 90
+    return (land - 2 * track) / max(n, 1)
+
+
+def _jpeg(img) -> tuple[str, int, int]:
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=82, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), img.width, img.height
+
+
+def _atlas_pages(data: dict) -> list[tuple[float, float, float, float]]:
+    """Detail pages along the sailed track, in passage order: Web Mercator boxes of STATIC_W x
+    STATIC_SLICE_H px at DETAIL_M_PER_PX. Each takes as much of the track as fits inside its
+    margin, centred on that stretch; the next starts where it ends, so the pages overlap there."""
+    pts = []
+    tr = data["track"]
+    for (la0, lo0), (la1, lo1) in zip(tr, tr[1:]):          # every ~0.5 nm, so a long leg can span pages
+        n = max(1, math.ceil(distance_m(la0, lo0, la1, lo1) / (0.5 * M_PER_NM)))
+        pts += [(la0 + (la1 - la0) * i / n, lo0 + (lo1 - lo0) * i / n) for i in range(n)]
+    pts.append(tuple(tr[-1]))
+    xy = [_merc(*p) for p in pts]
+    pad = STATIC_PAD_NM * M_PER_NM
+    pages, i = [], 0
+    while True:
+        k = 1 / math.cos(math.radians(pts[i][0]))           # ground m -> Mercator m at this latitude
+        pw, ph = STATIC_W * DETAIL_M_PER_PX * k, STATIC_SLICE_H * DETAIL_M_PER_PX * k
+        uw, uh = pw - 2 * pad * k, ph - 2 * pad * k
+        x0 = x1 = xy[i][0]
+        y0 = y1 = xy[i][1]
+        j = i
+        while j + 1 < len(xy):
+            nx0, nx1 = min(x0, xy[j + 1][0]), max(x1, xy[j + 1][0])
+            ny0, ny1 = min(y0, xy[j + 1][1]), max(y1, xy[j + 1][1])
+            if nx1 - nx0 > uw or ny1 - ny0 > uh:
+                break
+            x0, x1, y0, y1, j = nx0, nx1, ny0, ny1, j + 1
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        pages.append((cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2))
+        if j >= len(xy) - 1:
+            return pages
+        i = j
+
+
+def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | None:
+    """The map as JPEG pictures [(data URI, width, height)], one printed page each: chart, sailed
+    track, waypoints with times, hourly marks, current and wind arrows (thinned to stay readable).
+    A route that fits at about DETAIL_M_PER_PX gets one picture STATIC_W wide (cut into
+    STATIC_SLICE_H slices when tall). A longer one gets an atlas: an overview page with the
+    outline and number of every detail page, then the detail pages along the track in passage
+    order, each at DETAIL_M_PER_PX with its own chart image. None without Pillow."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return None
+    if not tiles:
+        return None
+    parts = []
+    for t in tiles:
+        im = Image.open(io.BytesIO(base64.b64decode(t["url"].split(",", 1)[1]))).convert("RGB")
+        (s_, w_), (n_, e_) = t["bounds"]
+        (x0, y0), (x1, y1) = _merc(s_, w_), _merc(n_, e_)
+        parts.append((im, x0, y0, x1, y1))
+    res = (parts[0][3] - parts[0][1]) / parts[0][0].width          # m per px
+    X0, Y1 = min(p[1] for p in parts), max(p[4] for p in parts)
+    W = round((max(p[3] for p in parts) - X0) / res)
+    H = round((Y1 - min(p[2] for p in parts)) / res)
+    chart = Image.new("RGB", (W, H), "#e8eef2")
+    for im, x0, y0, x1, y1 in parts:
+        chart.paste(im, (round((x0 - X0) / res), round((Y1 - y1) / res)))
+
+    # crop to what is drawn plus a margin
+    pts = data["track"] + [[w["lat"], w["lon"]] for w in data["winds"]] + [[a["lat"], a["lon"]] for a in data["anchors"]]
+    m = STATIC_PAD_NM / 60
+    lat0, lat1 = min(p[0] for p in pts) - m, max(p[0] for p in pts) + m
+    mlon = m / math.cos(math.radians(lat1))
+    lon0, lon1 = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
+    (cx0, cy0), (cx1, cy1) = _merc(lat0, lon0), _merc(lat1, lon1)
+    box = (max(0, round((cx0 - X0) / res)), max(0, round((Y1 - cy1) / res)),
+           min(W, round((cx1 - X0) / res)), min(H, round((Y1 - cy0) / res)))
+    cos = math.cos(math.radians((lat0 + lat1) / 2))
+    ground_px = max((cx1 - cx0) / STATIC_W, (cy1 - cy0) / STATIC_MAX_H) * cos   # ground m per px, one picture
+    atlas = ground_px > DETAIL_M_PER_PX * ATLAS_FROM
+    static_image.atlas = atlas
+
+    img = chart.crop(box)
+    fit_h = STATIC_SLICE_H if atlas else STATIC_MAX_H
+    f = min(STATIC_W / img.width, fit_h / img.height)
+    img = img.resize((round(img.width * f), round(img.height * f)), Image.LANCZOS)
+
+    def xy(lat, lon):
+        x, y = _merc(lat, lon)
+        return ((x - X0) / res - box[0]) * f, ((Y1 - y) / res - box[1]) * f
+
+    if not atlas:
+        _draw(img, xy, data)
+        n = max(1, math.ceil(img.height / STATIC_SLICE_H - 0.15))     # a sliver under 15 % joins the last slice
+        return [_jpeg(img.crop((0, round(img.height * i / n), img.width, round(img.height * (i + 1) / n))))
+                for i in range(n)]
+
+    # overview: the route's box widened to the page's shape, so it fills one printed page
+    pages = _atlas_pages(data)
+    ox0, oy0 = min([cx0] + [p[0] for p in pages]), min([cy0] + [p[1] for p in pages])
+    ox1, oy1 = max([cx1] + [p[2] for p in pages]), max([cy1] + [p[3] for p in pages])
+    pad = 0.02 * max(ox1 - ox0, oy1 - oy0)
+    ox0, oy0, ox1, oy1 = ox0 - pad, oy0 - pad, ox1 + pad, oy1 + pad
+    mx, my = (ox0 + ox1) / 2, (oy0 + oy1) / 2
+    half_w = max(ox1 - ox0, (oy1 - oy0) * STATIC_W / STATIC_SLICE_H) / 2
+    half_h = half_w * STATIC_SLICE_H / STATIC_W
+    ov = (mx - half_w, my - half_h, mx + half_w, my + half_h)
+    ov_img = _chart_image(ov, STATIC_W, STATIC_SLICE_H)
+    if ov_img is not None:
+        img = ov_img
+        r_ov = (ov[2] - ov[0]) / STATIC_W
+        def xy(lat, lon):
+            x, y = _merc(lat, lon)
+            return (x - ov[0]) / r_ov, (ov[3] - y) / r_ov
+    _draw(img, xy, data, full=False)            # the track and the numbered outline of each page
+    d = ImageDraw.Draw(img)
+    for i, (a, b, c, e) in enumerate(pages):
+        (la_s, lo_w), (la_n, lo_e) = _unmerc(a, b), _unmerc(c, e)
+        (px0, py1), (px1, py0) = xy(la_s, lo_w), xy(la_n, lo_e)
+        d.rectangle((px0, py0, px1, py1), outline="#1d3557", width=3)
+        tx, ty = max(px0, 0) + 6, max(py0, 0) + 4
+        l, t, r, bb = d.textbbox((tx, ty), str(i + 1), font=_font(20))
+        d.rectangle((l - 4, t - 3, r + 4, bb + 3), fill="#1d3557")
+        d.text((tx, ty), str(i + 1), font=_font(20), fill="white")
+    out = [_jpeg(img)]
+
+    def page(i_box):
+        i, (a, b, c, e) = i_box
+        chart_p = _chart_image((a, b, c, e), STATIC_W, STATIC_SLICE_H) or Image.new("RGB", (STATIC_W, STATIC_SLICE_H), "#e8eef2")
+        r = (c - a) / STATIC_W
+        def pxy(lat, lon):
+            x, y = _merc(lat, lon)
+            return (x - a) / r, (e - y) / r
+        _draw(chart_p, pxy, data, page_no=f"Map {i + 1} of {len(pages)}")
+        return _jpeg(chart_p)
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        out += list(ex.map(page, enumerate(pages)))
+    return out
+
+
+# ================================================================ page
+
+def _e(x) -> str:
+    return html.escape(str(x), quote=True)
+
+
+def _md(text: str) -> str:
+    """Escape text and turn [label](https://...) links into <a> elements."""
+    return re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener">\1</a>',
+                  _e(text))
+
+
+def build_map(route: dict, title: str | None = None, legs_opt: bool | None = None) -> str:
+    """The page: the interactive map for the artifact page, and with its print style the PDF."""
+    legs = route["legs"]
+    wps = [legs[0]["from"]] + [l["to"] for l in legs]
+    name = lambda w, i: w.get("name") or f"WP{i + 1}"
+    title = title or f"{name(wps[0], 0)} to {name(wps[-1], len(wps) - 1)}"
+    depart, arrive = _t(legs[0]["start"]), _t(legs[-1]["end"])
+    set_trip(depart, arrive)
+    mins = round((arrive - depart).total_seconds() / 60)
+    straight = sum(l["dist_nm"] for l in legs)
+    sailed = sum(l["summary"]["sailed_nm"] for l in legs)
+    data = map_data(route)
+    bt = route.get("boat") or {}
+    boat_name = bt.get("name", "")
+    boat_line = " · ".join(x for x in (
+        boat_name, f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
+        f"air draft {bt['air_draft_ft']:g} ft" if "air_draft_ft" in bt else "",
+        f"keeps {bt['min_depth_ft']:g} ft at MLLW" if "min_depth_ft" in bt else "") if x)
+    # second ETA, with station predictions near the stations (route.py station_eta), when it differs by 30 min or more
+    es = route.get("eta_stations")
+    dark = lambda n: f' <small>({_e(n)})</small>' if n else ""
+    eta_src = dark(route.get("dark"))   # an arrival in the dark: sunrise or sunset shown here, not as a warning
+    eta2_html = ""
+    if es and es.get("shown"):
+        d = es["diff_min"]
+        hh, mm = divmod(abs(d), 60)
+        eta2_html = (f'<p class="eta2">With NOAA station predictions near the stations: <b>'
+                     f'{_e(_t(es["arrive"]).astimezone(LOCAL_TZ).strftime("%a %d %b, %H:%M %Z"))}</b>{dark(es.get("dark"))} '
+                     f'({"+" if d > 0 else "−"}{f"{hh} h {mm:02d} min" if hh else f"{mm} min"}, see warnings)</p>')
+    tiles = chart_tiles(*data["box"])
+    still = static_image(data, tiles)
+    alt = "Static chart of the route with sailed track, waypoints and passing times, current and wind arrows"
+    atlas = bool(still) and getattr(static_image, "atlas", False)
+    alts = ([("Overview of the route with the numbered outline of each map page" if i == 0 else
+              f"{alt}, map {i} of {len(still) - 1}") for i in range(len(still))] if atlas else
+            [alt + (", part %d of %d" % (i + 1, len(still)) if len(still) > 1 else "") for i in range(len(still or []))])
+    still_html = ('<figure class="static">'
+                  + "".join(f'<img src="{u}" width="{w}" height="{h}" alt="{a}">'
+                            for (u, w, h), a in zip(still, alts))
+                  + '</figure>') if still else ""
+    js, css = leaflet_assets()
+    models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
+                    key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
+
+    def wp_link(i):
+        w = wps[i]
+        return (f"<a href='{_e(osm_link(w['lat'], w['lon'], name(w, i)))}' target='_blank' rel='noopener' "
+                f"title='{w['lat']:.4f}, {w['lon']:.4f} (OpenSeaMap)'>{_e(name(w, i))}</a>")
+
+    rows = "".join(
+        f"<tr><td>{wp_link(k)} → {wp_link(k + 1)}</td><td>{_e(l['summary']['time'])}</td>"
+        f"<td>{l['summary']['straight_nm']:.1f}</td><td>{_e(l['summary'].get('heading', ''))}</td>"
+        f"<td>{_e(l['summary']['wind'])}</td><td>{_e(l['summary']['twa'])}</td>"
+        f"<td>{l['summary']['boat_kn']:.1f}</td><td>{l['summary']['vmg']:.1f}</td>"
+        f"<td>{(round(l['summary']['cur_along'], 1) or 0.0):+.1f}</td>"
+        f"<td>{l['summary']['sog']:.1f}</td></tr>" for k, l in enumerate(legs))   # wind model, current source: footer
+    # the Leg Details table only when asked (route.py --legs, map.py --legs): too much detail for the usual plan
+    show = route.get("show_legs", False) if legs_opt is None else legs_opt
+    legs_html = ("<section class=\"band legs\">\n<h2>Leg Details</h2>\n<div class=\"scroll\"><table class=\"stack\"><thead><tr>"
+                 "<th>Leg</th><th>Time</th><th>Straight nm</th><th>Heading</th><th>Wind</th><th>TWA</th><th>Boat kn</th>"
+                 "<th>VMG</th><th>Current along</th><th>SOG</th></tr></thead>\n"
+                 f"<tbody>{rows}</tbody></table></div>\n</section>") if show else ""
+    notes = "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
+    notes += "".join(f"<li>{_md(n)}</li>" for n in route.get("extra_notes", []))
+    warns = route.get("warnings", [])
+    warn_html = ("<section class='warn' role='alert'><h2>Warnings</h2><ul>"
+                 + "".join(f"<li>{_md(w)}</li>" for w in warns) + "</ul></section>") if warns else ""
+    marine = route.get("marine_weather") or []
+    marine_html = ("<section class='marine'><h2>Marine Weather</h2><ul>"
+                   + "".join(f"<li><a href='{_e(m['url'])}' target='_blank' rel='noopener'>{_e(m['zone'])}"
+                             f"{' ' + _e(m['name']) if m.get('name') else ''}</a></li>" for m in marine)
+                   + "</ul></section>") if marine else ""
+    br = route.get("bridges")
+    br_html = ""
+    if br:                                     # no section when the route crosses no bridge or cable
+        ft = lambda v, sign=False: (f"{v:+.1f} ft" if sign else f"{v:.1f} ft") if v is not None else "–"
+        def gap(r):
+            if r.get("gap_ft") is None:
+                return f"<b class='r-bad'>{_e(r['status'].lower())}</b>"
+            return f"<b class='{'r-good' if r['gap_ft'] > 0 else 'r-bad'}'>{r['gap_ft']:+.1f} ft</b>"
+        ca = any(r.get("ref") == "HHWLT" for r in br)
+        refc = lambda r: (_e(r["ref"]) if r.get("ref") in ("lake level", "floating")
+                          else ft(r.get("ref_ft")) + (" HHWLT" if ca and r.get("ref") == "HHWLT" else ""))
+        marg = lambda r: f"−{r['margin_ft']:.0f} ft" if r.get("margin_ft") else "–"
+        brow = "".join(
+            f"<tr><td><a href='{_e(osm_link(r['lat'], r['lon'], r['label']))}' target='_blank' rel='noopener'>{_e(r['label'])}</a></td>"
+            f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}</td><td>{refc(r)}</td>"
+            f"<td>{ft(r.get('tide_ft'), True)}</td><td>{marg(r)}</td><td>{ft(r.get('clearance_ft'))}</td><td>{r['air_ft']:.0f} ft</td><td>{gap(r)}</td></tr>"
+            for r in br)
+        margin = next((r.get("margin_ft") for r in br if r.get("margin_ft")), 3)
+        refs = {r.get("ref") for r in br}
+        br_html = ("<h2 style='margin-top:20px'>Bridge Height</h2><p class='small'>Clearance at passage time = charted "
+                   "clearance (the lower of the chart's and the pilot's) + MHW − predicted tide − margin (MHW assumed as the "
+                   "chart's reference where the pilot states none, which errs on the "
+                   f"safe side; the margin of {margin:.0f} ft is the largest recorded difference between the observed water "
+                   "level and the prediction in the Salish Sea). Gap = clearance − air draft. Tide and MHW from the nearest "
+                   "NOAA station by water"
+                   + ("; in Canadian waters HHWLT, the Canadian charts' reference, and the tide from the nearest CHS "
+                      "station by water" if ca else "") + "."
+                   + (" Above the Ballard Locks clearances are above the lakes' mean level (21 ft above MLLW): no tide, the margin kept."
+                      if "lake level" in refs else "")
+                   + (" A floating bridge has the same clearance at every tide." if "floating" in refs else "") + "</p>"
+                   + (f"<div class='scroll'><table class='stack'><thead><tr><th>Bridge or cable</th><th>Passing</th>"
+                      f"<th>Charted</th><th>{'MHW/HHWLT' if ca else 'MHW'}</th><th>Tide</th><th>Margin</th><th>Clearance</th><th>Air draft</th><th>Gap</th></tr></thead>"
+                      f"<tbody>{brow}</tbody></table></div>" if brow else "<p>No bridges or overhead cables on the route.</p>")
+                   + "".join(f"<p class='small'>{_md(r['remark'])}</p>" for r in br if r.get("remark")))
+    win_html = ""
+    win = route.get("window")
+    if win and win.get("none_pass"):
+        win_html = f"<h2 style='margin-top:20px'>Best departure window</h2><p>{_e(win['none_pass'])}</p>"
+    if win and win.get("rows"):
+        has_g = any(r["gates"] for r in win["rows"])
+        names = list(dict.fromkeys(n for r in win["rows"] for n in (r.get("passes") or {})))
+        dark = win.get("dark")
+        def wrow(r):
+            tag = ", ".join(x for x, on in (("planned", r["planned"]), ("fastest", r["fastest"])) if on)
+            cls = " class='win-best'" if r["fastest"] else ""
+            g = f"{r['gust']:.0f} kn" if r.get("gust") is not None else "–"
+            gates = "".join(f"<td>{_e('; '.join(r['gates']))}</td>" for _ in [0] if has_g)
+            return (f"<tr{cls}><td>{_e(_hmz(_t(r['depart'])))}{f' <small>({tag})</small>' if tag else ''}</td>"
+                    f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td>"
+                    + (f"<td>{_e(_dur_min(r.get('after_sunset') or 0))}</td>" if dark else "")
+                    + f"<td>{_e(r['wind'])}</td><td>{g}</td>{gates}"
+                    + "".join(f"<td>{_e((r.get('passes') or {}).get(n, '–'))}</td>" for n in names) + "</tr>")
+        wbody = ("<div class='scroll'><table class='stack'><thead><tr><th>Depart</th><th>ETA</th><th>Underway</th>"
+                 + ("<th>After sunset</th>" if dark else "") + "<th>Wind</th><th>Gusts</th>" + ("<th>Tidal gates</th>" if has_g else "")
+                 + "".join(f"<th>{_e(n)}</th>" for n in names) + "</tr></thead><tbody>"
+                 + "".join(wrow(r) for r in win["rows"]) + "</tbody></table></div>")
+        win_html = ("<h2 style='margin-top:20px'>Best departure window</h2><p class='small'>Hourly departures on the "
+                    "day from sunrise, each timed again on the same route with the forecast for its hours; "
+                    + ("the passage is longer than the daylight, so none arrives before sunset.</p>" if dark else
+                       "only those that arrive before sunset are listed.</p>") + wbody)
+    gt_html = ""
+    if gts := route.get("gates"):              # only when the route passes through a tidal gate
+        from .gates import hm as g_hm, current_text, max_text
+        def g_cur(g):
+            c = g.get("current")
+            cls = "" if c is None or c["kn"] < 0.3 else ("r-good" if c["fair"] else "r-bad")
+            return f"<span class='{cls}'>{_e(current_text(g))}</span>" if cls else _e(current_text(g))
+        grow = "".join(
+            f"<tr><td><a href='{_e(osm_link(g['lat'], g['lon'], g['name']))}' target='_blank' rel='noopener'>{_e(g['name'])}</a></td>"
+            f"<td>{_e(g_hm(g['t']))}</td><td>{g_cur(g)}</td><td>{_e(g_hm(g['slack_before']))}</td>"
+            f"<td>{_e(max_text(g))}</td><td>{_e(g_hm(g['slack_after']))}</td><td>{_e(g['station'])}</td></tr>"
+            for g in gts)
+        gt_html = ("<h2 style='margin-top:20px'>Tidal Gates</h2>"
+                   "<div class='scroll'><table class='stack'><thead><tr><th>Gate</th><th>Passed</th><th>Current then</th>"
+                   "<th>Slack before</th><th>Max between</th><th>Slack after</th><th>Station</th></tr></thead>"
+                   f"<tbody>{grow}</tbody></table></div>")
+    anc = route.get("anchorages")
+    anc_html = ""
+    if anc is not None:
+        arow = "".join(
+            f"<tr><td><span class='an' style='background:{RATING_COLOR.get(x['rating'], '#5b6670')}'>{x['n']}</span></td>"
+            f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td><td>{_e(c['off'])}</td>"
+            f"<td>{_e(c['abeam'])}</td><td><b class='r-{_e(x['rating'])}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
+            f"<td>{_e(c['why'])}</td><td>{_md(c['notes'])}</td><td>{_e(c['cp'])}</td></tr>"
+            for x in anc["offered"] for c in [x["cells"]])
+        skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
+        anc_html = (f"<h2 style='margin-top:24px'>Anchorages and mooring buoys for shelter</h2>"
+                    + (f"<div class='scroll'><table class='stack'><thead><tr><th>#</th><th>Anchorage</th>"
+                       f"<th>nm by water</th><th>Turn off</th><th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Notes</th>"
+                       f"<th>Source</th></tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
+                    + (f"<p class='small'>Not offered: {_e(skipped)}</p>" if skipped else ""))
+    mr = route.get("marinas")
+    mr_html = ""
+    if mr is not None:
+        def site(c):
+            return (f"<a href='{_e(c['website'])}' target='_blank' rel='noopener'>{_e(c['site_label'])}</a>"
+                    if c["website"] else "")
+        mrow = "".join(
+            f"<tr><td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td><td>{_e(c['where'])}</td>"
+            f"<td class='nw'>{_e(c['vhf'])}</td><td class='nw'>{_e(c['phone'])}</td><td>{_e(c['fuel'])}</td><td>{_e(c['pumpout'])}</td>"
+            f"<td>{site(c)}</td></tr>"
+            for x in mr["rows"] for c in [x["cells"]])
+        shallow = "; ".join(f"{x['name']} ({x['why']})" for x in mr.get("skipped", []))
+        mr_html = ("<h2 style='margin-top:24px'>Marinas</h2>"
+                   + (f"<div class='scroll'><table class='stack'><thead><tr><th>Marina</th><th>Where</th>"
+                      f"<th>VHF</th><th>Phone</th><th>Fuel</th><th>Pump-out</th><th>Web site</th></tr></thead>"
+                      f"<tbody>{mrow}</tbody></table></div>" if mrow else "<p>None.</p>")
+                   + (f"<p class='small'>Too shallow for the boat: {_e(shallow)}</p>" if shallow else ""))
+    payload = json.dumps({**data, "tiles": tiles}).replace("</", "<\\/")
+    search = ("A sailing route map on a NOAA nautical chart, with the planned track, waypoints and passing times. "
+              "Arrows show tidal current along the route and true wind nearby at the time the boat passes. "
+              "Below the chart is a leg-by-leg table of distance, wind, boat speed, current and speed over ground.")
+
+    return f"""<!DOCTYPE html>
+<html lang="en" class="nojs"><head><meta charset="utf-8">
+<script>document.documentElement.classList.remove('nojs')</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{_e(title + (" · " + boat_name if boat_name else ""))}</title>
+<meta name="claude:search" content="{_e(search)}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&display=swap" rel="stylesheet">
+<style>{css}</style>
+<style>
+:root{{color-scheme:light dark;--bg:light-dark(#fff,#0e1113);--ink:light-dark(#101418,#e9eef0);--soft:light-dark(#5b6670,#9aa7af);
+--rule:light-dark(#d9dee2,#2a3136);--route:{TRACK};--accent:{ACCENT};--cur:{CUR};--wind:#111}}
+:root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
+*{{box-sizing:border-box;min-width:0}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}}
+.band{{padding:clamp(16px,3vw,28px) max(4vw,16px)}}
+h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:112%;font-weight:800}}
+.boat{{margin:0 0 10px;font-size:18px;font-weight:600;color:var(--soft)}}
+.eta{{font-size:clamp(20px,3vw,28px);font-weight:700;margin:0}}.eta b{{color:var(--accent)}}
+.eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}.eta2{{font-size:clamp(16px,2.2vw,21px);font-weight:700;margin:4px 0 0;color:var(--soft)}}.eta2 b{{color:var(--ink)}}
+.figs{{display:flex;flex-wrap:wrap;gap:8px 28px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}}
+.figs b{{display:block;color:var(--ink);font-size:22px;font-weight:700}}
+.src{{color:var(--soft);margin:8px 0 0}}
+.warn{{margin:18px 0 0;padding:14px 18px;border:2px solid #c21a00;border-radius:6px;background:light-dark(#fff1ec,#2a1410)}}
+.warn h2{{color:light-dark(#a31600,#ff8a6e);margin:0 0 6px;font-size:20px}}.warn li::marker{{content:"⚠  "}}
+.marine{{margin:18px 0 0}}
+.notes{{margin:18px 0 0}}.notes ul{{margin:6px 0 0;padding-left:20px}}
+.marine h2{{margin:0 0 2px;font-size:20px}}.marine .small{{margin:0 0 6px}}.marine a{{color:light-dark(#0b57a8,#7cb4f0)}}
+#map{{height:max(440px,72vh);width:95%;margin:12px auto;background:#e8eef2;border:1px solid var(--rule)}}
+.ctl{{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px max(4vw,16px);border-bottom:1px solid var(--rule)}}
+.ctl label{{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}}
+.ctl input{{width:20px;height:20px;accent-color:var(--accent)}}
+.key{{color:var(--soft);font-size:14px;align-self:center}}
+.vec{{position:relative;pointer-events:auto}}
+.vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
+.vec span{{position:absolute;left:7px;top:3px;font:700 12px/1 Archivo,system-ui,sans-serif;white-space:nowrap;
+  background:rgba(255,255,255,.88);padding:2px 3px;border-radius:3px}}
+.vec.cur span{{color:var(--cur)}}.vec.wind span{{color:#111;left:9px;top:-8px}}
+.leaflet-tooltip.tick{{background:#fff;border:0;box-shadow:none;padding:0 3px;font:700 12px Archivo,system-ui,sans-serif;color:#b52a0b}}
+.wpl{{position:absolute;left:0;top:0;white-space:nowrap;background:#fff;color:#101418;border:2px solid var(--route);border-radius:3px;padding:1px 5px;font:400 12px Archivo,system-ui,sans-serif}}
+.lead{{position:absolute;left:0;top:0;overflow:visible}}.lead line{{stroke:var(--route);stroke-width:1.5}}
+
+.static{{margin:0;padding:12px 0}}.static figcaption{{padding:0 max(4vw,16px)}}.static img{{display:block;width:95%;height:auto;margin:0 auto}}
+.static figcaption{{color:var(--soft);font-size:13px;margin-top:6px}}
+html:not(.nojs) .static{{display:none}}.nojs #map,.nojs .ctl{{display:none}}
+.scroll{{overflow-x:auto}}
+table{{border-collapse:collapse;width:100%;font-size:14px}}
+th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}}
+th{{color:var(--soft);font-weight:600}}td:nth-child(n+3):not(:nth-child(4)):not(:nth-child(5)){{font-variant-numeric:tabular-nums}}
+h2{{font-size:22px;margin:0 0 10px}}ul{{padding-left:20px;margin:0}}li{{margin:4px 0}}
+.small{{color:var(--soft);font-size:13px}}
+.nw{{white-space:nowrap}}.vhf{{position:absolute;white-space:nowrap;background:#fff;color:#101418;border:1.5px solid #101418;border-radius:2px;padding:0 4px;font:700 12px Archivo,system-ui,sans-serif}}
+.an{{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}}
+.win-best td{{font-weight:600}}.r-good{{color:light-dark(#1b7f3b,#5fd08a)}}.r-bad{{color:light-dark(#b3261e,#ff8a80)}}.r-great{{color:light-dark(#0b5d2a,#7fe0a2)}}.r-acceptable{{color:light-dark(#a35f00,#f0a640)}}
+a{{color:inherit}}
+@media(max-width:600px){{table{{font-size:13px}}.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px}}.stack td{{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}}.stack td::before{{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}}.stack td:empty{{display:none}}}}
+/* print (and PDF): last, so it overrides the rules above */
+@media print{{:root{{color-scheme:light}}#map,.ctl{{display:none!important}}.static{{display:block!important}}
+  @page{{size:letter;margin:7mm 5.4mm}}body{{font-size:11px}}.band{{padding:6px 0}}h1{{font-size:26px}}.boat{{font-size:13px;margin-bottom:6px}}.eta{{font-size:17px}}
+  .figs{{margin-top:6px}}.figs b{{font-size:15px}}.warn{{padding:8px 12px;margin-top:10px}}.warn h2{{font-size:15px}}
+  .marine{{margin-top:8px;break-inside:avoid}}.marine h2{{font-size:15px}}
+  .marine ul{{display:flex;flex-wrap:wrap;gap:0 18px;list-style:none;padding:0}}.marine li{{margin:1px 0}}
+  .static{{padding:0}}.static figcaption{{padding:0}}.static img{{width:100%;max-width:none;height:auto;margin:0;break-inside:avoid}}.static img+img{{break-before:page}}
+  h2{{font-size:15px;break-after:avoid}}table{{font-size:9.5px}}th,td{{padding:3px 5px}}tr{{break-inside:avoid}}
+  .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
+  .src{{margin-top:4px}}
+  /* page 1: ETA, warnings, NWS links, notes; then the map on its own page; then anchorages, bridge heights, leg details */
+  body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.rest{{order:3}}.legs{{order:4}}}}
+</style>
+<script>new MutationObserver(()=>{{for(const c of document.querySelectorAll('.stack td:not([data-l])')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}).observe(document,{{childList:true,subtree:true}})</script>
+</head><body>
+<header class="band">
+<h1>{_e(title)}</h1>
+{f'<p class="boat">Plan for {_e(boat_line)}</p>' if boat_line else ""}
+<p class="eta">Depart: <b>{_e(depart.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b><span class="gap"></span>ETA: <b>{_e(arrive.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b>{eta_src}</p>
+{eta2_html}
+<ul class="figs">
+<li>Time underway<b>{mins // 60} h {mins % 60:02d} min</b></li>
+<li>Distance<b>{straight:.1f} nm</b></li>
+<li>Sailed<b>{sailed:.1f} nm</b></li>
+</ul>
+<p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}. Charts not for navigation.</p>
+{warn_html}
+{marine_html}
+{"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
+</header>
+<div class="ctl">
+<label><input type="checkbox" id="showTrack" checked> Sailed track</label>
+<label><input type="checkbox" id="showRhumb"> Rhumb line</label>
+<label><input type="checkbox" id="showCur" checked> Tidal current</label>
+<label><input type="checkbox" id="showWind" checked> Wind</label>
+<span class="key">Arrows point where water and wind are going, at the time the boat passes. Numbers in knots.</span>
+</div>
+<div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
+{still_html}
+<section class="band rest">
+{win_html}
+{gt_html}
+{anc_html}
+{mr_html}
+{br_html}
+</section>
+{legs_html}
+<script>{js}</script>
+<script type="application/json" id="data">{payload}</script>
+<script>
+{{
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}})[c]);
+const b = D.box;
+const fit = D.route.length > 1 ? L.latLngBounds(D.track.length ? D.track : D.route).pad(0.06) : L.latLngBounds([[b[0], b[1]], [b[2], b[3]]]);
+// The map is as wide as the page and as high as the route needs at that width (a north-south route
+// runs over more than one screen), at least 440 px and at most four widths.
+const mapEl = document.getElementById('map');
+function sizeMap() {{
+  const p = L.Projection.SphericalMercator, sw = p.project(fit.getSouthWest()), ne = p.project(fit.getNorthEast());
+  const w = mapEl.clientWidth, h = Math.round(w * Math.abs(ne.y - sw.y) / Math.abs(ne.x - sw.x));
+  mapEl.style.height = Math.max(440, Math.min(4 * w, h)) + 'px';
+  return mapEl.clientHeight > innerHeight;
+}}
+const tall = sizeMap();
+// a map taller than the screen would catch the page scroll: wheel zoom and one-finger drag stay off
+// there (zoom with a double-click, Shift + double-click, pinch or the + and - keys; pan with the mouse).
+// No +/- buttons.
+const map = L.map('map', {{zoomSnap: 0.25, zoomControl: false, scrollWheelZoom: !tall, dragging: !(tall && L.Browser.mobile)}});
+map.fitBounds(fit);
+let moved = false;
+map.on('dragstart dblclick keydown', () => {{ moved = true; }});
+addEventListener('resize', () => {{ sizeMap(); map.invalidateSize(); if (!moved) map.fitBounds(fit); }});
+map.setMaxBounds(L.latLngBounds([[b[0], b[1]], [b[2], b[3]]]).pad(0.2));
+for (const t of D.tiles) L.imageOverlay(t.url, t.bounds, {{interactive: false}}).addTo(map);
+map.attributionControl.setPrefix('').addAttribution('{"Charts: NOAA ENC, CHS ENC" if CHS_USED["any"] else "Chart: NOAA ENC"} · {"depths in ft, CHS chart in m" if CHS_USED["metres"] else "depths in ft"} · not for navigation');
+
+const halo = (pts, o) => [L.polyline(pts, {{color: '#fff', weight: o.weight + 4, opacity: 0.9, dashArray: o.dashArray}}),
+                         L.polyline(pts, o)];
+const rhumb = L.layerGroup(halo(D.route, {{color: '{RHUMB}', weight: 2.5, dashArray: '9 8'}}));   // off until its box is ticked
+const track = L.layerGroup([...halo(D.track, {{color: '{TRACK}', weight: 4}}),
+  ...D.zigs.flatMap(z => z.blocked.map(i => L.polyline([z.path[i], z.path[i + 1]], {{color: '#7a8288', weight: 6}})
+     .bindTooltip('Board crosses water under ' + D.min_depth_ft + ' ft')))]).addTo(map);
+
+function arrow(lat, lon, deg, len, cls, color, label, tip) {{
+  const h = Math.min(9, len * 0.45);
+  const svg = `<svg width="${{2*len}}" height="${{2*len}}" viewBox="${{-len}} ${{-len}} ${{2*len}} ${{2*len}}">
+    <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 ${{len*0.85}} L0 ${{-len*0.85}} M${{-h*0.6}} ${{-len*0.85+h}} L0 ${{-len*0.85}} L${{h*0.6}} ${{-len*0.85+h}}" stroke="#fff" stroke-width="6" fill="none"/>
+    <path d="M0 ${{len*0.85}} L0 ${{-len*0.85}} M${{-h*0.6}} ${{-len*0.85+h}} L0 ${{-len*0.85}} L${{h*0.6}} ${{-len*0.85+h}}" stroke="${{color}}" stroke-width="2.5" fill="none"/></g></svg>`;
+  const icon = L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<div class="vec ${{cls}}" style="--r:${{deg}}deg;--l:${{len}}px">${{svg}}<span>${{esc(label)}}</span></div>`}});
+  return L.marker([lat, lon], {{icon, keyboard: false}}).bindTooltip(tip);
+}}
+const curAll = D.currents.map(c => arrow(c.lat, c.lon, c.dir, Math.max(10, Math.min(60, 10 + 16 * c.kn)), 'cur', '#0057c2',
+  c.kn.toFixed(1), `Current ${{c.kn.toFixed(1)}} kn toward ${{c.dir}}° at ${{esc(c.time)}}<br>${{esc(c.src)}}`));
+const windAll = D.winds.map(w => arrow(w.lat, w.lon, (w.from + 180) % 360, Math.max(12, Math.min(46, 8 + 1.8 * w.kn)), 'wind', '#111',
+  w.kn + ' kn', `Wind ${{w.kn}} kn from ${{w.from}}°` + (w.gust != null ? `, gusts ${{w.gust}}` : '') + ` at ${{esc(w.time)}} (${{esc(w.model)}})`));
+const curLayer = L.layerGroup().addTo(map), windLayer = L.layerGroup().addTo(map);
+// Show fewer arrows when zoomed out: keep about CUR_PX / WIND_PX screen pixels between them.
+const CUR_PX = 44, WIND_PX = 90;
+function thin() {{
+  const c = map.getCenter(), a = map.latLngToContainerPoint(c), b = map.latLngToContainerPoint([c.lat + 1 / 60, c.lng]);
+  const pxPerNm = Math.abs(a.y - b.y) || 1;
+  const kc = Math.max(1, Math.ceil(CUR_PX / (pxPerNm * {CURRENT_SPACING_NM})));
+  const kw = Math.max(1, Math.ceil(WIND_PX / (pxPerNm * {WIND_SPACING_NM})));
+  curLayer.clearLayers(); windLayer.clearLayers();
+  curAll.forEach((m, i) => {{ if (i % kc === 0) curLayer.addLayer(m); }});
+  windAll.forEach((m, i) => {{ if (D.winds[i].row % kw === 0) windLayer.addLayer(m); }});
+}}
+map.on('zoomend', thin); thin();
+for (const t of D.ticks) L.circleMarker([t.lat, t.lon], {{radius: 3, color: '#b52a0b', weight: 2, fillColor: '#fff', fillOpacity: 1}})
+  .bindTooltip(esc(t.label), {{permanent: true, direction: 'left', className: 'tick', offset: [-4, 0]}}).addTo(map);
+// labelled: the start, the end and the waypoints the warnings and notes name; no circles (they hide the chart).
+// The label sits {LEADER_PX} px out toward land, its nearest corner joined to the point by a line.
+D.waypoints.forEach(w => {{ if (w.label === false) return;
+  const r = ((w.bearings || [45])[0]) * Math.PI / 180, dx = Math.round({LEADER_PX} * Math.sin(r)), dy = Math.round(-{LEADER_PX} * Math.cos(r));
+  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
+  L.marker([w.lat, w.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<svg class="lead" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
+        + `<span class="wpl" style="transform:translate(${{tx}}, ${{ty}})">${{esc(w.name)}} · ${{esc(w.time)}}</span>`}})}}).addTo(map); }});
+
+const anch = L.layerGroup(D.anchors.map(a => L.marker([a.lat, a.lon], {{keyboard: false, icon: L.divIcon({{className: '', iconSize: [24, 24],
+  html: `<span class="an" style="background:${{({json.dumps(RATING_COLOR)})[a.rating] || '#5b6670'}}">${{a.n}}</span>`}})}})
+  .bindTooltip(esc(a.tip)))).addTo(map);
+const toggle = (id, layer) => document.getElementById(id).addEventListener('change', e => e.target.checked ? layer.addTo(map) : layer.remove());
+if (D.vhf_label) {{
+  const v = D.vhf_label, r = v.bearing * Math.PI / 180, dx = Math.round(38 * Math.sin(r)), dy = Math.round(-30 * Math.cos(r));
+  L.circleMarker([v.lat, v.lon], {{radius: 3, color: '#101418', weight: 1, fillColor: '#101418', fillOpacity: 1}}).addTo(map);
+  L.marker([v.lat, v.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<span class="vhf" style="transform:translate(calc(-50% + ${{dx}}px), calc(-50% + ${{dy}}px))">${{esc(v.text)}}</span>`}})}}).addTo(map);
+}}
+toggle('showTrack', track); toggle('showRhumb', rhumb); toggle('showCur', curLayer); toggle('showWind', windLayer);
+}}
+</script>
+</body></html>"""
+
+
+# ================================================================ PDF
+
+BROWSERS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "msedge", "microsoft-edge", "google-chrome", "chromium", "chromium-browser",
+]
+
+
+def _browser() -> str:
+    for b in BROWSERS:
+        if os.path.isabs(b) and os.path.exists(b):
+            return b
+        if not os.path.isabs(b) and shutil.which(b):
+            return shutil.which(b)
+    raise RuntimeError("No Edge or Chrome found to print the PDF")
+
+
+def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 120) -> Path:
+    """Print the map page to PDF (letter, portrait) with a headless Edge/Chrome. The page's print
+    style shows the static picture instead of the interactive map."""
+    src, out = Path(html_file).resolve(), Path(pdf_file).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    prof = tempfile.mkdtemp(prefix="routepdf_")
+    try:
+        subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
+                        "--no-pdf-header-footer", "--virtual-time-budget=10000", f"--print-to-pdf={out}",
+                        src.as_uri()], capture_output=True, timeout=timeout_s)
+        # Edge on Windows can hand off to a background process and return before the file is written
+        t_end, last = time.monotonic() + timeout_s, -1
+        while time.monotonic() < t_end:
+            size = out.stat().st_size if out.exists() else -1
+            if size > 0 and size == last:
+                break
+            last = size
+            time.sleep(1)
+    finally:
+        shutil.rmtree(prof, ignore_errors=True)
+    if not out.exists() or out.stat().st_size == 0:
+        raise RuntimeError(f"The browser wrote no PDF ({out})")
+    return out
+
+
+def write_outputs(page: str, pdf_file: str | Path | None = None, html_file: str | Path | None = None) -> dict:
+    """The plan's files: the PDF (printed from the page) and, if asked, the page itself (for the
+    artifact page). Without html_file the page is printed from a temporary file, deleted after."""
+    out = {}
+    if html_file:
+        Path(html_file).parent.mkdir(parents=True, exist_ok=True)
+        Path(html_file).write_text(page, encoding="utf-8")
+        out["html"] = Path(html_file).resolve()
+    if pdf_file:
+        if html_file:
+            out["pdf"] = write_pdf(html_file, pdf_file)
+        else:
+            tmp = Path(tempfile.mkdtemp(prefix="routeplan_"))
+            try:
+                src = tmp / "plan.html"
+                src.write_text(page, encoding="utf-8")
+                out["pdf"] = write_pdf(src, pdf_file)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("route_json")
+    ap.add_argument("-o", "--out", help="write the interactive map page (for the artifact page) to this file")
+    ap.add_argument("--pdf", help="print the plan to this PDF file (the plan to keep and email)")
+    ap.add_argument("--title")
+    ap.add_argument("--legs", action="store_true", default=None,
+                    help="add the Leg Details table at the end (else as the plan was made: route.py --legs)")
+    a = ap.parse_args()
+    if not a.out and not a.pdf:
+        ap.error("give --pdf and/or -o")
+    utf8_console()
+    route = json.loads(Path(a.route_json).read_text(encoding="utf-8"))
+    for f in write_outputs(build_map(route, a.title, a.legs), a.pdf, a.out).values():
+        print(f)
+
+
+if __name__ == "__main__":
+    main()

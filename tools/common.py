@@ -1,0 +1,868 @@
+"""Shared helpers: HTTP with retries and caching, time parsing, geometry, OpenSeaMap links."""
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+CACHE_DIR = PROJECT_DIR / ".cache"
+LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+UTC = timezone.utc
+
+M_PER_NM = 1852.0
+FT_PER_M = 3.28084
+KN_PER_MS = 1.94384
+USER_AGENT = "RoutePlanner/1.0"
+
+
+# ---------------------------------------------------------------- HTTP
+
+# Requests in flight per server, at most: keeps parallel work (threads) from sending bursts that
+# the server answers with 429 Too Many Requests or 503 Server Busy. Other hosts: DEFAULT_PER_HOST.
+PER_HOST = {
+    "api.open-meteo.com": 2, "historical-forecast-api.open-meteo.com": 2,
+    "gis.charttools.noaa.gov": 8, "opendap.co-ops.nos.noaa.gov": 4,
+    "api.tidesandcurrents.noaa.gov": 4, "api-iwls.dfo-mpo.gc.ca": 2, "egisp.dfo-mpo.gc.ca": 2,
+    "nonna-geoserver.data.chs-shc.ca": 1,
+}
+DEFAULT_PER_HOST = 6
+# Least seconds between the starts of two requests to a host. The Canadian (DFO/CHS) servers stop
+# answering this computer, for hours, after a few hundred requests in a minute or two; NOAA's chart
+# server reset connections twice on 2026-12-17 at up to 306 a minute.
+HOST_INTERVAL_S = {"gis.charttools.noaa.gov": 0.25, "egisp.dfo-mpo.gc.ca": 0.5, "nonna-geoserver.data.chs-shc.ca": 1.0, "api-iwls.dfo-mpo.gc.ca": 0.25}
+_host_last: dict[str, float] = {}
+_host_slots: dict[str, "threading.BoundedSemaphore"] = {}
+_host_lock = None
+
+
+def _slot(url: str):
+    """The semaphore that limits parallel requests to url's host."""
+    import threading
+    global _host_lock
+    if _host_lock is None:
+        _host_lock = threading.Lock()
+    host = urllib.parse.urlsplit(url).hostname or ""
+    with _host_lock:
+        if host not in _host_slots:
+            _host_slots[host] = threading.BoundedSemaphore(PER_HOST.get(host, DEFAULT_PER_HOST))
+        return _host_slots[host]
+
+
+def _pace(url: str) -> None:
+    """Wait until HOST_INTERVAL_S has passed since the last request to url's host began."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    gap = HOST_INTERVAL_S.get(host)
+    if not gap:
+        return
+    while True:
+        with _host_lock:
+            now = time.monotonic()
+            due = _host_last.get(host, 0.0) + gap
+            if now >= due:
+                _host_last[host] = now
+                return
+        time.sleep(due - now)
+
+
+def retry_after(value: str | None) -> float:
+    """Seconds to wait from a Retry-After header: delay-seconds or an HTTP date; 0 if absent or bad."""
+    if not value:
+        return 0.0
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        when = parsedate_to_datetime(value)
+        return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, IndexError):
+        return 0.0
+
+
+# Open connections kept per server and reused (HTTP keep-alive): a new HTTPS connection costs a
+# TCP connect and a TLS handshake, about 0.2 s, and a plan makes hundreds of requests.
+MAX_IDLE_PER_HOST = 8
+CONNECT_TIMEOUT_S = 20
+# A server whose connection fails this many times in a row (refused, no answer within
+# CONNECT_TIMEOUT_S, or closed before any reply) is asked nothing more in this run: every later request to it fails at once.
+# A server that refuses this computer, or is down, then costs seconds, not every request's tries.
+HOST_DOWN_AFTER = 3
+_connect_fails: dict[str, int] = {}
+_host_down: dict[str, str] = {}
+
+
+class _ConnectError(OSError):
+    """No answer from the server: the connection could not be made, or a new one was closed before
+    any reply. Not a failure in the middle of an answer (a large answer the server drops)."""
+_idle: dict[tuple[str, str, int], list] = {}
+_pool_lock = None
+_tls = None
+_proxied: bool | None = None
+
+
+def _connection(scheme: str, host: str, port: int, timeout: float):
+    """An idle connection to the server, or a new one: (connection, reused)."""
+    import http.client
+    import ssl
+    import threading
+    global _pool_lock, _tls
+    if _pool_lock is None:
+        _pool_lock = threading.Lock()
+    with _pool_lock:
+        idle = _idle.get((scheme, host, port))
+        if idle:
+            c = idle.pop()
+            c.timeout = timeout
+            if c.sock is not None:
+                c.sock.settimeout(timeout)
+            return c, True
+        if scheme == "https" and _tls is None:
+            _tls = ssl.create_default_context()
+    # a server that does not answer is given CONNECT_TIMEOUT_S to accept the connection, not the
+    # request's whole timeout (up to 180 s, meant for a large answer coming slowly)
+    wait = min(timeout, CONNECT_TIMEOUT_S)
+    if scheme == "https":
+        c = http.client.HTTPSConnection(host, port, timeout=wait, context=_tls)
+    else:
+        c = http.client.HTTPConnection(host, port, timeout=wait)
+    try:
+        c.connect()
+    except OSError as e:
+        c.close()
+        raise _ConnectError(f"{host}: {e or type(e).__name__}") from e
+    c.timeout = timeout
+    c.sock.settimeout(timeout)
+    return c, False
+
+
+def _release(key, c) -> None:
+    with _pool_lock:
+        idle = _idle.setdefault(key, [])
+        if len(idle) < MAX_IDLE_PER_HOST:
+            idle.append(c)
+            return
+    c.close()
+
+
+def _fetch(url: str, body: bytes | None, timeout: float) -> bytes:
+    """One request on a kept-alive connection, following redirects. HTTP errors are raised as
+    urllib.error.HTTPError, like urlopen does. A kept connection the server has closed meanwhile
+    is replaced by a new one, once."""
+    import http.client
+    import io
+    method = "POST" if body is not None else "GET"
+    for _ in range(6):                                   # redirects
+        u = urllib.parse.urlsplit(url)
+        scheme = u.scheme.lower()
+        port = u.port or (443 if scheme == "https" else 80)
+        key = (scheme, u.hostname or "", port)
+        path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+        headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+        if body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        for fresh in range(2):
+            c, reused = _connection(*key, timeout)
+            dropped = (http.client.RemoteDisconnected, http.client.BadStatusLine, ConnectionResetError,
+                       BrokenPipeError, ConnectionAbortedError)
+            try:
+                c.request(method, path, body=body, headers=headers)
+                r = c.getresponse()
+            except dropped as e:
+                c.close()
+                if reused and fresh == 0:
+                    continue                             # the server closed the idle connection
+                # a new connection closed before any reply: the server refuses (counts as no answer)
+                raise _ConnectError(f"{key[1]}: closed before any reply ({type(e).__name__})") from e
+            except BaseException:
+                c.close()
+                raise
+            try:
+                data = r.read()
+            except dropped:
+                c.close()
+                if reused and fresh == 0:
+                    continue
+                raise                                    # dropped in the middle of an answer
+            except BaseException:
+                c.close()
+                raise
+            if r.will_close:
+                c.close()
+            else:
+                _release(key, c)
+            break
+        if r.status in (301, 302, 303, 307, 308) and r.getheader("Location"):
+            url = urllib.parse.urljoin(url, r.getheader("Location"))
+            if r.status == 303 or (r.status in (301, 302) and method == "POST"):
+                method, body = "GET", None
+            continue
+        if r.status >= 400:
+            raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(data))
+        return data
+    raise urllib.error.URLError(f"too many redirects: {url}")
+
+
+def _use_proxy() -> bool:
+    """A proxy set in the environment (HTTPS_PROXY etc.): then urllib, which honours it."""
+    global _proxied
+    if _proxied is None:
+        _proxied = bool(urllib.request.getproxies())
+    return _proxied
+
+
+def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3,
+               post: bool = False) -> bytes:
+    """GET (or form POST) a URL and return the body, on a kept-alive connection to the server.
+    At most PER_HOST requests run at once per server; the rest wait their turn. Retries on
+    network errors and 5xx; on 429 (too many requests) and 503 (server busy) waits as long as the
+    server's Retry-After asks, else 5, 10 s. After HOST_DOWN_AFTER failed connections in a row
+    to a server, raises RuntimeError at once for every request to it in the rest of the run."""
+    import http.client
+    body = None
+    if params and post:
+        body = urllib.parse.urlencode(params).encode()
+    elif params:
+        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+    elif post:
+        body = b""
+    last: Exception | None = None
+    slot = _slot(url)
+    host = urllib.parse.urlsplit(url).hostname or ""
+    for attempt in range(retries):
+        if host in _host_down:
+            raise RuntimeError(f"{host} not answering: {_host_down[host]}")
+        try:
+            with slot:
+                if host in _host_down:
+                    raise RuntimeError(f"{host} not answering: {_host_down[host]}")
+                _pace(url)
+                if _use_proxy():
+                    req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=timeout) as r:
+                        return r.read()
+                data = _fetch(url, body, timeout)
+            with _host_lock:
+                _connect_fails.pop(host, None)
+            return data
+        except _ConnectError as e:
+            with _host_lock:
+                n = _connect_fails[host] = _connect_fails.get(host, 0) + 1
+                if n >= HOST_DOWN_AFTER and host not in _host_down:
+                    _host_down[host] = f"{n} connections in a row failed ({str(e)[len(host) + 2:][:60]})"
+                    import sys
+                    print(f"{host} is not answering: asked nothing more in this run", file=sys.stderr)
+                down = _host_down.get(host)
+            if down:
+                raise RuntimeError(f"{host} not answering: {down}") from e
+            last = e
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503) and attempt < retries - 1:
+                wait = retry_after(e.headers.get("Retry-After"))
+                time.sleep(min(60.0, wait or 5.0 * (attempt + 1)))
+                last = e
+                continue
+            if e.code < 500:
+                raise
+            last = e
+        except (OSError, http.client.HTTPException) as e:   # URLError, timeouts, resets, DNS, TLS
+            last = e
+        time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"GET failed after {retries} tries: {url}") from last
+
+
+def http_head(url: str, timeout: float = 30) -> dict:
+    """The headers of url (HEAD request, redirects followed), e.g. Content-Length and Last-Modified
+    of a PDF, to see whether it changed without downloading it."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    with _slot(url):
+        _pace(url)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return dict(r.headers.items())
+
+
+def http_json(url: str, params: dict | None = None, timeout: float = 60, post: bool = False, retries: int = 3):
+    return json.loads(http_bytes(url, params, timeout, retries, post=post))
+
+
+# ---------------------------------------------------------------- fetch cycle of the files in git
+# Git does not keep a file's modification time: a clone or checkout dates every file to that moment,
+# so a year-old file would look new. The files of .cache/ kept in git therefore have their fetch time
+# in .cache/fetch_cycle.json (in git), by family: files fetched from one source and refreshed together
+# (the 414 Canadian chart land tiles, the datums of every NOAA station ...). A family's age is that of
+# its oldest file; when it is due, the whole family is fetched again.
+FETCH_CYCLE = CACHE_DIR / "fetch_cycle.json"
+_MDAPI = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi"
+_IWLS = "https://api-iwls.dfo-mpo.gc.ca/api/v1"
+_ENCD = "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect"
+# A family is a folder of .cache/ (its name ends in "/": every file in it) or a single file, named by
+# its path in .cache/. name: (refresh days or None; the rule in words; for a family fetched by
+# cached_json, the address of one of its files, {0} being the file's name without its extension)
+FAMILIES = {
+    "chs_land/": (365, "fetched again together by python -m tools.chs --build (about 8 min); a plan notes when it is due", None),
+    "datums/": (90, None, (_MDAPI + "/stations/{0}/datums.json", None)),
+    "chs_metadata/": (90, None, (_IWLS + "/stations/{0}/metadata", None)),
+    "chs_height_types.json": (365, None, (_IWLS + "/height-types", None)),
+    "enc_layers/": (30, None, (_ENCD + "/{0}/MapServer", {"f": "json"})),
+    "noaa_tide_stations.json": (7, None, (_MDAPI + "/stations.json", {"type": "tidepredictions"})),
+    "noaa_current_stations.json": (7, None, (_MDAPI + "/stations.json", {"type": "currentpredictions"})),
+    "chs_stations.json": (7, None, (_IWLS + "/stations", {"chs-region-code": "PAC"})),
+    "bluetopo_scheme.gpkg": (7, None, None),
+    "enc_clearances.json": (90, None, None),
+    "enc_named_waters.json": (365, None, None),
+    "osm_marinas.json": (365, None, None),
+    "marinas.json": (365, "rebuilt by python -m tools.marinas --update; each marina's site read again after a year", None),
+    "VHF.json": (365, "checked by hand against its sources (the pilots, 33 CFR 161.12); marinas.py --build reminds after a year", None),
+    "coastpilot/": (30, "checked monthly against NOAA's PDF of each chapter (size and date); read again when it changed", None),
+    "sailingdirections_pac201.json": (365, "checked yearly against the CHS listing (a new edition has a new address); read again when it changed", None),
+    "anchorages.json": (None, "written by hand; checked by python -m tools.anchorages --build after an edit or a new edition", None),
+    "passes.json": (365, "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)", None),
+    "bridges.json": (365, "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)", None),
+    "mooring_buoys.json": (365, "fetched again yearly by python -m tools.anchorages --build (the Washington State Parks list; a plan reminds when due); the Canadian parks written by hand from the BC Parks and Parks Canada pages", None),
+    "magvar/": (None, "computed for each new year (WMM2025); the old year's file is deleted", None),
+    "sscofs_grid.npz": (None, "fetched again when the SSCOFS mesh changes (element count)", None),
+    "leaflet/": (None, "never: a fixed version", None),
+}
+# where each family comes from, written into its entry in fetch_cycle.json (see datasources.md)
+SOURCES = {
+    "chs_land/": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): land and chart coverage of the Canadian charts",
+    "datums/": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): datums of each tide station",
+    "chs_metadata/": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station",
+    "chs_height_types.json": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): the height types (HHWLT …)",
+    "enc_layers/": "NOAA ENC Direct (gis.charttools.noaa.gov/arcgis/rest/services/encdirect): the layer list of each chart scale",
+    "noaa_tide_stations.json": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): tide prediction stations",
+    "noaa_current_stations.json": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): current prediction stations",
+    "chs_stations.json": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region",
+    "bluetopo_scheme.gpkg": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)",
+    "enc_clearances.json": "NOAA ENC Direct (gis.charttools.noaa.gov): bridges and overhead cables, all scales",
+    "enc_named_waters.json": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas",
+    "osm_marinas.json": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations",
+    "marinas.json": "built by marinas.py from osm_marinas.json, the Coast Pilot and PAC 201 text and the marinas' own web sites",
+    "VHF.json": "written by hand from the US Coast Pilot, PAC 201 and 33 CFR 161.12 (ecfr.gov)",
+    "coastpilot/": "NOAA US Coast Pilot 10, chapters 7 and 8 (nauticalcharts.noaa.gov/publications/coast-pilot/files/cp10/)",
+    "sailingdirections_pac201.json": "CHS Sailing Directions PAC 201, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html",
+    "anchorages.json": "written by hand from the US Coast Pilot and PAC 201",
+    "passes.json": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
+    "bridges.json": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
+    "mooring_buoys.json": "Washington State Parks buoy list (services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys) and moorage rules (parks.wa.gov); BC Parks (bcparks.ca) and Parks Canada (parks.canada.ca) park pages, written by hand",
+    "magvar/": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag",
+    "sscofs_grid.npz": "NOAA SSCOFS model mesh (opendap.co-ops.nos.noaa.gov/thredds)",
+    "leaflet/": "Leaflet 1.9.4, npm package (registry.npmjs.org/leaflet)",
+}
+STALE_NOTES: list[str] = []      # families due that are refreshed by a command, not during a plan (for the plan's notes)
+_cycle: dict | None = None
+_cycle_changes: dict[str, dict] = {}         # this run's family entries, applied to the file on disk
+_cycle_lock = threading.RLock()
+_refreshing: set[str] = set()
+_refresh_tried: set[str] = set()
+
+
+def _rel(path: Path) -> str:
+    return Path(path).resolve().relative_to(CACHE_DIR.resolve()).as_posix()
+
+
+def family_of(path: Path) -> tuple[str, str] | None:
+    """(family, the file's name without its extension) of a file in .cache/, or None."""
+    rel = _rel(path)
+    if rel in FAMILIES:
+        return rel, Path(rel).stem
+    if "/" in rel and rel.split("/")[0] + "/" in FAMILIES:
+        return rel.split("/")[0] + "/", Path(rel).stem
+    return None
+
+
+def family_files(name: str) -> list[Path]:
+    if name.endswith("/"):
+        d = CACHE_DIR / name
+        return sorted(f for f in d.glob("*") if f.is_file() and not f.name.endswith(".tmp")) if d.is_dir() else []
+    f = CACHE_DIR / name
+    return [f] if f.exists() else []
+
+
+def _cycle_read() -> dict:
+    try:
+        return json.loads(FETCH_CYCLE.read_text(encoding="utf-8")).get("families", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def _cycle_families() -> dict:
+    global _cycle
+    if _cycle is None:
+        _cycle = _cycle_read()
+    return _cycle
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _cycle_put(name: str, oldest: str | None = None, newest: str | None = None) -> None:
+    """Update one family's entry and write the file: re-read from disk first, so the entries another
+    run wrote meanwhile are kept, then this run's changes on top."""
+    import os
+    global _cycle
+    spec = FAMILIES[name]
+    with _cycle_lock:
+        e = dict(_cycle_families().get(name) or {})
+        if oldest:
+            e["oldest"] = oldest
+        if newest:
+            e["newest"] = newest
+        e.setdefault("oldest", e.get("newest"))
+        if spec[0] is not None:
+            e["refresh_days"] = spec[0]
+        if spec[1]:
+            e["refresh"] = spec[1]
+        if name in SOURCES:
+            e["source"] = SOURCES[name]
+        _cycle_changes[name] = e
+        fams = _cycle_read()
+        fams.update(_cycle_changes)
+        _cycle = fams
+        doc = {"about": "When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) "
+                        "and when it is fetched again. A family is a folder (name ending in /: every file in it) or a "
+                        "single file. Written by the tools; git does not keep file times, so the age of these files is "
+                        "counted from here, from the family's oldest file, not from the file's date.",
+               "families": {k: fams[k] for k in sorted(fams)}}
+        tmp = FETCH_CYCLE.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        for i in range(5):                      # Windows: another run may be reading it this moment
+            try:
+                os.replace(tmp, FETCH_CYCLE)
+                break
+            except PermissionError:
+                time.sleep(0.2 * (i + 1))
+
+
+def record_fetch(path: Path, refresh_days: float | None = None, refresh: str | None = None) -> None:
+    """Note in fetch_cycle.json that a file of a family was fetched or built now (its interval and rule
+    come from FAMILIES). A family of one file is then all new; in a larger family only its newest
+    date moves, until the whole family has been fetched again (record_family)."""
+    f = family_of(path)
+    if f is None:
+        return
+    name = f[0]
+    now = _now_iso()
+    single = len(family_files(name)) <= 1
+    _cycle_put(name, oldest=now if single or name not in _cycle_families() else None, newest=now)
+
+
+def record_family(name: str, started: str) -> None:
+    """The whole family was fetched again, from `started` (UTC ISO) to now."""
+    _cycle_put(name, oldest=started, newest=_now_iso())
+
+
+def forget_fetch(path: Path) -> None:
+    """A file of a family was deleted on purpose (last year's variation grid): its count changes."""
+    f = family_of(path)
+    if f and f[0] in _cycle_families():
+        _cycle_put(f[0])
+
+
+def family_due(name: str) -> bool:
+    e = _cycle_families().get(name)
+    days = FAMILIES[name][0]
+    if not e or days is None or not e.get("oldest"):
+        return False
+    return time.time() - datetime.fromisoformat(e["oldest"]).timestamp() >= days * 86400
+
+
+def fetched_at(path: Path) -> float | None:
+    """When the file's family was fetched (its oldest file, epoch s), from fetch_cycle.json; else the
+    file's modification time (a file in no family); None if the file does not exist."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    f = family_of(path)
+    e = _cycle_families().get(f[0]) if f else None
+    if e and e.get("oldest"):
+        return datetime.fromisoformat(e["oldest"]).timestamp()
+    return path.stat().st_mtime
+
+
+def is_fresh(path: Path, max_age_days: float) -> bool:
+    """The file exists and its family is not due. A due family fetched by cached_json is fetched
+    again as a whole here, once per run; one refreshed by a command (the Canadian chart land) stays
+    in use and gets a note in STALE_NOTES."""
+    path = Path(path)
+    if not path.exists():
+        return False
+    f = family_of(path)
+    if f is None or f[0] not in _cycle_families():
+        return time.time() - path.stat().st_mtime < max_age_days * 86400
+    name = f[0]
+    if not family_due(name):
+        return True
+    spec = FAMILIES[name]
+    if name == "chs_land/" and name not in _refreshing:
+        e = _cycle_families()[name]
+        note = (f"The Canadian chart land (.cache/chs_land/) was fetched {e['oldest'][:10]}, more than "
+                f"{spec[0]} days ago: fetch it again (python -m tools.chs --build); this plan used it as it is.")
+        if note not in STALE_NOTES:
+            STALE_NOTES.append(note)
+        return True
+    if name in _refreshing:                      # inside the family's own refresh: every file counts as old
+        return False
+    if spec[2] is not None and name not in _refresh_tried:
+        _refresh_family(name)
+        return not family_due(name)
+    return False
+
+
+def _refresh_family(name: str) -> None:
+    """Fetch every file of a cached_json family again (its address from FAMILIES); if one fails, the
+    old files stay and the family stays due, tried again next run."""
+    with _cycle_lock:
+        if name in _refresh_tried:
+            return
+        _refresh_tried.add(name)
+        _refreshing.add(name)
+    started = _now_iso()
+    url_t, params = FAMILIES[name][2]
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(f):
+        try:
+            data = http_json(url_t.format(f.stem), params)
+        except Exception:
+            return False
+        f.write_text(json.dumps(data), encoding="utf-8")
+        _json_mem.pop(_rel(f), None)
+        return True
+    try:
+        with ThreadPoolExecutor(4) as ex:            # the rate limiter keeps each server's own limit
+            ok = all(list(ex.map(one, family_files(name))))
+    finally:
+        _refreshing.discard(name)
+    if ok:
+        record_family(name, started)
+
+
+_json_mem: dict[str, tuple[float, object]] = {}
+
+
+def cached_json(name: str, url: str, params: dict | None = None, max_age_days: float = 7):
+    """Fetch JSON once and keep it in .cache/ (name: its path there, e.g. "datums/9447130.json";
+    station lists, layer lists, ...). Within a run the
+    parsed file is kept in memory too, and the file is not looked at again: treat it as read-only."""
+    if name in _json_mem:
+        return _json_mem[name][1]
+    path = CACHE_DIR / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if is_fresh(path, max_age_days):                    # age from fetch_cycle.json: the file is in git
+        mtime = path.stat().st_mtime
+        hit = _json_mem.get(name)
+        if hit and hit[0] == mtime:
+            return hit[1]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        _json_mem[name] = (mtime, data)
+        return data
+    data = http_json(url, params)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    record_fetch(path, max_age_days)
+    _json_mem[name] = (path.stat().st_mtime, data)
+    return data
+
+
+ENC_CACHE = CACHE_DIR / "enc"     # NOAA ENC query answers: local only (in .gitignore), never in git
+ENC_MAX_AGE_DAYS = 7              # NOAA updates the ENCs weekly
+PRED_CACHE = CACHE_DIR / "predictions"   # tide and current station predictions: local only (in .gitignore)
+PRED_MAX_AGE_DAYS = 30                   # harmonic predictions don't change; constants are revised rarely
+_pruned: set[str] = set()
+_key_locks: dict[str, "threading.Lock"] = {}
+
+
+def _key_lock(key: str):
+    """One lock per cached query: threads asking the same question wait for the first answer
+    instead of fetching it again (and writing the same file at once, which fails on Windows)."""
+    import threading
+    global _host_lock
+    if _host_lock is None:
+        _host_lock = threading.Lock()
+    with _host_lock:
+        return _key_locks.setdefault(key, threading.Lock())
+
+
+def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float = 60,
+                post: bool = False):
+    """Fetch JSON and keep the answer in folder, one file per query (named by a hash of it), reused
+    for max_age_days. Error answers ({"error": ...}) are not kept. Files older than that are deleted
+    on the first call of a run for that folder."""
+    import hashlib
+    key = hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
+    with _key_lock(key):
+        return _stored_json(url, params, folder, max_age_days, timeout, post, key)
+
+
+def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key):
+    import os
+    now = time.time()
+    if str(folder) not in _pruned:             # once per run and folder: create it, delete old answers
+        with _key_lock(str(folder)):
+            if str(folder) not in _pruned:
+                folder.mkdir(parents=True, exist_ok=True)
+                for f in folder.glob("*.json"):
+                    try:
+                        if now - f.stat().st_mtime > max_age_days * 86400:
+                            f.unlink()
+                    except OSError:
+                        pass
+                _pruned.add(str(folder))
+    path = folder / f"{key}.json"
+    try:
+        if now - path.stat().st_mtime < max_age_days * 86400:
+            return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    data = http_json(url, params, timeout, post=post)
+    if not (isinstance(data, dict) and "error" in data):
+        tmp = path.with_suffix(f".{os.getpid()}.{id(data)}.tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        try:
+            os.replace(tmp, path)
+        except OSError:                        # another process has the file open (Windows): keep its copy
+            tmp.unlink(missing_ok=True)
+    return data
+
+
+FORECAST_CACHE = CACHE_DIR / "forecast"     # wind, NWS point forecasts, SSCOFS catalog: local only (in .gitignore)
+FORECAST_MAX_AGE_MIN = 30                  # a replan within this time reuses the answers (new runs come hourly at most)
+FORECAST_FRESH = False                     # route.py --fresh: fetch everything again
+_forecast_times: list[float] = []          # when each forecast answer used in this run was fetched (epoch s)
+
+
+def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3, ok=None) -> bytes:
+    """GET a forecast and keep the answer FORECAST_MAX_AGE_MIN in .cache/forecast/, so planning the same
+    passage again soon after (another departure, a changed waypoint) asks nothing again. ok(body) -> bool:
+    an answer that fails it is returned but not kept. The fetch time of every answer used is recorded
+    for forecast_retrieved()."""
+    import hashlib
+    import os
+    key = hashlib.sha1((url + "?" + json.dumps(params or {}, sort_keys=True)).encode()).hexdigest()
+    folder = FORECAST_CACHE
+    with _key_lock(key):
+        now = time.time()
+        if str(folder) not in _pruned:
+            with _key_lock(str(folder)):
+                if str(folder) not in _pruned:
+                    folder.mkdir(parents=True, exist_ok=True)
+                    for f in folder.glob("*.bin"):
+                        try:
+                            if now - f.stat().st_mtime > FORECAST_MAX_AGE_MIN * 60:
+                                f.unlink()
+                        except OSError:
+                            pass
+                    _pruned.add(str(folder))
+        path = folder / f"{key}.bin"
+        if not FORECAST_FRESH:
+            try:
+                mt = path.stat().st_mtime
+                if now - mt < FORECAST_MAX_AGE_MIN * 60:
+                    body = path.read_bytes()
+                    _forecast_times.append(mt)
+                    return body
+            except OSError:
+                pass
+        body = http_bytes(url, params, timeout, retries)
+        _forecast_times.append(time.time())
+        if ok is None or ok(body):
+            tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_bytes(body)
+            try:
+                os.replace(tmp, path)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+        return body
+
+
+def forecast_json(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3):
+    def ok(b):
+        try:
+            d = json.loads(b)
+        except ValueError:
+            return False
+        return not (isinstance(d, dict) and ("error" in d or d.get("reason")))
+    return json.loads(forecast_bytes(url, params, timeout, retries, ok))
+
+
+def forecast_retrieved() -> datetime | None:
+    """The fetch time of the oldest forecast answer used in this run, None if none was used."""
+    return datetime.fromtimestamp(min(_forecast_times), UTC) if _forecast_times else None
+
+
+ENC_TRIES = 3                     # ENC Direct now and then answers a valid query with "Failed to execute query"
+
+
+def enc_json(url: str, params: dict, timeout: float = 60) -> dict:
+    """POST a NOAA ENC Direct query, keeping the answer in .cache/enc/ for ENC_MAX_AGE_DAYS.
+    Repeated queries (the same leg, the same chart tile) are then read from disk. The server
+    sometimes answers a valid query with an error (400 "Failed to execute query", a different
+    layer each time, the same query working seconds later): asked up to ENC_TRIES times, 2, 4, 6, 8 s apart."""
+    for attempt in range(ENC_TRIES):
+        d = stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True)
+        if not (isinstance(d, dict) and "error" in d) or attempt == ENC_TRIES - 1:
+            return d
+        time.sleep(2.0 * (attempt + 1))
+    return d
+
+
+def prediction_json(url: str, params: dict, timeout: float = 60):
+    """A tide or current station prediction (NOAA datagetter, CHS IWLS), kept in .cache/predictions/
+    for PRED_MAX_AGE_DAYS: a harmonic prediction for a given station and time span never changes."""
+    return stored_json(url, params, PRED_CACHE, PRED_MAX_AGE_DAYS, timeout)
+
+
+# ---------------------------------------------------------------- time
+
+def parse_time(s: str | datetime) -> datetime:
+    """Parse ISO time. Without an offset it is taken as Pacific local time. Returns UTC."""
+    if isinstance(s, datetime):
+        dt = s
+    else:
+        dt = datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=LOCAL_TZ)
+    return dt.astimezone(UTC)
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def local_str(dt: datetime) -> str:
+    return dt.astimezone(LOCAL_TZ).strftime("%Y-%m-%d %H:%M %Z")
+
+
+# A plan whose passage runs past midnight (local) gives every clock time its weekday, so
+# "14:06" can't be read as the wrong day. route.py and map.py set it from the departure and ETA.
+_multi_day = False
+
+
+def set_trip(depart: datetime, arrive: datetime) -> None:
+    global _multi_day
+    _multi_day = depart.astimezone(LOCAL_TZ).date() != arrive.astimezone(LOCAL_TZ).date()
+
+
+def clock(dt: datetime, zone: bool = False) -> str:
+    """Local clock time, "14:06" ("14:06 PST" with zone), with the weekday ("Fri 14:06") when
+    the plan's passage runs past midnight (set_trip)."""
+    t = dt.astimezone(LOCAL_TZ)
+    return t.strftime(("%a %H:%M" if _multi_day else "%H:%M") + (" %Z" if zone else ""))
+
+
+def clock_span(a: datetime, b: datetime, sep: str = "–") -> str:
+    """Two clock times; the day is given once when both fall on the same day ("Fri 07:53–08:10")."""
+    if _multi_day and a.astimezone(LOCAL_TZ).date() == b.astimezone(LOCAL_TZ).date():
+        return clock(a) + sep + b.astimezone(LOCAL_TZ).strftime("%H:%M")
+    return clock(a) + sep + clock(b)
+
+
+def floor_hour(dt: datetime) -> datetime:
+    return dt.replace(minute=0, second=0, microsecond=0)
+
+
+# ---------------------------------------------------------------- geometry
+
+def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in meters."""
+    r = 6371008.8
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Initial true bearing from point 1 to point 2."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    x = math.sin(dl) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return math.degrees(math.atan2(x, y)) % 360
+
+
+def destination(lat: float, lon: float, bearing: float, dist_m: float) -> tuple[float, float]:
+    """Point reached from lat/lon on a true bearing after dist_m (great circle)."""
+    r = 6371008.8
+    d, b = dist_m / r, math.radians(bearing)
+    p1, l1 = math.radians(lat), math.radians(lon)
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1), math.cos(d) - math.sin(p1) * math.sin(p2))
+    return math.degrees(p2), (math.degrees(l2) + 540) % 360 - 180
+
+
+def angle_diff(a: float, b: float) -> float:
+    """Signed smallest difference a - b in degrees, in (-180, 180]."""
+    d = (a - b + 180) % 360 - 180
+    return 180.0 if d == -180 else d
+
+
+def sun_times(lat: float, lon: float, local_date) -> tuple[datetime, datetime]:
+    """Sunrise and sunset (UTC) for a local calendar date. NOAA approximation, ~1-2 min."""
+    n = local_date.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    la = math.radians(lat)
+    ha = math.degrees(math.acos(math.cos(math.radians(90.833)) / (math.cos(la) * math.cos(decl))
+                                - math.tan(la) * math.tan(decl)))
+    midnight = datetime(local_date.year, local_date.month, local_date.day, tzinfo=UTC)
+    rise = midnight + timedelta(minutes=720 - 4 * (lon + ha) - eqt)
+    sset = midnight + timedelta(minutes=720 - 4 * (lon - ha) - eqt)
+    return rise, sset
+
+
+def points_along(lat1: float, lon1: float, lat2: float, lon2: float, step_m: float) -> list[tuple[float, float]]:
+    """Points from start to end (both included), spaced at most step_m apart (linear in lat/lon)."""
+    n = max(1, math.ceil(distance_m(lat1, lon1, lat2, lon2) / step_m))
+    return [(lat1 + (lat2 - lat1) * i / n, lon1 + (lon2 - lon1) * i / n) for i in range(n + 1)]
+
+
+def nearest(items, lat: float, lon: float, key_lat="lat", key_lon="lng", limit: int = 1):
+    """Items (dicts) sorted by distance to lat/lon; returns [(distance_m, item), ...]."""
+    scored = sorted(((distance_m(lat, lon, it[key_lat], it[key_lon]), it) for it in items), key=lambda x: x[0])
+    return scored[:limit]
+
+
+# ---------------------------------------------------------------- output
+
+def utf8_console() -> None:
+    """Windows consoles default to cp1252; make CLI output UTF-8 so °, –, → print."""
+    import sys
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
+def point_in_rings(lat: float, lon: float, rings: list[list[list[float]]]) -> bool:
+    """Even-odd point-in-polygon test for Esri polygon rings ([[x=lon, y=lat], ...])."""
+    inside = False
+    for ring in rings:
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+def osm_link(lat: float, lon: float, label: str, zoom: int = 15) -> str:
+    """OpenSeaMap link in the format AGENTS.md requires."""
+    q = urllib.parse.quote(label)
+    return (f"https://map.openseamap.org/?zoom={zoom}&lat={lat:.4f}&lon={lon:.4f}"
+            f"&mlat={lat:.4f}&mlon={lon:.4f}&mtext={q}")
+
+
+def hours(n: float) -> timedelta:
+    return timedelta(hours=n)
