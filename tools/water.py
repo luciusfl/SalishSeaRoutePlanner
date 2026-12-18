@@ -37,9 +37,19 @@ RASTER_MARGIN_M = 5_000    # a raster built for one lookup covers this much more
 MAX_CANDIDATES = 40
 
 
+SNAP_DEG = 0.05     # raster boxes are widened to this grid, so the same water asks the same chart queries
+                   # each run (the answers are kept, and used though out of date when the server is down)
+
+
+def _snap(box) -> tuple:
+    return (math.floor(box[0] / SNAP_DEG) * SNAP_DEG, math.floor(box[1] / SNAP_DEG) * SNAP_DEG,
+            math.ceil(box[2] / SNAP_DEG) * SNAP_DEG, math.ceil(box[3] / SNAP_DEG) * SNAP_DEG)
+
+
 class _Raster:
     def __init__(self, box, cell_m):
         from .anchorages import land_raster
+        box = tuple(round(x, 4) for x in _snap(box))
         self.box, self.cell_m = box, cell_m
         scales = ("enc_harbour", "enc_approach", "enc_coastal") if cell_m <= FINE_M else ("enc_coastal",)
         self.mask, self.to_cell, self.nr, self.nc = land_raster(*box, scales=scales, cell_m=cell_m)

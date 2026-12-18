@@ -10,27 +10,19 @@ from __future__ import annotations
 
 import argparse
 import math
-import sys
-import threading
-import time
-import urllib.error
-from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 
-from .common import utf8_console, floor_hour, forecast_json, http_json, hours, local_str, now_utc, parse_time, UTC
+from .common import utf8_console, floor_hour, hours, local_str, now_utc, parse_time, UTC
+from .services import OPEN_METEO
 
 API = "https://api.open-meteo.com/v1/gfs"
 MODELS = ["ncep_hrrr_conus", "ncep_rrfs_conus", "gfs_global"]  # most precise first
 MODEL_LABEL = {"ncep_hrrr_conus": "HRRR", "ncep_rrfs_conus": "RRFS", "gfs_global": "GFS"}
 BATCH = 40  # points per request
-# Open-Meteo's free service allows 600 calls a minute, 5,000 an hour and 10,000 a day; each point of
-# a request counts as a call, and a forecast longer than 2 weeks as more (16 days: 1.14). Requests go
-# one at a time, and none starts while it would bring the last minute's calls above CALLS_PER_MIN.
-CALLS_PER_MIN = 500
+# Open-Meteo's allowance (datasources.md) is kept by common.http_bytes, counted in calls across runs
+# (services.OpenMeteo, which also handles a refusal); requests go one at a time.
 DAYS = 16                  # forecast days asked; route.py sets it from the departure (same for the whole run)
-_spent: deque = deque()    # (time, calls) of the requests of the last minute
-_spent_lock = threading.Lock()
 
 
 @dataclass
@@ -56,21 +48,6 @@ def fetch(points: list[tuple[float, float]], days: int | None = None) -> None:
         _fetch_chunk(todo[i:i + BATCH], days)
 
 
-def _budget(calls: float) -> None:
-    """Wait until this request keeps the calls of the last minute within CALLS_PER_MIN."""
-    while True:
-        with _spent_lock:
-            now = time.monotonic()
-            while _spent and now - _spent[0][0] > 60:
-                _spent.popleft()
-            used = sum(c for _, c in _spent)
-            if not _spent or used + calls <= CALLS_PER_MIN:
-                _spent.append((now, calls))
-                return
-            wait = 60 - (now - _spent[0][0]) + 0.1
-        time.sleep(wait)
-
-
 def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> None:
     """Hourly series for up to BATCH points, one request."""
     days = days or DAYS
@@ -81,24 +58,7 @@ def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> N
         "wind_speed_unit": "kn", "timezone": "GMT", "forecast_days": days,
         "models": ",".join(MODELS),
     }
-    _budget(len(chunk) * max(1.0, days / 14))
-    try:
-        data = forecast_json(API, params)
-    except urllib.error.HTTPError as ex:
-        if ex.code != 429:
-            raise
-        # refused after its own retries: a minute's allowance clears in 60 s; still refused, the
-        # hour's (5,000) or the day's (10,000) is used up
-        print("Open-Meteo: too many requests; waiting 60 s once", file=sys.stderr)
-        time.sleep(60)
-        try:
-            data = forecast_json(API, params, retries=1)
-        except urllib.error.HTTPError as ex2:
-            if ex2.code != 429:
-                raise
-            raise RuntimeError("Open-Meteo, the wind forecast service, refuses more requests from this "
-                               "computer today (its free allowance: 5,000 calls an hour, 10,000 a day). "
-                               "Plan again in an hour, or tomorrow.") from ex2
+    data = OPEN_METEO.forecast(API, params)
     if isinstance(data, dict):
         data = [data]
     for p, d in zip(chunk, data):

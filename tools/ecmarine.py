@@ -12,10 +12,9 @@ CLI:  python -m tools.ecmarine [SITE_ID ...]     the warnings of those areas (de
 from __future__ import annotations
 
 import argparse
-import html
 import re
 
-from .common import utf8_console
+from .common import html_text, utf8_console
 
 PAGE = "https://weather.gc.ca/marine/forecast_e.html?mapID=02&siteID={site}"
 
@@ -75,9 +74,8 @@ def areas_on(points: list[tuple[float, float]]) -> list[tuple[str, str]]:
 
 
 def _text(page: str) -> str:
-    page = re.sub(r"<script.*?</script>|<style.*?</style>", "", page, flags=re.S)
-    t = html.unescape(re.sub(r"<[^>]+>", "\n", page)).replace("\xa0", " ")
-    return re.sub(r"\n\s*\n+", "\n", t)
+    """The page's text, every element on a line of its own (common.html_text, the HTML parser)."""
+    return re.sub(r"\n\s*\n+", "\n", html_text(page, skip=("script", "style")))
 
 
 def area_forecast(site: str) -> dict:

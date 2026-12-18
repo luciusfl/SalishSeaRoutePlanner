@@ -2,8 +2,9 @@
 
 `crawl(url, keywords)` reads a site's start page and the pages it links to on the same site whose
 link text or address contains one of the keywords (e.g. "moorage", "fuel", "contact"), at most
-MAX_PAGES, one link deep. It obeys the site's robots.txt, waits HOST_GAP_S between two requests to
-the same host, sends the planner's generic User-Agent, and reads only HTML (no PDFs or images).
+MAX_PAGES, one link deep. It obeys the site's robots.txt, including the rate it asks for
+(Crawl-delay, Request-rate; a site asking more than MAX_CRAWL_DELAY_S between pages is not crawled),
+waits at least HOST_GAP_S between two requests to the same host, sends the planner's generic User-Agent, and reads only HTML (no PDFs or images).
 Each page's text (scripts, styles, navigation and footers removed) is kept in .cache/crawl/ for
 MAX_AGE_DAYS (local only, in .gitignore: it is other people's text, so only the facts taken from it
 go into git).
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import re
 import threading
@@ -26,12 +26,13 @@ import urllib.parse
 import urllib.robotparser
 from pathlib import Path
 
-from .common import CACHE_DIR, USER_AGENT, http_bytes, utf8_console
+from .common import CACHE_DIR, USER_AGENT, HtmlText, http_bytes, utf8_console
 
 CRAWL_DIR = CACHE_DIR / "crawl"
 MAX_AGE_DAYS = 30
 MAX_PAGES = 8
 HOST_GAP_S = 2.0
+MAX_CRAWL_DELAY_S = 60.0          # a site asking for more between pages: not crawled (8 pages would take too long)
 PAGE_TIMEOUT_S = 30
 
 # Sites that list other businesses: never a business's own site. OpenStreetMap is the only
@@ -48,6 +49,7 @@ AGGREGATORS = (
 
 _lock = threading.Lock()
 _last: dict[str, float] = {}
+_gap: dict[str, float] = {}                     # per host: the gap its robots.txt asks for, if longer
 _robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
 
 
@@ -70,7 +72,7 @@ def _pace(host: str) -> None:
     while True:
         with _lock:
             now = time.monotonic()
-            due = _last.get(host, 0.0) + HOST_GAP_S
+            due = _last.get(host, 0.0) + max(HOST_GAP_S, _gap.get(host, 0.0))
             if now >= due:
                 _last[host] = now
                 return
@@ -85,12 +87,33 @@ def allowed(url: str) -> bool:
         rp = urllib.robotparser.RobotFileParser()
         try:
             _pace(_host(url))
-            rp.parse(http_bytes(key + "/robots.txt", timeout=PAGE_TIMEOUT_S, retries=1).decode("utf-8", "replace").splitlines())
+            rp.parse(http_bytes(key + "/robots.txt", timeout=PAGE_TIMEOUT_S, retries=1)   # none is normal: asked once
+                     .decode("utf-8", "replace").splitlines())
         except Exception:
             rp = None                                   # none, or unreadable: no rules
         _robots[key] = rp
+        if rp is not None:
+            _gap[_host(url)] = robots_gap(rp)
     rp = _robots[key]
+    if rp is not None and _gap.get(_host(url), 0.0) > MAX_CRAWL_DELAY_S:
+        return False                                # it asks for a slower pace than a crawl can keep
     return rp is None or rp.can_fetch(USER_AGENT, url)
+
+
+def robots_gap(rp: urllib.robotparser.RobotFileParser) -> float:
+    """Seconds between two pages that robots.txt asks of the planner's User-Agent (or of every
+    agent): Crawl-delay, or Request-rate as requests per seconds; 0 when it asks for none."""
+    gap = 0.0
+    try:
+        d = rp.crawl_delay(USER_AGENT)
+        if d:
+            gap = float(d)
+        r = rp.request_rate(USER_AGENT)
+        if r and r.requests:
+            gap = max(gap, r.seconds / r.requests)
+    except (TypeError, ValueError):
+        pass
+    return gap
 
 
 def _cache_path(url: str) -> Path:
@@ -107,7 +130,7 @@ def fetch_page(url: str) -> dict | None:
         return None
     _pace(_host(url))
     try:
-        raw = http_bytes(url, timeout=PAGE_TIMEOUT_S, retries=2)
+        raw = http_bytes(url, timeout=PAGE_TIMEOUT_S)
     except Exception:
         return None
     head = raw[:2000].lower()
@@ -120,31 +143,72 @@ def fetch_page(url: str) -> dict | None:
     return page
 
 
+BLOCK_TAGS = ("br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article",
+              "td", "dd", "dt", "span", "a")
+PAGE_FURNITURE = ("nav", "header", "footer", "form", "iframe")     # menus and forms: not the page's own text
+
+
+class _Page(HtmlText):
+    """One pass of the HTML parser over a page: its text without scripts and page furniture, a new
+    line at each block, the footer's text on its own, the title and the links."""
+
+    def __init__(self, url: str):
+        super().__init__(skip=HtmlText.SKIP + PAGE_FURNITURE, breaks=BLOCK_TAGS)
+        self.url, self.title, self.links, self.foot = url, None, [], []
+        self._title: list[str] | None = None
+        self._a: tuple[str, list[str]] | None = None
+
+    def _in_footer(self) -> bool:
+        return self.inside("footer") and not self.inside(*HtmlText.SKIP)
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if self._in_footer():
+            self.foot.append("\n" if tag in self.breaks else " ")
+        if tag == "title" and self.title is None:
+            self._title = []
+        elif tag == "a":
+            href = (dict(attrs).get("href") or "").strip()     # a link to a place on a page is not followed
+            self._a = (urllib.parse.urljoin(self.url, href), []) if href and "#" not in href else None
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if self._in_footer():
+            self.foot.append(" ")
+        if tag == "title" and self._title is not None:
+            self.title, self._title = " ".join("".join(self._title).split()), None
+        elif tag == "a" and self._a:
+            self.links.append((self._a[0], " ".join("".join(self._a[1]).split())))
+            self._a = None
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self.inside(*HtmlText.SKIP):
+            return
+        if self._in_footer():
+            self.foot.append(data)
+        if self._title is not None:
+            self._title.append(data)
+        if self._a:
+            self._a[1].append(data)
+
+
+def _lines(text: str) -> str:
+    lines = [re.sub(r"[ \t]+", " ", l).strip() for l in text.replace("\xa0", " ").splitlines()]
+    return "\n".join(l for l in lines if l)
+
+
 def parse_html(doc: str, url: str) -> dict:
     """Title, visible text (one line per block) and links of an HTML document."""
-    m = re.search(r"<title[^>]*>(.*?)</title>", doc, re.S | re.I)
-    title = html.unescape(re.sub(r"\s+", " ", m.group(1))).strip() if m else ""
-    links = []
-    for m in re.finditer(r"<a\b[^>]*href\s*=\s*[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>", doc, re.S | re.I):
-        href = urllib.parse.urljoin(url, html.unescape(m.group(1).strip()))
-        txt = html.unescape(re.sub(r"<[^>]+>|\s+", " ", m.group(2))).strip()
-        links.append((href, txt))
-    body = re.sub(r"<(script|style|noscript|svg|nav|header|footer|form|iframe)\b.*?</\1>", " ", doc, flags=re.S | re.I)
-    text = _text(body)
+    p = _Page(url)
+    p.feed(doc)
+    p.close()
+    text = _lines(p.text())
     # the footer often holds the phone and the VHF channel: kept too, after the rest, marked
-    foot = _text(" ".join(re.findall(r"<footer\b.*?</footer>", doc, re.S | re.I)))
+    foot = _lines("".join(p.foot))
     if foot:
         text += "\n" + "\n".join("[footer] " + l for l in foot.splitlines())
-    return {"url": url, "title": title, "text": text, "links": links}
-
-
-def _text(fragment: str) -> str:
-    body = re.sub(r"<!--.*?-->", " ", fragment, flags=re.S)
-    body = re.sub(r"<(script|style|noscript|svg)\b.*?</\1>", " ", body, flags=re.S | re.I)
-    body = re.sub(r"<(br|p|div|li|tr|h\d|section|article|td|dd|dt|span|a)\b[^>]*>", "\n", body, flags=re.I)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", body)).replace("\xa0", " ")
-    lines = [re.sub(r"[ \t]+", " ", l).strip() for l in text.splitlines()]
-    return "\n".join(l for l in lines if l)
+    return {"url": url, "title": p.title or "", "text": text, "links": p.links}
 
 
 def crawl(url: str, keywords: tuple[str, ...] = (), max_pages: int = MAX_PAGES,

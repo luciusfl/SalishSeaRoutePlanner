@@ -72,7 +72,7 @@ def _identify(box, layer: int) -> list[dict]:
         "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
         "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
         "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{DISPLAY_PX},{DISPLAY_PX},96",
-        "returnGeometry": "true", "f": "json"}, timeout=180, retries=3)
+        "returnGeometry": "true", "f": "json"}, timeout=180)
     if "error" in d:
         raise RuntimeError(f"CHS identify: {d['error']}")
     return d.get("results", [])
@@ -265,18 +265,14 @@ def tile_objects(i: int, j: int, layer: int) -> list[dict]:
     return _objects_box(_tile_box(i, j), layer, DISPLAY_PX)
 
 
-_service_down = ""          # set when the service stops answering, for the rest of the run
-
-
 def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
     """identify for a box, kept like tile_objects. The service now and then drops the connection
     on a large answer (a hazard layer in the Gulf Islands): the box is then asked in quarters, at
     the same display scale."""
     from .common import stored_json
-    global _service_down
+    from .services import CHS_CHART
     s, w, n, e = box
-    if _service_down:
-        raise RuntimeError(f"CHS chart service not answering: {_service_down}")
+    CHS_CHART.check()
     try:
         d = stored_json(f"{MCS}/identify", {
             "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
@@ -287,7 +283,7 @@ def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
         if depth >= 2:
             # even a box a sixteenth the size fails: the service is down (or refuses this computer),
             # so ask it nothing more in this run (answers already kept in .cache/enc/chs/ still serve)
-            _service_down = str(ex)[:120]
+            CHS_CHART.give_up(str(ex))
             raise
         ms, mw = (s + n) / 2, (w + e) / 2
         out = []
@@ -387,45 +383,69 @@ LAYER_HAZARDS = 3           # "Dangers": UWTROC, WRECKS, OBSTRN
 D_NONE, D_OPEN, D_BAND, D_SHOAL = 0, 1, 2, 3   # no depth area / at least the minimum / spans it / under it
 
 
+_tile_depth: dict = {}             # (i, j) -> [(key, kind, object)], for the run: each tile read and parsed once
+_tile_depth_lock = __import__("threading").Lock()
+
+
+def _tile_depth_objects(k: tuple[int, int]) -> list[tuple]:
+    """The depth areas and hazards of one tile (both layers), each with its key for removing the
+    copies a neighbouring tile holds too; read from tile_objects once per run."""
+    with _tile_depth_lock:
+        got = _tile_depth.get(k)
+    if got is not None:
+        return got
+    out = []
+    for L in (LAYER_DEPTHS, LAYER_HAZARDS):
+        for x in tile_objects(k[0], k[1], L):
+            a, g = x["attributes"], x["geometry"]
+            t = a.get("objectType")
+            key = (t, a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
+                   json.dumps(g, sort_keys=True)[:200])
+            if t in ("DEPARE", "DRGARE") and g.get("rings"):
+                d1 = _num(a.get("DRVAL1"))
+                d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
+                d2 = _num(a.get("DRVAL2"))
+                out.append((key, "area", {"d1": d1, "d2": d1 if d2 is None else d2, "scale": _scale(x), "geometry": g}))
+            elif t in ("OBSTRN", "WRECKS") and g.get("rings"):
+                v = _num(a.get("VALSOU"))
+                out.append((key, "area", {"d1": -2.0 if v is None else v, "d2": -2.0 if v is None else v, "scale": 0,
+                                          "geometry": g, "hazard_area": True}))
+            elif t == "SOUNDG":
+                pts = g.get("points") or ([[g["x"], g["y"], g.get("z")]] if "x" in g else [])
+                hz = []
+                for q in pts:
+                    z = q[2] if len(q) > 2 and q[2] is not None else _num(a.get("Depth") or a.get("VALSOU"))
+                    if z is not None:
+                        hz.append({"x": q[0], "y": q[1], "kind": "sounding", "depth": z})
+                out.append((key, "hz", hz))
+            elif t in ("UWTROC", "WRECKS", "OBSTRN") and "x" in g:
+                out.append((key, "hz", [{"x": g["x"], "y": g["y"], "kind": {"UWTROC": "rock", "WRECKS": "wreck"}.get(t, "obstruction"),
+                                         "depth": _num(a.get("VALSOU")), "name": a.get("OBJNAM") or ""}]))
+    with _tile_depth_lock:
+        _tile_depth[k] = out
+    return out
+
+
 def depth_objects(south: float, west: float, north: float, east: float) -> tuple[list[dict], list[dict]]:
     """(depth and dredged areas, hazards) of the tiles covering the box, each object once: depth
     areas with "d1", "d2" (m above chart datum; a depth area without DRVAL1 dries, -2 m), "scale"
     and the Esri geometry; hazards as {"x", "y", "kind", "depth"} (depth None when unknown), from
     soundings, rocks, wrecks and obstructions (points; obstruction and wreck areas count as
-    depth areas without a known safe depth)."""
+    depth areas without a known safe depth). Each tile is read once per run (_tile_depth_objects)."""
     from concurrent.futures import ThreadPoolExecutor
     keys = tiles_for_box(south, west, north, east)
-    jobs = [(k, L) for k in keys for L in (LAYER_DEPTHS, LAYER_HAZARDS)]
     with ThreadPoolExecutor(max_workers=3) as ex:
-        got = list(ex.map(lambda j: tile_objects(j[0][0], j[0][1], j[1]), jobs))
+        got = list(ex.map(_tile_depth_objects, keys))
     seen, areas, hz = set(), [], []
     for res in got:
-        for x in res:
-            a, g = x["attributes"], x["geometry"]
-            t = a.get("objectType")
-            key = (t, a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
-                   json.dumps(g, sort_keys=True)[:200])
+        for key, kind, obj in res:
             if key in seen:
                 continue
             seen.add(key)
-            if t in ("DEPARE", "DRGARE") and g.get("rings"):
-                d1 = _num(a.get("DRVAL1"))
-                d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
-                d2 = _num(a.get("DRVAL2"))
-                areas.append({"d1": d1, "d2": d1 if d2 is None else d2, "scale": _scale(x), "geometry": g})
-            elif t in ("OBSTRN", "WRECKS") and g.get("rings"):
-                v = _num(a.get("VALSOU"))
-                areas.append({"d1": -2.0 if v is None else v, "d2": -2.0 if v is None else v, "scale": 0,
-                              "geometry": g, "hazard_area": True})
-            elif t == "SOUNDG":
-                pts = g.get("points") or ([[g["x"], g["y"], g.get("z")]] if "x" in g else [])
-                for p in pts:
-                    z = p[2] if len(p) > 2 and p[2] is not None else _num(a.get("Depth") or a.get("VALSOU"))
-                    if z is not None:
-                        hz.append({"x": p[0], "y": p[1], "kind": "sounding", "depth": z})
-            elif t in ("UWTROC", "WRECKS", "OBSTRN") and "x" in g:
-                hz.append({"x": g["x"], "y": g["y"], "kind": {"UWTROC": "rock", "WRECKS": "wreck"}.get(t, "obstruction"),
-                           "depth": _num(a.get("VALSOU")), "name": a.get("OBJNAM") or ""})
+            if kind == "area":
+                areas.append(obj)
+            else:
+                hz.extend(obj)
     return areas, hz
 
 
@@ -488,33 +508,81 @@ def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int,
     return out, hz
 
 
+def _area_edges(a: dict):
+    """(box (s, w, n, e), x1, y1, x2, y2 arrays of every ring edge) of a depth area, made once."""
+    e = a.get("_edges")
+    if e is None:
+        import numpy as np
+        x1, y1, x2, y2 = [], [], [], []
+        for ring in a["geometry"]["rings"]:
+            r = np.asarray(ring, dtype=float)[:, :2]
+            if len(r) < 2:
+                continue
+            x1.append(r[:-1, 0]); y1.append(r[:-1, 1]); x2.append(r[1:, 0]); y2.append(r[1:, 1])
+        if x1:
+            x1, y1, x2, y2 = (np.concatenate(v) for v in (x1, y1, x2, y2))
+            box = (float(min(y1.min(), y2.min())), float(min(x1.min(), x2.min())),
+                   float(max(y1.max(), y2.max())), float(max(x1.max(), x2.max())))
+        else:
+            box = None
+        e = a["_edges"] = (box, x1, y1, x2, y2)
+    return e
+
+
+def _in_area(lat, lon, edges) -> "object":
+    """Even-odd test of many points against one area's edges, as common.point_in_rings."""
+    import numpy as np
+    _, x1, y1, x2, y2 = edges
+    # only an edge whose latitude span reaches the points' can cross a ray from them
+    keep = (np.minimum(y1, y2) <= lat.max()) & (np.maximum(y1, y2) > lat.min())
+    x1, y1, x2, y2 = x1[keep], y1[keep], x2[keep], y2[keep]
+    inside = np.zeros(len(lat), dtype=bool)
+    if not len(x1):
+        return inside
+    step = max(1, 2_000_000 // max(1, len(x1)))          # points per chunk, to bound memory
+    for i in range(0, len(lat), step):
+        py, px = lat[i:i + step, None], lon[i:i + step, None]
+        crosses = (y1 > py) != (y2 > py)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xi = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+        inside[i:i + step] = (np.count_nonzero(crosses & (px < xi), axis=1) % 2) == 1
+    return inside
+
+
 def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=None) -> list[tuple[int, float, float]]:
     """(class, d1, d2) of the most detailed Canadian depth area at each point (class D_NONE where
-    none: no Canadian depth area, or land)."""
-    from .common import point_in_rings
+    none: no Canadian depth area, or land). In numpy: the areas in order of scale (a stable sort,
+    so of two at one scale the first listed wins, as before), each tested only on the points in
+    its box still without an area."""
+    import numpy as np
     if not pts:
         return []
     la, lo = [p[0] for p in pts], [p[1] for p in pts]
     areas, _ = objects if objects is not None else depth_objects(min(la), min(lo), max(la), max(lo))
-    boxes = []
-    for a in areas:
-        if a.get("hazard_area"):
+    lat, lon = np.array(la, dtype=float), np.array(lo, dtype=float)
+    best = [None] * len(pts)
+    free = np.ones(len(pts), dtype=bool)
+    for a in sorted((a for a in areas if not a.get("hazard_area")), key=lambda a: a["scale"]):
+        if not free.any():
+            break
+        e = _area_edges(a)
+        if e[0] is None:
             continue
-        xs = [q[0] for r in a["geometry"]["rings"] for q in r]
-        ys = [q[1] for r in a["geometry"]["rings"] for q in r]
-        boxes.append((min(ys), min(xs), max(ys), max(xs), a))
+        s, w, n, east = e[0]
+        idx = np.nonzero(free & (lat >= s) & (lat <= n) & (lon >= w) & (lon <= east))[0]
+        if not len(idx):
+            continue
+        hit = idx[_in_area(lat[idx], lon[idx], e)]
+        for i in hit:
+            best[i] = a
+        free[hit] = False
     out = []
-    for y, x in pts:
-        best = None
-        for s, w, n, e, a in boxes:
-            if s <= y <= n and w <= x <= e and (best is None or a["scale"] < best["scale"]) \
-                    and point_in_rings(y, x, a["geometry"]["rings"]):
-                best = a
-        if best is None:
+    for b in best:
+        if b is None:
             out.append((D_NONE, float("nan"), float("nan")))
         else:
-            k = D_OPEN if best["d1"] >= min_m - 1e-6 else D_SHOAL if best["d2"] <= min_m + 1e-6 else D_BAND
-            out.append((k, best["d1"], best["d2"]))
+            k = D_OPEN if b["d1"] >= min_m - 1e-6 else D_SHOAL if b["d2"] <= min_m + 1e-6 else D_BAND
+            out.append((k, b["d1"], b["d2"]))
     return out
 
 

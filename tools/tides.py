@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import argparse
 import math
-import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .common import (utf8_console, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
+from .services import COOPS
 from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
 
 
@@ -66,17 +66,10 @@ _hilo: dict[tuple[str, str], list[tuple[datetime, float]]] = {}
 
 
 def _noaa(sid: str, day: datetime, interval: str) -> list[tuple[datetime, float]]:
-    """Predictions in ft above MLLW for 48 h. The API now and then answers a valid request with
-    "No Predictions data was found" and serves it on the next try, so it is asked up to 3 times."""
-    for attempt in range(3):
-        d = prediction_json(NOAA_DATA, {"station": sid, "product": "predictions", "datum": "MLLW", "time_zone": "gmt",
-                                  "units": "english", "format": "json", "interval": interval,
-                                  "begin_date": day.strftime("%Y%m%d %H:%M"), "range": "48"})
-        if "error" not in d:
-            break
-        time.sleep(2 * (attempt + 1))
-    else:
-        raise LookupError(f"NOAA station {sid}: " + d["error"].get("message", "no data"))
+    """Predictions in ft above MLLW for 48 h (asked again on a spurious "No Predictions": services.CoopsApi)."""
+    d = COOPS.predictions(NOAA_DATA, {"station": sid, "product": "predictions", "datum": "MLLW", "time_zone": "gmt",
+                                      "units": "english", "format": "json", "interval": interval,
+                                      "begin_date": day.strftime("%Y%m%d %H:%M"), "range": "48"}, f"NOAA station {sid}")
     return [(datetime.strptime(r["t"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC), float(r["v"])) for r in d["predictions"]]
 
 

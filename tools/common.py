@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,41 +27,68 @@ USER_AGENT = "RoutePlanner/1.0"
 
 # ---------------------------------------------------------------- HTTP
 
-# Requests in flight per server, at most: keeps parallel work (threads) from sending bursts that
-# the server answers with 429 Too Many Requests or 503 Server Busy. Other hosts: DEFAULT_PER_HOST.
-PER_HOST = {
-    "api.open-meteo.com": 2, "historical-forecast-api.open-meteo.com": 2,
-    "gis.charttools.noaa.gov": 8, "opendap.co-ops.nos.noaa.gov": 4,
-    "api.tidesandcurrents.noaa.gov": 4, "api-iwls.dfo-mpo.gc.ca": 2, "egisp.dfo-mpo.gc.ca": 2,
-    "nonna-geoserver.data.chs-shc.ca": 1,
-}
-DEFAULT_PER_HOST = 6
-# Least seconds between the starts of two requests to a host. The Canadian (DFO/CHS) servers stop
-# answering this computer, for hours, after a few hundred requests in a minute or two; NOAA's chart
-# server reset connections twice on 2026-12-17 at up to 306 a minute.
-HOST_INTERVAL_S = {"gis.charttools.noaa.gov": 0.25, "egisp.dfo-mpo.gc.ca": 0.5, "nonna-geoserver.data.chs-shc.ca": 1.0, "api-iwls.dfo-mpo.gc.ca": 0.25}
+class Service:
+    """What the shared web code (http_bytes) needs to know about one server: how many requests at
+    once, the least time between two, how many tries, the least wait after a 429, the windows of its
+    request limit and what a request counts as there, and whether its failures are logged. The
+    defaults suit a server with no known limit. tools/services.py has a subclass for each server
+    with a limit or a quirk of its own, its numbers taken from datasources.md ("Request limit"):
+    change both together. The quirks (a server that answers a good request with an error now and
+    then, a blank image, a mirror) are methods of that subclass, used by the tools that ask it."""
+    hosts: tuple[str, ...] = ()
+    name = "other servers"
+    at_once = 6               # requests in flight at once (threads), the rest wait their turn
+    interval_s = 0.0          # least seconds between the starts of two requests of a run
+    tries = 2                 # tries per request at most (fewer where a server asks for retries far apart)
+    retry_wait_s = 0.0        # least wait before asking again after 429
+    windows: tuple[tuple[float, float], ...] = ()   # (at most N, within so many seconds), counted across runs
+    watched = False           # failures and refusals logged in SERVICE_LOG with the requests before
+
+    def cost(self, url: str) -> float:
+        """What one request counts as in the windows."""
+        return 1.0
+
+
+_services: dict[str, Service] = {}
+_default_service = Service()
+_services_loaded = False
+
+
+def register(svc: Service) -> Service:
+    """Make svc the settings of its hosts (tools/services.py registers one instance per server)."""
+    for h in svc.hosts:
+        _services[h] = svc
+    return svc
+
+
+def service(host_or_url: str) -> Service:
+    """The settings of a server, by host or address."""
+    global _services_loaded
+    if not _services_loaded:
+        _services_loaded = True
+        from . import services  # noqa: F401  (registers the servers)
+    host = urllib.parse.urlsplit(host_or_url).hostname if "/" in host_or_url else host_or_url
+    return _services.get(host or "", _default_service)
+
+
 _host_last: dict[str, float] = {}
 _host_slots: dict[str, "threading.BoundedSemaphore"] = {}
-_host_lock = None
+_host_lock = threading.Lock()
 
 
 def _slot(url: str):
     """The semaphore that limits parallel requests to url's host."""
-    import threading
-    global _host_lock
-    if _host_lock is None:
-        _host_lock = threading.Lock()
     host = urllib.parse.urlsplit(url).hostname or ""
     with _host_lock:
         if host not in _host_slots:
-            _host_slots[host] = threading.BoundedSemaphore(PER_HOST.get(host, DEFAULT_PER_HOST))
+            _host_slots[host] = threading.BoundedSemaphore(service(host).at_once)
         return _host_slots[host]
 
 
 def _pace(url: str) -> None:
-    """Wait until HOST_INTERVAL_S has passed since the last request to url's host began."""
+    """Wait until the server's interval_s has passed since the last request to it began."""
     host = urllib.parse.urlsplit(url).hostname or ""
-    gap = HOST_INTERVAL_S.get(host)
+    gap = service(host).interval_s
     if not gap:
         return
     while True:
@@ -70,6 +99,83 @@ def _pace(url: str) -> None:
                 _host_last[host] = now
                 return
         time.sleep(due - now)
+
+
+# The windows of the request limits (Service.windows) are counted in REQUEST_LOG (local only), which
+# every run on this computer shares, so two plans at once, or one right after another, stay within
+# them together; interval_s spaces the requests of one run, the windows hold the totals. A request
+# whose window would need more than WINDOW_MAX_WAIT_S of waiting (an hour's or a day's allowance used
+# up) is not sent: QuotaUsed says when the allowance frees again.
+WINDOW_MAX_WAIT_S = 90.0
+REQUEST_LOG = CACHE_DIR / "request_log.sqlite"
+
+
+class QuotaUsed(RuntimeError):
+    """A server's allowance (datasources.md) is used up for longer than a run can wait."""
+    free_at = ""
+
+
+_log_db = None
+_log_lock = threading.Lock()
+_log_broken = False
+
+
+def _window_wait(host: str, windows, cost: float) -> None:
+    """Wait until a request of this cost keeps every window of the host; then count it. Raises
+    QuotaUsed when that would take longer than WINDOW_MAX_WAIT_S. If the count file can't be used,
+    says so once and counts nothing (the run's own spacing still applies)."""
+    import sqlite3
+    global _log_db, _log_broken
+    longest = max(w for _, w in windows)
+    while True:
+        with _log_lock:
+            if _log_broken:
+                return
+            try:
+                if _log_db is None:
+                    REQUEST_LOG.parent.mkdir(parents=True, exist_ok=True)
+                    _log_db = sqlite3.connect(REQUEST_LOG, timeout=30, check_same_thread=False, isolation_level=None)
+                    _log_db.execute("CREATE TABLE IF NOT EXISTS hits (host TEXT, t REAL, n REAL)")
+                    _log_db.execute("CREATE INDEX IF NOT EXISTS hits_host_t ON hits (host, t)")
+                db = _log_db
+                db.execute("BEGIN IMMEDIATE")            # one run at a time reads and adds: the count is shared
+                now = time.time()
+                db.execute("DELETE FROM hits WHERE host = ? AND t < ?", (host, now - longest))
+                wait = 0.0
+                for limit, span in windows:
+                    rows = db.execute("SELECT t, n FROM hits WHERE host = ? AND t >= ? ORDER BY t",
+                                      (host, now - span)).fetchall()
+                    used = sum(n for _, n in rows)
+                    if used + cost > limit:
+                        free = used + cost - limit       # the oldest requests must leave the window
+                        for t, n in rows:
+                            free -= n
+                            if free <= 0:
+                                wait = max(wait, t + span - now + 0.05)
+                                break
+                        else:
+                            wait = max(wait, span)       # a single request costs more than the window holds
+                if wait <= 0:
+                    db.execute("INSERT INTO hits VALUES (?, ?, ?)", (host, now, cost))
+                db.execute("COMMIT")
+            except sqlite3.Error as e:
+                try:
+                    _log_db.execute("ROLLBACK")
+                except Exception:
+                    pass
+                _log_broken = True
+                import sys
+                print(f"request count file not usable ({e}): requests are spaced within this run only", file=sys.stderr)
+                return
+        if wait <= 0:
+            return
+        if wait > WINDOW_MAX_WAIT_S:
+            when = datetime.fromtimestamp(time.time() + wait, LOCAL_TZ).strftime("%H:%M")
+            e = QuotaUsed(f"{host}: its allowance of requests is used up (datasources.md); "
+                          f"free again at about {when}")
+            e.free_at = when
+            raise e
+        time.sleep(wait)
 
 
 def retry_after(value: str | None) -> float:
@@ -104,7 +210,6 @@ _host_down: dict[str, str] = {}
 # request to them is timed, and SERVICE_LOG (local only) gets a line when one of them fails or
 # refuses (with the requests sent to it in the minutes before) and, at the end of each run that
 # asked them anything, the run's count and its busiest minute.
-WATCHED_HOSTS = ("egisp.dfo-mpo.gc.ca", "nonna-geoserver.data.chs-shc.ca", "api-iwls.dfo-mpo.gc.ca")
 SERVICE_LOG = CACHE_DIR / "service_log.txt"
 _requests: dict[str, list[float]] = {}
 _logged_down: set[str] = set()
@@ -126,7 +231,7 @@ def _recent(host: str) -> str:
 
 
 def _note_failure(host: str, what: str) -> None:
-    if host in WATCHED_HOSTS:
+    if service(host).watched:
         _log_service(f"{host}: {what}; requests before: {_recent(host)}")
 
 
@@ -263,12 +368,13 @@ def _use_proxy() -> bool:
     return _proxied
 
 
-def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3,
+def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2,
                post: bool = False) -> bytes:
     """GET (or form POST) a URL and return the body, on a kept-alive connection to the server.
-    At most PER_HOST requests run at once per server; the rest wait their turn. Retries on
+    At most its Service.at_once requests run at once per server; the rest wait their turn. Retries on
     network errors and 5xx; on 429 (too many requests) and 503 (server busy) waits as long as the
-    server's Retry-After asks, else 5, 10 s. After HOST_DOWN_AFTER failed connections in a row
+    server's Retry-After asks, else 5, 10 s (the server's Service settings: at least its retry_wait_s, at most
+    its tries, its windows and interval_s). After HOST_DOWN_AFTER failed connections in a row
     to a server, raises RuntimeError at once for every request to it in the rest of the run."""
     import http.client
     body = None
@@ -281,6 +387,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
     last: Exception | None = None
     slot = _slot(url)
     host = urllib.parse.urlsplit(url).hostname or ""
+    svc = service(host)
+    retries = min(retries, svc.tries)
     for attempt in range(retries):
         if host in _host_down:
             raise RuntimeError(f"{host} not answering: {_host_down[host]}")
@@ -288,8 +396,10 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
             with slot:
                 if host in _host_down:
                     raise RuntimeError(f"{host} not answering: {_host_down[host]}")
+                if svc.windows:
+                    _window_wait(host, svc.windows, svc.cost(url))
                 _pace(url)
-                if host in WATCHED_HOSTS:
+                if svc.watched:
                     _requests.setdefault(host, []).append(time.time())
                 if _use_proxy():
                     req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
@@ -316,7 +426,7 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
                 _note_failure(host, f"HTTP {e.code}")
             if e.code in (429, 503) and attempt < retries - 1:
                 wait = retry_after(e.headers.get("Retry-After"))
-                time.sleep(min(60.0, wait or 5.0 * (attempt + 1)))
+                time.sleep(min(60.0, max(wait or 5.0 * (attempt + 1), svc.retry_wait_s)))
                 last = e
                 continue
             if e.code < 500:
@@ -324,7 +434,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
             last = e
         except (OSError, http.client.HTTPException) as e:   # URLError, timeouts, resets, DNS, TLS
             last = e
-        time.sleep(1.5 * (attempt + 1))
+        if attempt < retries - 1:                     # no wait after the last try
+            time.sleep(1.5 * (attempt + 1))
     _note_failure(host, f"failed after {retries} tries ({type(last).__name__}: {str(last)[:80]})")
     raise RuntimeError(f"GET failed after {retries} tries: {url}") from last
 
@@ -334,12 +445,16 @@ def http_head(url: str, timeout: float = 30) -> dict:
     of a PDF, to see whether it changed without downloading it."""
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
     with _slot(url):
+        host = urllib.parse.urlsplit(url).hostname or ""
+        svc = service(host)
+        if svc.windows:
+            _window_wait(host, svc.windows, svc.cost(url))
         _pace(url)
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return dict(r.headers.items())
 
 
-def http_json(url: str, params: dict | None = None, timeout: float = 60, post: bool = False, retries: int = 3):
+def http_json(url: str, params: dict | None = None, timeout: float = 60, post: bool = False, retries: int = 2):
     return json.loads(http_bytes(url, params, timeout, retries, post=post))
 
 
@@ -410,6 +525,49 @@ SOURCES = {
     "leaflet/": "Leaflet 1.9.4, npm package (registry.npmjs.org/leaflet)",
 }
 STALE_NOTES: list[str] = []      # families due that are refreshed by a command, not during a plan (for the plan's notes)
+_stale: dict[str, dict] = {}     # what -> {fetched, server}: kept data used past its refresh because the server did not answer
+STALE_USED = 0                   # how many times; a path-finder tile painted from such data is not kept
+
+
+def stale_used(what: str, fetched: float | None, server: str) -> None:
+    """Data due to be fetched again whose server did not answer was used as kept (the plan goes on with
+    it): one warning per kind of data (stale_warnings), with the oldest fetch date used."""
+    global STALE_USED
+    with _cycle_lock:
+        STALE_USED += 1
+        server = server.split(" (")[0]                 # "NOAA chart server (ENC Direct, …)": the name only
+        e = _stale.setdefault(what, {"fetched": fetched, "server": server, "said": None})
+        if fetched is not None and (e["fetched"] is None or fetched < e["fetched"]):
+            e["fetched"] = fetched
+        first = e.get("said") is None
+        e["said"] = True
+    if first:
+        print(f"{server} did not answer: {what} used as kept on this computer, though due to be fetched again",
+              file=sys.stderr)
+
+
+def stale_warnings() -> list[str]:
+    """For the plan's warnings: each kind of kept data used past its refresh, with when it was fetched."""
+    out = []
+    for what, e in sorted(_stale.items()):
+        when = f" (fetched {time.strftime('%Y-%m-%d', time.localtime(e['fetched']))})" if e["fetched"] else ""
+        out.append(f"Out-of-date data used{when}: {what} were due to be fetched again, but the {e['server']} did not "
+                   f"answer, so this plan used the copy kept on this computer. Plan again once it answers.")
+    return out
+
+
+def _family_words(key: str, url: str) -> tuple[str, str]:
+    """(what, server) in plain words for a family of FAMILIES / SOURCES, else from the address."""
+    src = SOURCES.get(key, "")
+    if ": " in src:
+        server, what = src.split(": ", 1)
+        return what, server.split(" (")[0]
+    return key, service(url).name if url else "the server"
+
+
+# folders of stored_json answers: (what they hold, in plain words)
+STORED_WHAT = {"enc": "the NOAA chart answers (depths, land, hazards)", "predictions": "tide and current predictions",
+               "chs": "the Canadian chart answers (depths, hazards, names)"}
 _cycle: dict | None = None
 _cycle_changes: dict[str, dict] = {}         # this run's family entries, applied to the file on disk
 _cycle_lock = threading.RLock()
@@ -618,7 +776,17 @@ def cached_json(name: str, url: str, params: dict | None = None, max_age_days: f
         data = json.loads(path.read_text(encoding="utf-8"))
         _json_mem[name] = (mtime, data)
         return data
-    data = http_json(url, params)
+    try:
+        data = http_json(url, params)
+    except Exception:
+        if not path.exists():
+            raise
+        f = family_of(path)                          # due, and its server does not answer: the copy kept
+        what, server = _family_words(f[0] if f else name, url)
+        stale_used(what, fetched_at(path), server)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        _json_mem[name] = (path.stat().st_mtime, data)
+        return data
     path.write_text(json.dumps(data), encoding="utf-8")
     record_fetch(path, max_age_days)
     _json_mem[name] = (path.stat().st_mtime, data)
@@ -644,12 +812,16 @@ def _key_lock(key: str):
         return _key_locks.setdefault(key, threading.Lock())
 
 
+STORED_KEEP = 2      # stored_json answers past their age are kept this many times longer, to fall back on
+
+
 def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float = 60,
                 post: bool = False, fresh=None):
     """Fetch JSON and keep the answer in folder, one file per query (named by a hash of it), reused
     for max_age_days, or, with fresh (fetch time in epoch s -> bool), while fresh says so, within
-    max_age_days. Error answers ({"error": ...}) are not kept. Files older than max_age_days are
-    deleted on the first call of a run for that folder."""
+    max_age_days. Error answers ({"error": ...}) are not kept. An answer due to be fetched again whose
+    server does not answer is used as kept, with a warning for the plan (stale_used); so files are
+    deleted, on the first call of a run for that folder, only at STORED_KEEP times max_age_days."""
     import hashlib
     key = hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
     with _key_lock(key):
@@ -665,7 +837,7 @@ def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fr
                 folder.mkdir(parents=True, exist_ok=True)
                 for f in folder.glob("*.json"):
                     try:
-                        if now - f.stat().st_mtime > max_age_days * 86400:
+                        if now - f.stat().st_mtime > STORED_KEEP * max_age_days * 86400:
                             f.unlink()
                     except OSError:
                         pass
@@ -677,7 +849,13 @@ def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fr
             return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    data = http_json(url, params, timeout, post=post)
+    try:
+        data = http_json(url, params, timeout, post=post)
+    except Exception:
+        old = stored_old(url, params, folder, key)
+        if old is None:
+            raise
+        return old
     if not (isinstance(data, dict) and "error" in data):
         tmp = path.with_suffix(f".{os.getpid()}.{id(data)}.tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
@@ -688,13 +866,28 @@ def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fr
     return data
 
 
+def stored_old(url: str, params: dict, folder: Path, key: str | None = None):
+    """The answer kept for this query though due to be fetched again (its server did not answer, or
+    kept answering with an error), recorded by stale_used; None if there is none."""
+    import hashlib
+    key = key or hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
+    path = folder / f"{key}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        mt = path.stat().st_mtime
+    except (OSError, ValueError):
+        return None
+    stale_used(STORED_WHAT.get(folder.name, f"the answers kept in .cache/{folder.name}/"), mt, service(url).name)
+    return data
+
+
 FORECAST_CACHE = CACHE_DIR / "forecast"     # wind, NWS point forecasts, SSCOFS catalog: local only (in .gitignore)
 FORECAST_MAX_AGE_MIN = 30                  # a replan within this time reuses the answers (new runs come hourly at most)
 FORECAST_FRESH = False                     # route.py --fresh: fetch everything again
 _forecast_times: list[float] = []          # when each forecast answer used in this run was fetched (epoch s)
 
 
-def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3, ok=None) -> bytes:
+def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2, ok=None) -> bytes:
     """GET a forecast and keep the answer FORECAST_MAX_AGE_MIN in .cache/forecast/, so planning the same
     passage again soon after (another departure, a changed waypoint) asks nothing again. ok(body) -> bool:
     an answer that fails it is returned but not kept. The fetch time of every answer used is recorded
@@ -738,7 +931,7 @@ def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, re
         return body
 
 
-def forecast_json(url: str, params: dict | None = None, timeout: float = 60, retries: int = 3):
+def forecast_json(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2):
     def ok(b):
         try:
             d = json.loads(b)
@@ -751,26 +944,6 @@ def forecast_json(url: str, params: dict | None = None, timeout: float = 60, ret
 def forecast_retrieved() -> datetime | None:
     """The fetch time of the oldest forecast answer used in this run, None if none was used."""
     return datetime.fromtimestamp(min(_forecast_times), UTC) if _forecast_times else None
-
-
-ENC_TRIES = 3                     # ENC Direct now and then answers a valid query with "Failed to execute query"
-
-
-def enc_json(url: str, params: dict, timeout: float = 60) -> dict:
-    """POST a NOAA ENC Direct query, keeping the answer in .cache/enc/ until a chart cell covering
-    the query's box changes (tools/encupdates.py), at most ENC_MAX_AGE_DAYS.
-    Repeated queries (the same leg, the same chart tile) are then read from disk. The server
-    sometimes answers a valid query with an error (400 "Failed to execute query", a different
-    layer each time, the same query working seconds later): asked up to ENC_TRIES times, 2, 4, 6, 8 s apart."""
-    from . import encupdates
-    box = encupdates.query_box(params)
-    for attempt in range(ENC_TRIES):
-        d = stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True,
-                        fresh=lambda mt: encupdates.fresh(mt, box))
-        if not (isinstance(d, dict) and "error" in d) or attempt == ENC_TRIES - 1:
-            return d
-        time.sleep(2.0 * (attempt + 1))
-    return d
 
 
 def prediction_json(url: str, params: dict, timeout: float = 60):
@@ -891,6 +1064,51 @@ def nearest(items, lat: float, lon: float, key_lat="lat", key_lon="lng", limit: 
     """Items (dicts) sorted by distance to lat/lon; returns [(distance_m, item), ...]."""
     scored = sorted(((distance_m(lat, lon, it[key_lat], it[key_lon]), it) for it in items), key=lambda x: x[0])
     return scored[:limit]
+
+
+# ---------------------------------------------------------------- web pages
+
+class HtmlText(HTMLParser):
+    """The visible text of a web page, read with Python's HTML parser rather than patterns: a page's
+    loose markup (an end tag written "</script >", a comment holding a tag) slips past a pattern but
+    not past the parser, which reads it as a browser does. The text of `skip` elements (scripts,
+    styles …) is left out; a tag in `breaks` starts a new line, any other tag is a space (with
+    breaks None, every tag starts and ends a line). Entities are decoded; comments are dropped."""
+    SKIP = ("script", "style", "noscript", "svg", "template")
+
+    def __init__(self, skip=SKIP, breaks=None):
+        super().__init__(convert_charrefs=True)
+        self.skip, self.breaks = set(skip), None if breaks is None else set(breaks)
+        self.depth: dict[str, int] = {}
+        self.out: list[str] = []
+
+    def inside(self, *tags) -> bool:
+        return any(self.depth.get(t) for t in (tags or self.skip))
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.skip:
+            self.depth[tag] = self.depth.get(tag, 0) + 1
+        self.out.append("\n" if self.breaks is None or tag in self.breaks else " ")
+
+    def handle_endtag(self, tag):
+        if self.depth.get(tag):
+            self.depth[tag] -= 1
+        self.out.append("\n" if self.breaks is None else " ")
+
+    def handle_data(self, data):
+        if not self.inside():
+            self.out.append(data)
+
+    def text(self) -> str:
+        return "".join(self.out).replace("\xa0", " ")
+
+
+def html_text(doc: str, skip=HtmlText.SKIP, breaks=None) -> str:
+    """The visible text of an HTML document (see HtmlText)."""
+    p = HtmlText(skip, breaks)
+    p.feed(doc)
+    p.close()
+    return p.text()
 
 
 # ---------------------------------------------------------------- output

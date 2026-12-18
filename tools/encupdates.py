@@ -33,7 +33,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .common import ENC_CACHE, http_bytes, http_json
+from .common import ENC_CACHE, http_bytes
 
 CATALOG_URL = "https://charts.noaa.gov/ENCs/ENCProdCat.xml"
 STATE_FILE = ENC_CACHE / "updates.json"
@@ -111,10 +111,11 @@ def _counts() -> dict[str, int]:
 
     def count(job):
         svc, k, lid = job
-        d = http_json(f"{depth.ENC}/{svc}/MapServer/{lid}/query",
-                      {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
-                       "spatialRel": "esriSpatialRelIntersects", "returnCountOnly": "true", "f": "json"},
-                      timeout=60, post=True)
+        from .services import NOAA_CHARTS
+        d = NOAA_CHARTS.answer(f"{depth.ENC}/{svc}/MapServer/{lid}/query",
+                               {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+                                "spatialRel": "esriSpatialRelIntersects", "returnCountOnly": "true", "f": "json"},
+                               timeout=60)
         if "count" not in d:
             raise RuntimeError(f"{svc}/{k}: {str(d)[:120]}")
         return f"{svc}|{k}", int(d["count"])

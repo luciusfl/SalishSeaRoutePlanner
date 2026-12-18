@@ -37,6 +37,7 @@ from pathlib import Path
 from . import wind as wind_mod
 from .common import (CACHE_DIR, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, osm_link,
                      utf8_console)
+from .services import NOAA_CHARTS, blank_image
 
 LEAFLET_VERSION = "1.9.4"
 LEAFLET_TGZ = f"https://registry.npmjs.org/leaflet/-/leaflet-{LEAFLET_VERSION}.tgz"
@@ -87,16 +88,6 @@ def _merc(lat: float, lon: float) -> tuple[float, float]:
 
 def _unmerc(x: float, y: float) -> tuple[float, float]:
     return math.degrees(2 * math.atan(math.exp(y / 6378137)) - math.pi / 2), x * 180 / 20037508.342789
-
-
-def _blank(png: bytes) -> bool:
-    """True for a chart image that is almost all one dark colour (a failed render)."""
-    try:
-        from PIL import Image
-    except ImportError:
-        return False
-    hist = Image.open(io.BytesIO(png)).convert("L").resize((64, 64)).histogram()
-    return sum(hist[:24]) > 0.6 * sum(hist)
 
 
 CANADA_CELL_PX = 6           # the Canadian-chart mask is worked out every ... px, then scaled up
@@ -165,7 +156,7 @@ def _with_canada(png: bytes, bbox_merc, w: int, h: int) -> bytes:
         else:
             ca = http_bytes(f"{MCS}/export", q, timeout=180)
             CHS_USED["metres"] = True
-        if not ca.startswith(b"\x89PNG") or _blank(ca):
+        if not ca.startswith(b"\x89PNG") or blank_image(ca):
             return png
         us = np.array(Image.open(io.BytesIO(png)).convert("RGB"))
         cn = np.array(Image.open(io.BytesIO(ca)).convert("RGB").resize((us.shape[1], us.shape[0])))
@@ -196,17 +187,9 @@ def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict
 
     def fetch(job):
         (a, b, c, d), size = job
-        # the server now and then sends back an all-black image (seen on a busy evening): fetch again
-        for attempt in range(3):
-            q = {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857, "size": size,
-                 "format": "png8", "transparent": "false", "f": "image"}
-            if attempt:
-                q["_try"] = attempt          # a new address, so no cache in between returns the same image
-            img = http_bytes(MCS_EXPORT, q, timeout=180)
-            if img.startswith(b"\x89PNG") and not _blank(img):
-                break
-            time.sleep(3 * (attempt + 1))
-        else:
+        img = NOAA_CHARTS.image(MCS_EXPORT, {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857,
+                                             "size": size, "format": "png8", "transparent": "false", "f": "image"})
+        if img is None:
             return None
         img = _with_canada(img, (a, b, c, d), *map(int, size.split(",")))
         s, w = _unmerc(a, b)
@@ -383,16 +366,9 @@ def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
     """One NOAA chart image of a Web Mercator box at w x h px (PIL image), or None."""
     from PIL import Image
     a, b, c, d = bbox_merc
-    for attempt in range(3):
-        q = {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857, "size": f"{w},{h}",
-             "format": "png8", "transparent": "false", "f": "image"}
-        if attempt:
-            q["_try"] = attempt
-        img = http_bytes(MCS_EXPORT, q, timeout=180)
-        if img.startswith(b"\x89PNG") and not _blank(img):
-            return Image.open(io.BytesIO(_with_canada(img, bbox_merc, w, h))).convert("RGB")
-        time.sleep(3 * (attempt + 1))
-    return None
+    img = NOAA_CHARTS.image(MCS_EXPORT, {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857,
+                                         "size": f"{w},{h}", "format": "png8", "transparent": "false", "f": "image"})
+    return Image.open(io.BytesIO(_with_canada(img, bbox_merc, w, h))).convert("RGB") if img else None
 
 
 def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) -> None:
@@ -741,6 +717,9 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                              f"{' ' + _e(m['name']) if m.get('name') else ''}</a></li>" for m in marine)
                    + "</ul></section>") if marine else ""
     br = route.get("bridges")
+    if br:                                     # only the crossings worth a look, also on a rebuild of an older track
+        from .route import shown_bridges
+        br = shown_bridges(br)
     br_html = ""
     if br:                                     # no section when the route crosses no bridge or cable
         ft = lambda v, sign=False: (f"{v:+.1f} ft" if sign else f"{v:.1f} ft") if v is not None else "–"

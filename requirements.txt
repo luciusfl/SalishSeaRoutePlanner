@@ -5,3 +5,4 @@ openpyxl
 Pillow
 pypdf
 pygeomag
+py-spy

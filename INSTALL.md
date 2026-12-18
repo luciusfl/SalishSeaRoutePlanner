@@ -1,6 +1,6 @@
 # Installing the Salish Sea Route Planner
 
-This sets up the planner on your computer, once. It takes a few minutes, plus the time the planner then needs to fill its local caches (see the last step).
+This sets up the planner on your computer, once. It takes about half an hour, most of it the planner fetching the charts while you wait (step 4).
 
 ## What you need
 - **A Mac or Windows computer** with an internet connection.
@@ -42,14 +42,14 @@ In the Claude app, start Claude Code and choose the *SalishSeaRoutePlanner* fold
 ## 4. Let Claude install the rest
 Type:
 
-> Install Python and all dependencies to run the Salish Sea route planner.
+> Install the Salish Sea Route Planner
 
-Claude checks for Python 3.13 or newer and installs it if needed, installs the program libraries the planner uses, checks that Edge or Chrome is there, and makes a short test plan. It asks you before it installs anything; say yes.
+Claude checks for Python 3.13 or newer and installs it if needed, installs the program libraries the planner uses, and checks that Edge or Chrome is there. It asks you before it installs anything; say yes. Then it fetches the charts of the whole Salish Sea, US and Canadian, and prepares them for the route finder, which takes about 15 to 30 minutes, and makes a short test plan.
 
-## 5. The local caches: the first plans take longer
-The download holds only what can't be fetched again quickly. Everything else the planner fetches from NOAA, Environment Canada and the other sources the first time it needs it, and keeps on your computer: the chart data for the depth checks, the route finder's chart grid, depth grids, tide and current predictions, the Coast Pilot and the Canadian Sailing Directions.
+## 5. The local caches: the first plans take a little longer
+The download holds what can't be fetched again quickly: the Coast Pilot and the Canadian Sailing Directions, the anchorages, marinas and bridges. The charts are fetched in step 4. The rest the planner fetches the first time a plan needs it and keeps on your computer: depth grids for the shallow spots of a passage, tide and current predictions, forecasts. So the first plans take a few minutes longer than later ones.
 
-Building these caches **can take hours** in all. It happens a piece at a time: the first plan in a new area waits while that area's charts are fetched and prepared, and later plans there are quick (a few minutes for a long passage). Some of the caches are fetched again after a week, as NOAA updates its charts weekly.
+When NOAA or the Canadian Hydrographic Service updates a chart, the planner fetches that chart again by itself, the next time a plan needs it.
 
 The servers are asked politely, a few requests at a time, so they don't take it for an attack. If one stops answering, the plan says what couldn't be checked; plan again later.
 

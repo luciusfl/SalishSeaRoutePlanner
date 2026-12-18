@@ -22,8 +22,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, ENC_TRIES, FT_PER_M, cached_json, distance_m, http_bytes,
-                     http_json, enc_json, osm_link, point_in_rings, points_along, stored_json, utf8_console)
+from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
+                     http_json, osm_link, point_in_rings, points_along, stored_json, utf8_console)
+from .services import NOAA_CHARTS
 from .tides import datums
 
 def min_depth_m() -> float:
@@ -112,7 +113,7 @@ def _query(svc: str, layer: int, line: dict, buffer_m: float = 0, geometry: bool
         p["outSR"] = 4326
     if buffer_m:
         p.update(distance=buffer_m, units="esriSRUnit_Meter")
-    d = enc_json(f"{ENC}/{svc}/MapServer/{layer}/query", p)
+    d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{layer}/query", p)
     if "error" in d:
         raise RuntimeError(f"{svc}/{layer}: {d['error']}")
     if geometry:
@@ -215,7 +216,7 @@ def _query_envelope(svc: str, lid: int, env: dict) -> list[dict]:
         p = {"geometry": json.dumps(env), "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
              "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
              "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
-        d = enc_json(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
         if "error" in d:
             raise RuntimeError(f"{svc}/{lid}: {d['error']}")
         fs = d.get("features", [])
@@ -341,6 +342,9 @@ def clearance_features() -> dict[tuple[str, str], list[dict]]:
             except Exception:
                 if not CLEARANCE_FILE.exists():
                     raise
+                from .common import fetched_at, stale_used
+                stale_used("the charted bridges and overhead cables (US charts)", fetched_at(CLEARANCE_FILE),
+                           "NOAA chart server")
         if data is None:
             data = json.loads(CLEARANCE_FILE.read_text(encoding="utf-8"))
         out = {(svc, key): _Layer() for svc in SCALES + ["chs"] for key in CLEARANCES}
@@ -365,27 +369,16 @@ PAGE = 1000                                          # ENC Direct's maxRecordCou
 _hazards: dict | None = None
 
 
-def _enc_answer(url: str, params: dict) -> dict:
-    """An ENC Direct query, not cached (the answer goes into the region file), asked again when
-    the server answers with an error (see common.enc_json)."""
-    for attempt in range(ENC_TRIES):
-        d = http_json(url, params, timeout=180, post=True)
-        if "error" not in d:
-            return d
-        time.sleep(2.0 * (attempt + 1))
-    raise RuntimeError(f"{url}: {d['error']}")
-
-
 def _region_features(svc: str, lid: int, fields: str, box: dict) -> list[dict]:
     """Every feature of one layer in the box: counted first, then fetched in pages of PAGE in
     parallel (ordered by OBJECTID, so the pages neither overlap nor leave gaps)."""
     url = f"{ENC}/{svc}/MapServer/{lid}/query"
     base = {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
             "spatialRel": "esriSpatialRelIntersects", "f": "json"}
-    n = _enc_answer(url, {**base, "returnCountOnly": "true"})["count"]
+    n = NOAA_CHARTS.answer(url, {**base, "returnCountOnly": "true"})["count"]
 
     def page(start):
-        d = _enc_answer(url, {**base, "outSR": 4326, "outFields": fields, "returnGeometry": "true",
+        d = NOAA_CHARTS.answer(url, {**base, "outSR": 4326, "outFields": fields, "returnGeometry": "true",
                               "orderByFields": "OBJECTID", "resultOffset": start, "resultRecordCount": PAGE})
         return d.get("features", [])
     with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
@@ -442,6 +435,9 @@ def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
             except Exception:
                 if not HAZARD_FILE.exists():
                     raise
+                from .common import stale_used
+                stale_used("the charted soundings, rocks, wrecks and obstructions (US charts)",
+                           HAZARD_FILE.stat().st_mtime, "NOAA chart server")
         if data is None:
             with gzip.open(HAZARD_FILE, "rt", encoding="utf-8") as f:
                 data = json.load(f)
@@ -779,7 +775,7 @@ def _ncei_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
         geom = {"points": [[lon, lat] for lat, lon in chunk], "spatialReference": {"wkid": 4326}}
         d = http_json(f"{NCEI}/getSamples", {"geometry": json.dumps(geom), "geometryType": "esriGeometryMultipoint",
                                              "returnFirstValueOnly": "true", "f": "json"}, post=True,
-                     timeout=NCEI_TIMEOUT_S, retries=NCEI_TRIES)
+                     timeout=NCEI_TIMEOUT_S)
         if "error" in d:                       # never stored as "no data": the caller falls back to BlueTopo
             raise RuntimeError(f"NCEI getSamples: {d['error']}")
         vals: list[float | None] = [None] * len(chunk)
@@ -805,10 +801,18 @@ def _ncei_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
 def _bluetopo_scheme() -> sqlite3.Connection:
     path = CACHE_DIR / "bluetopo_scheme.gpkg"
     if not is_fresh(path, 7):                          # age from .cache/fetch_cycle.json (the file is in git)
-        listing = http_bytes(f"{BLUETOPO_S3}/", {"list-type": "2", "prefix": "BlueTopo/_BlueTopo_Tile_Scheme/"}).decode()
-        key = sorted(re.findall(r"<Key>([^<]+\.gpkg)</Key>", listing))[-1]
+        try:
+            listing = http_bytes(f"{BLUETOPO_S3}/", {"list-type": "2", "prefix": "BlueTopo/_BlueTopo_Tile_Scheme/"}).decode()
+            key = sorted(re.findall(r"<Key>([^<]+\.gpkg)</Key>", listing))[-1]
+            body = http_bytes(f"{BLUETOPO_S3}/{key}", timeout=300)
+        except Exception:
+            if not path.exists():
+                raise
+            from .common import fetched_at, stale_used        # the scheme kept, though due
+            stale_used("the BlueTopo tile scheme", fetched_at(path), "NOAA BlueTopo store")
+            return sqlite3.connect(path)
         CACHE_DIR.mkdir(exist_ok=True)
-        path.write_bytes(http_bytes(f"{BLUETOPO_S3}/{key}", timeout=300))
+        path.write_bytes(body)
         record_fetch(path, 7)
     return sqlite3.connect(path)
 
@@ -860,8 +864,7 @@ def _bluetopo_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
     return out
 
 
-NCEI_TIMEOUT_S = 60          # a getSamples batch answers in a few seconds when the service is up
-NCEI_TRIES = 2
+NCEI_TIMEOUT_S = 60          # a getSamples batch answers in a few seconds when the service is up (tries: services.Ncei)
 _ncei_ok: bool | None = None  # None: not asked yet in this run; False: failed, BlueTopo for the rest of the run
 _ncei_lock = threading.Lock()
 
@@ -945,9 +948,26 @@ def check_leg(lat1, lon1, lat2, lon2, grid: str = "ncei", buffer_m: float = BUFF
     r = chart_check(lat1, lon1, lat2, lon2, buffer_m)
     if r.status == "UNDECIDED":
         grid_check(r, lat1, lon1, lat2, lon2, grid)
+        r = undecided_in_canada(r, lat1, lon1, lat2, lon2, buffer_m)
     elif r.status == "NO CHART DATA":
         canada_check(r, lat1, lon1, lat2, lon2, buffer_m)
     return r
+
+
+def undecided_in_canada(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
+    """A leg a NOAA chart covers only at a coarse scale (the coastal chart's 0–60 ft band off
+    Victoria) stays UNDECIDED where no depth grid reaches (NCEI and BlueTopo stop at the border):
+    decided then on the Canadian charts, if they cover it, else left as it is."""
+    if r.status != "UNDECIDED" or r.grid_min_ft_mllw is not None:
+        return r
+    c = LegCheck(**{k: (list(v) if isinstance(v, list) else v) for k, v in vars(r).items()})
+    c.status = "NO CHART DATA"
+    canada_check(c, lat1, lon1, lat2, lon2, buffer_m)
+    if c.decision_chart != "CHS" or c.status not in ("PASS", "FAIL"):
+        return r
+    c.reasons.insert(0, "the US chart's depth band spans the minimum depth and no depth grid covers the leg: "
+                        "decided on the Canadian chart")
+    return c
 
 
 def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> None:
@@ -1056,6 +1076,9 @@ def main() -> None:
     r = chart_check(a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
     if r.status == "UNDECIDED" or a.always_grid:
         grid_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.grid)
+        r = undecided_in_canada(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
+    elif r.status == "NO CHART DATA":
+        canada_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
     nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / 1852
     print(f"Leg {nm:.2f} nm: {r.status}  (depth decision from {r.decision_chart} chart)")
     for why in r.reasons:
@@ -1063,9 +1086,10 @@ def main() -> None:
     if r.shallowest_chart_m is not None:
         print(f"  shallowest chart depth band crossed starts at {_ft(r.shallowest_chart_m)}")
     if r.grid_min_ft_mllw is not None:
-        la, lo = r.grid_min_at
-        print(f"  grid minimum {r.grid_min_ft_mllw} ft MLLW: {osm_link(la, lo, 'Shallowest')}")
-        print(f"  ({r.grid_source})")
+        where = f": {osm_link(*r.grid_min_at, 'Shallowest')}" if r.grid_min_at else ""   # none from NONNA
+        print(f"  grid minimum {r.grid_min_ft_mllw} ft{' MLLW' if r.grid_min_at else ''}{where}")
+        if r.grid_source:
+            print(f"  ({r.grid_source})")
     for c in r.clearances:
         what = " ".join(x for x in (c["type"], c["name"], c["category"]) if x)
         if c["clearance_ft"] is not None:

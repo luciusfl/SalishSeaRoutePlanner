@@ -37,6 +37,36 @@ def _gates() -> list[tuple[str, str, float]]:
 
 GATES = _gates()
 
+NARROW_GATE_NM = 0.7      # a tidal gate of this radius or less is a narrow pass (wider: Admiralty Inlet, Rosario Strait …)
+_narrow: list | None = None
+
+
+def narrow_passes() -> list[dict]:
+    """The narrow passes of .cache/passes.json: each tidal gate of radius NARROW_GATE_NM or less, as
+    {name, lat, lon, radius_m} at its station, and each pass with an area (dredged channel, named
+    water), as {name, areas} (Esri rings of [lon, lat]); a pass with both gives both. There route.py
+    motors instead of tacking, and the way by water to an anchorage does not go through one the track
+    does not take (anchorages.along_route)."""
+    global _narrow
+    if _narrow is None:
+        from . import currents
+        from .common import CACHE_DIR
+        try:
+            passes = json.loads((CACHE_DIR / "passes.json").read_text(encoding="utf-8"))["passes"]
+        except (OSError, ValueError, KeyError):
+            passes = []
+        sts = {s["id"]: s for s in currents.current_stations()}
+        out = []
+        for p in passes:
+            g = p.get("gate")
+            if g and g["radius_nm"] <= NARROW_GATE_NM and g["station"] in sts:
+                s = sts[g["station"]]
+                out.append({"name": p["name"], "lat": s["lat"], "lon": s["lng"], "radius_m": g["radius_nm"] * NM})
+            if p.get("areas"):
+                out.append({"name": p["name"], "areas": p["areas"]})
+        _narrow = out
+    return _narrow
+
 
 @dataclass
 class Event:

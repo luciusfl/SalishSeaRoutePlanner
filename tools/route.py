@@ -168,26 +168,18 @@ def build_legs(wps: list[Waypoint]) -> list[Leg]:
     return legs
 
 
-NARROW_GATE_NM = 0.7      # a tidal gate of this radius or less is a narrow pass (wider: Admiralty Inlet, Rosario Strait …)
-_narrow_gates: list | None = None
-
-
 def narrow_pass_at(lat: float, lon: float) -> str:
-    """The narrow pass of passes.json the point lies in: within PASS_NEAR_M of its area, or within the
-    radius of a narrow tidal gate's station (straight line), else "". There the boat motors where sailing
-    would tack or gybe."""
-    global _narrow_gates
-    if _narrow_gates is None:
-        sts = {s["id"]: s for s in cur_mod.current_stations()}
-        _narrow_gates = [(p["name"], sts[p["gate"]["station"]]["lat"], sts[p["gate"]["station"]]["lng"],
-                          p["gate"]["radius_nm"] * M_PER_NM) for p in pass_records()
-                         if "gate" in p and p["gate"]["radius_nm"] <= NARROW_GATE_NM and p["gate"]["station"] in sts]
-    for p in pass_records():
+    """The narrow pass of passes.json the point lies in (gates.narrow_passes): within PASS_NEAR_M of its
+    area, or within the radius of a narrow tidal gate's station (straight line), else "". There the boat
+    motors where sailing would tack or gybe."""
+    from .gates import narrow_passes
+    ps = narrow_passes()
+    for p in ps:
         if "areas" in p and _near_area(lat, lon, p["areas"], PASS_NEAR_M):
             return p["name"]
-    for name, la, lo, r in _narrow_gates:
-        if distance_m(lat, lon, la, lo) <= r:
-            return name
+    for p in ps:
+        if "radius_m" in p and distance_m(lat, lon, p["lat"], p["lon"]) <= p["radius_m"]:
+            return p["name"]
     return ""
 
 
@@ -1024,14 +1016,22 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     return out
 
 
+ACCEPTABLE_MAX_NM = 3.0   # an anchorage rated only acceptable is offered no farther than this by water
+
+
 def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> dict:
     """Anchorages within radius_nm of the track, rated for the forecast wind over `hours` from
     arrival (tools.anchorages). Offered: great, good, acceptable, or unknown (no wind forecast).
-    Not offered: not advised and unusable, listed so the reader knows why a nearby bay is missing."""
+    Not offered: not advised and unusable, and acceptable farther than ACCEPTABLE_MAX_NM by water,
+    listed so the reader knows why a nearby bay is missing."""
     from . import anchorages as anch_mod
     pts = [(s.lat, s.lon, s.t) for l in legs for s in l.steps] + [(legs[-1].b.lat, legs[-1].b.lon, legs[-1].end)]
     found = anch_mod.along_route(pts, radius_nm, hours, include_shallow=True)
-    ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "unknown")]
+    for x in found:                            # acceptable only, and far: not worth the way there
+        if x["rating"] == "acceptable" and x["off_nm"] > ACCEPTABLE_MAX_NM:
+            x["far"] = True
+            x["reason"] = f"{x['off_nm']} nm away, too far for an acceptable shelter; {x['reason']}"
+    ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "unknown") and not x.get("far")]
     for i, x in enumerate(ok):
         x["n"] = i + 1
     return {"radius_nm": radius_nm, "hours": hours, "margin_ft": boat_mod.current().anchor_depth_ft,
@@ -1407,6 +1407,23 @@ def tidal_gates(legs: list[Leg]) -> list[dict]:
                                   for l in legs for s in l.steps])
 
 
+BRIDGE_SHOW_GAP_FT = 15.0   # a crossing with more room than this over the air draft is left out of the Bridge Height table
+
+
+def shown_bridges(rows: list[dict]) -> list[dict]:
+    """The Bridge Height rows worth showing: a gap of BRIDGE_SHOW_GAP_FT or less, or no gap worked out
+    (an opening span with no clearance, no passage, no reference level: their remarks and warnings
+    matter). A crossing with more room is left out, and with none left the plan has no section."""
+    def show(r):
+        if r.get("gap_ft") is not None:
+            return r["gap_ft"] <= BRIDGE_SHOW_GAP_FT
+        # worked out by hand (no tide or datum here): left out only when even the worst water
+        # (BY_HAND_SPARE_FT above the charted clearance's datum) leaves more than BRIDGE_SHOW_GAP_FT
+        return not (r.get("status") == "BY HAND" and r.get("charted_ft") is not None
+                    and r["charted_ft"] - BY_HAND_SPARE_FT - r["air_ft"] > BRIDGE_SHOW_GAP_FT)
+    return [r for r in rows if show(r)]
+
+
 def bridges_json(rows: list[dict]) -> list[dict]:
     return [{**r, "time": r["time"].isoformat(), "label": bridge_name(r)} for r in rows]
 
@@ -1539,6 +1556,8 @@ def main() -> None:
     ec_warns, ec_links, ec_notes = f_ec.result()
     warns = warnings(wps, legs, depart, a.night_ok, a.warn + ec_warns + se_warns + cc_warns, bridges)
     warns += f_sp.result() if f_sp else []
+    if bridges is not None:                    # the table shows only the crossings worth a look
+        bridges = shown_bridges(bridges)
     notes = a.note + ec_notes + se_notes + cc_notes
     if gap := no_chart_note(legs):
         notes.insert(len(a.note), gap)
@@ -1567,6 +1586,7 @@ def main() -> None:
     if mn := marina_note(mar):
         notes.append(mn)
     notes += [n for n in common.STALE_NOTES if n not in notes]   # cached families due for a refresh by hand
+    warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, se, marine, bridges, gates, win, mar,
                  show_legs=a.legs))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses

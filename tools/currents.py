@@ -322,7 +322,7 @@ def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Curren
             for url, _ in chosen[1]:
                 wanted.setdefault(url, set()).add(chosen[0])
     # one forecast file per thread (the values of each file are kept apart, so threads don't share a
-    # dict); at most PER_HOST requests to the server run at once anyway (common.http_bytes)
+    # dict); at most Sscofs.at_once requests to the server run at once anyway (tools/services.py)
     from concurrent.futures import ThreadPoolExecutor
     def fetch(kv):
         try:

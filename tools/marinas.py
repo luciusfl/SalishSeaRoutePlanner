@@ -33,28 +33,17 @@ import urllib.parse
 from datetime import date, datetime
 from pathlib import Path
 
-from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, http_bytes, is_fresh, osm_link, record_fetch, utf8_console
+from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, is_fresh, osm_link, record_fetch, utf8_console
+from .services import OVERPASS
 
 DATA = CACHE_DIR / "marinas.json"
 OSM_FILE = CACHE_DIR / "osm_marinas.json"
 OSM_MAX_AGE_DAYS = 365
 RECHECK_DAYS = 365
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 BOX = (46.9, -125.4, 50.5, -122.0)          # s, w, n, e: Olympia to Desolation Sound
 
 
 # ---------------------------------------------------------------- OpenStreetMap
-
-def _overpass(query: str) -> dict:
-    last = None
-    for url in OVERPASS:
-        try:
-            b = http_bytes(url, {"data": query}, timeout=180, post=True, retries=2)
-            return json.loads(b)
-        except (RuntimeError, ValueError) as ex:        # busy server, or an HTML error page
-            last = ex
-    raise RuntimeError(f"Overpass not available: {last}")
-
 
 def osm_data(refresh: bool = False) -> dict:
     """{"fetched", "marinas", "fuel", "dump"}: OSM marinas, boat fuel stations and sanitary dump
@@ -70,7 +59,7 @@ def osm_data(refresh: bool = False) -> dict:
          f'(nwr["amenity"="sanitary_dump_station"]{bb};nwr["seamark:small_craft_facility:category"~"pump"]{bb};)->.d;'
          f'.m out center tags;.f out center tags;.d out center tags;')
     try:
-        raw = _overpass(q)["elements"]
+        raw = OVERPASS.query(q)["elements"]
     except RuntimeError:
         if OSM_FILE.exists():                           # keep the old copy
             return json.loads(OSM_FILE.read_text(encoding="utf-8"))

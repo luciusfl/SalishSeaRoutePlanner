@@ -1368,8 +1368,87 @@
       "page": "7-10",
       "edition": "2026/11"
      }
+    },
+    {
+     "when": "strong",
+     "quote": "The flood sets east and the ebb west through Gabriola Passage. Maximum rate on the flood is 8.5 kn and on the ebb 9 kn.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 77,
+      "page": "7-10",
+      "edition": "2026/11"
+     }
     }
-   ]
+   ],
+   "line": [
+    [
+     49.122,
+     -123.74
+    ],
+    [
+     49.1232,
+     -123.7254
+    ],
+    [
+     49.1282,
+     -123.7179
+    ],
+    [
+     49.1297,
+     -123.7104
+    ],
+    [
+     49.1288,
+     -123.7046
+    ],
+    [
+     49.1288,
+     -123.7033
+    ],
+    [
+     49.1291,
+     -123.7029
+    ],
+    [
+     49.1291,
+     -123.7009
+    ],
+    [
+     49.1293,
+     -123.7002
+    ],
+    [
+     49.1282,
+     -123.6886
+    ],
+    [
+     49.1232,
+     -123.6808
+    ],
+    [
+     49.1232,
+     -123.6794
+    ],
+    [
+     49.1239,
+     -123.6784
+    ],
+    [
+     49.1241,
+     -123.6777
+    ],
+    [
+     49.125,
+     -123.6764
+    ],
+    [
+     49.1264,
+     -123.6764
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum, failed legs split and the points within 10 m of a straight line dropped; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; four legs in the chart's 5–10 m band settled by NONNA, least 23 ft). 2.9 nm, from Pylades Channel east through the passage to the 10 m water off the east entrance."
   },
   {
    "name": "Dodd Narrows",
@@ -1399,8 +1478,62 @@
       "page": "7-5",
       "edition": "2026/11"
      }
+    },
+    {
+     "when": "strong",
+     "quote": "The maximum flood (north) is 9.5 kn and the ebb (south) is 8.5 kn.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 29,
+      "page": "7-6",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "When the tidal stream is running at strength tide rips, formed by the stream and its counterflow, occur off the north entrance on the flood, and in vicinity of the overhead cable on the ebb.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 30,
+      "page": "7-6",
+      "edition": "2026/11"
+     }
     }
-   ]
+   ],
+   "line": [
+    [
+     49.143,
+     -123.83
+    ],
+    [
+     49.1358,
+     -123.8176
+    ],
+    [
+     49.1347,
+     -123.8172
+    ],
+    [
+     49.1327,
+     -123.8142
+    ],
+    [
+     49.1284,
+     -123.807
+    ],
+    [
+     49.1243,
+     -123.8043
+    ],
+    [
+     49.1239,
+     -123.8047
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS, every depth area crossed 10 m or more, so NONNA was not needed). 1.6 nm, from Northumberland Channel south to Stuart Channel."
   },
   {
    "name": "First Narrows",
@@ -3028,7 +3161,7 @@
    "name": "Port Townsend Canal",
    "least_depth_ft": 10.6,
    "datum": "MLLW",
-   "source": "NOAA ENC, harbour scale: the dredged areas of Port Townsend Canal, maintained at 3.6, 4 m below MLLW (11.8 ft); the BlueTopo grid (2026-12-18) gives 10.6 ft at MLLW in mid-canal at 48.0292, -122.7294, converted from NAVD88 with 2.03 ft (Everett), the larger of the two offsets found for the canal, as Port Townsend publishes none (NAS Whidbey Island 0.33 ft gives 12.3 ft): the shallower value is used",
+   "source": "NOAA ENC, harbour scale: the dredged areas of Port Townsend Canal, maintained at 3.6, 4 m below MLLW (11.8 ft); the BlueTopo grid (2026-12-18) gives 10.6 ft at MLLW in mid-canal at 48.0292, -122.7294, converted from NAVD88 with 2.03 ft (Everett), the larger of the two offsets found for the canal, as Port Townsend publishes none (NAS Whidbey Island 0.33 ft gives 12.3 ft): the shallower value is used; the NCEI DEM, read again on 2026-12-18 once it answered, gives 11.5 ft on the same line (13.2 ft with 0.33 ft), deeper than BlueTopo, so 10.6 ft stays",
    "areas": [
     [
      [
@@ -4445,6 +4578,848 @@
    ],
    "line_depth_ft": 17.7,
    "line_source": "From Port Orchard past Point Herron to the Port Washington Narrows line below the Manette Bridge, which it joins (2026-12-18): the path finder's waypoints, every leg checked by tools/depth.py at 16 ft (draft + pass margin), 30 m from soundings, rocks, wrecks and obstructions: all PASS, least charted band 5.4 m (17.7 ft). East to north."
+  },
+  {
+   "name": "Sechelt Rapids",
+   "gate": {
+    "station": "63aef40a6a2b9417c0350313",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Due to the tortuous nature of the fairway and strong tidal streams in Sechelt Rapids, no vessel more than 40 m long and 3.4 m draught should attempt to enter. Entry to Sechelt Inlet is governed entirely by tidal conditions at Sechelt Rapids, and in general can be made only at slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 233,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "It is hazardous for any vessel to attempt to navigate Sechelt Rapids except at or near slack water. Large whirlpools, dangerous upwellings, 4 m standing waves and back eddies may be encountered at other times.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 249,
+      "page": "9-18",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "The preferred time for transit of Sechelt Rapids is at HW slack. The best route through is west of Boom Islet and Sechelt Islets light. Give Roland Point a wide berth on the flood to avoid dangerous rips and heavy overfalls.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 254,
+      "page": "9-18",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.7599,
+     -123.9353
+    ],
+    [
+     49.7583,
+     -123.9326
+    ],
+    [
+     49.7458,
+     -123.9013
+    ],
+    [
+     49.744,
+     -123.8996
+    ],
+    [
+     49.7424,
+     -123.8989
+    ],
+    [
+     49.7415,
+     -123.8989
+    ],
+    [
+     49.741,
+     -123.8996
+    ],
+    [
+     49.7404,
+     -123.8999
+    ],
+    [
+     49.7388,
+     -123.8992
+    ],
+    [
+     49.7388,
+     -123.8979
+    ],
+    [
+     49.739,
+     -123.8972
+    ],
+    [
+     49.739,
+     -123.8965
+    ],
+    [
+     49.7386,
+     -123.8958
+    ],
+    [
+     49.7383,
+     -123.8958
+    ],
+    [
+     49.7374,
+     -123.8945
+    ],
+    [
+     49.737,
+     -123.8945
+    ],
+    [
+     49.7352,
+     -123.8918
+    ],
+    [
+     49.7325,
+     -123.889
+    ],
+    [
+     49.7273,
+     -123.885
+    ],
+    [
+     49.7217,
+     -123.8846
+    ],
+    [
+     49.715,
+     -123.88
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 3.8 nm, from Skookumchuck Narrows south through the rapids to Sechelt Inlet."
+  },
+  {
+   "name": "Surge Narrows (Beazley Passage)",
+   "gate": {
+    "station": "63aefe506a2b9417c0350720",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Because of currents and shoal rocks in Surge Narrows, Upper and Lower Rapids and Hole in the Wall, the route through Okisollo Channel is suitable only for small vessels and small craft.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 40,
+      "page": "10-3",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "This route should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 43,
+      "page": "10-3",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The strongest tidal streams in the Surge Narrows area occur in Beazley Passage, where at large tides they reach 11½ kn on the flood and 9½ kn on the ebb. Duration of slack water throughout Surge Narrows varies from 5 to 11 minutes.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 47,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Hole in the Wall",
+   "gate": {
+    "station": "63aefcb26a2b9417c035071e",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Hole in the Wall should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 60,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Tidal streams in Hole in the Wall reach 12 kn on the flood and 9½ kn on the ebb in the narrows, at the west entrance of the channel. The flood sets NE, and the duration of slack on average is four minutes.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 65,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.297,
+     -125.222
+    ],
+    [
+     50.2971,
+     -125.214
+    ],
+    [
+     50.2975,
+     -125.213
+    ],
+    [
+     50.3002,
+     -125.2089
+    ],
+    [
+     50.3079,
+     -125.1895
+    ],
+    [
+     50.3283,
+     -125.148
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 3.5 nm, from Okisollo Channel through the narrows at the west entrance to Calm Channel."
+  },
+  {
+   "name": "Gillard Passage and Yuculta Rapids",
+   "gate": {
+    "station": "5dd3064fe0fdc4b9b4be6978",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "If late for slack water and unsure of Dent Rapids, small craft are advised to wait in Big Bay for the next slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 143,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.362,
+     -125.1552
+    ],
+    [
+     50.3743,
+     -125.1542
+    ],
+    [
+     50.3804,
+     -125.1528
+    ],
+    [
+     50.382,
+     -125.1514
+    ],
+    [
+     50.3836,
+     -125.1508
+    ],
+    [
+     50.3867,
+     -125.1511
+    ],
+    [
+     50.3894,
+     -125.1535
+    ],
+    [
+     50.3914,
+     -125.1535
+    ],
+    [
+     50.3923,
+     -125.1542
+    ],
+    [
+     50.3939,
+     -125.165
+    ],
+    [
+     50.4,
+     -125.185
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; legs in a band settled by NONNA, least 24 ft). 3.1 nm, from Calm Channel north through Yuculta Rapids and Gillard Passage into Cordero Channel."
+  },
+  {
+   "name": "Dent Rapids",
+   "gate": {
+    "station": "63af06d56a2b9417c0353451",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.4,
+     -125.185
+    ],
+    [
+     50.4011,
+     -125.1977
+    ],
+    [
+     50.4076,
+     -125.2117
+    ],
+    [
+     50.415,
+     -125.2229
+    ],
+    [
+     50.4179,
+     -125.2311
+    ],
+    [
+     50.4179,
+     -125.2317
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 2.2 nm, from Cordero Channel west through Dent Rapids; the last leg found, at the west end where NONNA has no value, left off."
+  },
+  {
+   "name": "Arran Rapids",
+   "gate": {
+    "station": "63aeff5884e5432cd3b71283",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Seymour Narrows",
+   "gate": {
+    "station": "63aefc7784e5432cd3b6eb1e",
+    "radius_nm": 0.6
+   }
+  },
+  {
+   "name": "The Gorge (Victoria)",
+   "gate": {
+    "station": "64960066ebd87908f1fcb787",
+    "radius_nm": 0.2
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Tidal streams through The Gorge are extremely strong, with maximum rates of 6 kn and overfalls.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-2",
+      "para": 115,
+      "page": "2-14",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pickering Passage",
+   "gate": {
+    "station": "PUG1546",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Strong currents are present throughout the inlet, especially near the south end approaching Hammersley Inlet, where velocities can reach 5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 547,
+      "page": 35,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Uganda Passage",
+   "line": [
+    [
+     50.08,
+     -125.03
+    ],
+    [
+     50.084,
+     -125.0351
+    ],
+    [
+     50.0882,
+     -125.0378
+    ],
+    [
+     50.0914,
+     -125.0378
+    ],
+    [
+     50.0921,
+     -125.0368
+    ],
+    [
+     50.0925,
+     -125.0368
+    ],
+    [
+     50.093,
+     -125.0374
+    ],
+    [
+     50.093,
+     -125.0385
+    ],
+    [
+     50.0934,
+     -125.0388
+    ],
+    [
+     50.0936,
+     -125.0388
+    ],
+    [
+     50.0941,
+     -125.0395
+    ],
+    [
+     50.0943,
+     -125.0439
+    ],
+    [
+     50.103,
+     -125.065
+    ]
+   ],
+   "line_depth_ft": 16,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 16 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 2.2 nm, round Shark Spit at the north end of Marina Island."
+  },
+  {
+   "name": "Upper Rapids",
+   "line": [
+    [
+     50.3182,
+     -125.2828
+    ],
+    [
+     50.3178,
+     -125.2821
+    ],
+    [
+     50.3175,
+     -125.2821
+    ],
+    [
+     50.3166,
+     -125.2811
+    ],
+    [
+     50.3124,
+     -125.2746
+    ],
+    [
+     50.309,
+     -125.2678
+    ],
+    [
+     50.309,
+     -125.2641
+    ],
+    [
+     50.3083,
+     -125.263
+    ],
+    [
+     50.3083,
+     -125.2613
+    ],
+    [
+     50.309,
+     -125.2596
+    ],
+    [
+     50.3094,
+     -125.2569
+    ],
+    [
+     50.3097,
+     -125.2515
+    ],
+    [
+     50.309,
+     -125.2453
+    ],
+    [
+     50.3054,
+     -125.2338
+    ],
+    [
+     50.3011,
+     -125.2277
+    ],
+    [
+     50.2913,
+     -125.2208
+    ],
+    [
+     50.2892,
+     -125.2208
+    ],
+    [
+     50.2881,
+     -125.2225
+    ],
+    [
+     50.2881,
+     -125.2239
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; legs in a band settled by NONNA, least 22 ft). 3.5 nm, through Upper Rapids in Okisollo Channel, off Cooper Point; the first leg found, at the west end in shallower water, left off.",
+   "areas": [
+    [
+     [
+      [
+       -125.24,
+       50.297
+      ],
+      [
+       -125.228,
+       50.297
+      ],
+      [
+       -125.228,
+       50.306
+      ],
+      [
+       -125.24,
+       50.306
+      ],
+      [
+       -125.24,
+       50.297
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Upper Rapids (50°18′N, 125°14′W), between Cooper Point and islands off the east shore, has a maximum rate of 11 kn. Overfalls and eddies are extremely dangerous. Upper Rapids should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 59,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Enterprise Channel",
+   "areas": [
+    [
+     [
+      [
+       -123.3135,
+       48.4072
+      ],
+      [
+       -123.302,
+       48.4072
+      ],
+      [
+       -123.302,
+       48.4098
+      ],
+      [
+       -123.3135,
+       48.4098
+      ],
+      [
+       -123.3135,
+       48.4072
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Local knowledge is advised before attempting this channel. The fairway is tortuous and less than 0.1 mile wide in its narrowest part. Tidal streams run at 3 kn and there is a considerable amount of kelp.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-2",
+      "para": 128,
+      "page": "2-16",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Newcastle Island Passage",
+   "areas": [
+    [
+     [
+      [
+       -123.9395,
+       49.178
+      ],
+      [
+       -123.9445,
+       49.1815
+      ],
+      [
+       -123.948,
+       49.186
+      ],
+      [
+       -123.9495,
+       49.191
+      ],
+      [
+       -123.952,
+       49.196
+      ],
+      [
+       -123.95,
+       49.1965
+      ],
+      [
+       -123.9465,
+       49.191
+      ],
+      [
+       -123.945,
+       49.186
+      ],
+      [
+       -123.9415,
+       49.182
+      ],
+      [
+       -123.9375,
+       49.1785
+      ],
+      [
+       -123.9395,
+       49.178
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is narrow, shallow and suitable only for small vessels.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 172,
+      "page": "7-19",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "No vessel shall proceed at a speed greater than 5 kn in Newcastle Island Passage between Bate Point and Pimbury Point.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 173,
+      "page": "7-19",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Malibu Rapids",
+   "areas": [
+    [
+     [
+      [
+       -123.856,
+       50.1645
+      ],
+      [
+       -123.849,
+       50.1645
+      ],
+      [
+       -123.849,
+       50.1685
+      ],
+      [
+       -123.856,
+       50.1685
+      ],
+      [
+       -123.856,
+       50.1645
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is suitable for small vessels and should be negotiated at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 224,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Keep in mid-channel between the light and Malibu Islet. The channel east of Malibu Islet is not recommended. Before entering from either direction, make a securité call on Channel 16 to announce passage to other vessels.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 224,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Tidal streams in Malibu Rapids attain 9 kn on the flood and ebb on large tides.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 227,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "The Gorge (Gorge Harbour)",
+   "areas": [
+    [
+     [
+      [
+       -125.0175,
+       50.0855
+      ],
+      [
+       -125.014,
+       50.0855
+      ],
+      [
+       -125.014,
+       50.0915
+      ],
+      [
+       -125.0175,
+       50.0915
+      ],
+      [
+       -125.0175,
+       50.0855
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The Gorge, north of Guide Islets, is the narrow entrance to Gorge Harbour. It is about 0.5 mile long and less than 61 m wide in places. Least depth in the fairway is 10.5 m.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 97,
+      "page": "10-6",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Tidal streams attain 4 kn at the entrance to The Gorge.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 98,
+      "page": "10-6",
+      "edition": "2026/11"
+     }
+    }
+   ]
   }
  ]
 }

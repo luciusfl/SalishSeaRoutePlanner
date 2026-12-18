@@ -6,9 +6,9 @@ route.py runs these after the timing, on the boat's own track (each spot at the 
    the boat's position then. A clear difference (speed by MODEL_DIFF_KN and 40 %, or direction by
    60° when both blow 10 kn or more) on consecutive hours becomes one warning naming both forecasts
    and the NWS wave height. Where they agree, nothing is said. Hours whose positions lie within
-   NWS_SHARE_M of each other share one request (the NWS grid is 2.5 km). The NWS site is allowed
-   NWS_BUDGET_S in all and NWS_TRIES tries per request; after NWS_MAX_FAILS failed requests it is not
-   asked again in the run, and a note says how many hours went unchecked.
+   NWS_SHARE_M of each other share one request (the NWS grid is 2.5 km). The NWS site gets one try
+   per request and a time allowance for the whole check, and is not asked again in the run after a
+   few failures (services.NwsPoint); a note says how many hours went unchecked.
 2. SSCOFS against the NOAA/CHS station prediction, for every current station within STATION_NM of
    the track, at the time the boat passes it (±30 min). A difference of more than 0.5 kn, or set
    more than 90° apart while both run 0.4 kn or more (the slack comes at a different time), is
@@ -30,12 +30,11 @@ them to route.py with --warn.
 from __future__ import annotations
 
 import math
-import threading
-import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
 from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes
+from .services import NWS_POINT as NWS
 
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"
 MODEL_DIFF_KN = 6.0          # wind speeds this far apart (and 40 %) count as a clear difference
@@ -50,12 +49,6 @@ SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 _nws: dict[tuple[float, float], dict[datetime, tuple]] = {}
 NWS_SHARE_M = 2000           # hourly positions this close share one NWS point forecast
 NWS_TIMEOUT_S = 15
-NWS_TRIES = 2
-NWS_MAX_FAILS = 3            # failed requests before the NWS site is not asked again in this run
-NWS_BUDGET_S = 60            # the whole wind crosscheck waits at most this long for the NWS site
-_nws_fails = 0
-_nws_deadline: float | None = None
-_nws_lock = threading.Lock()
 
 
 def _sector(deg: float) -> str:
@@ -93,13 +86,12 @@ def nws_point(lat: float, lon: float) -> dict[datetime, tuple]:
     key = (round(lat, 2), round(lon, 2))
     if key in _nws:
         return _nws[key]
-    global _nws_fails
     out = {}
-    if _nws_fails >= NWS_MAX_FAILS or (_nws_deadline is not None and time.monotonic() > _nws_deadline):
+    if not NWS.available():
         return out                             # the site is down or slow: not asked again (not stored)
     try:
         r = ET.fromstring(forecast_bytes(NWS_POINT, {"lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "FcstType": "digitalDWML"},
-                                         timeout=NWS_TIMEOUT_S, retries=NWS_TRIES, ok=_is_dwml))
+                                         timeout=NWS_TIMEOUT_S, ok=_is_dwml))
         times = [datetime.fromisoformat(x.text).astimezone(UTC) for x in r.find(".//time-layout").findall("start-valid-time")]
 
         def vals(path):
@@ -113,8 +105,7 @@ def nws_point(lat: float, lon: float) -> dict[datetime, tuple]:
             if i < len(spd) and i < len(dr) and spd[i] is not None and dr[i] is not None:
                 out[t] = (spd[i], gust[i] if i < len(gust) else None, dr[i], waves[i] if i < len(waves) else None)
     except Exception:
-        with _nws_lock:
-            _nws_fails += 1
+        NWS.failed()
         return {}
     _nws[key] = out
     return out
@@ -157,7 +148,6 @@ def hourly_samples(legs) -> list:
 
 def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     from concurrent.futures import ThreadPoolExecutor
-    global _nws_deadline
     samples = hourly_samples(legs)
     centers, which = [], []                    # positions within NWS_SHARE_M share one forecast
     for s in samples:
@@ -166,7 +156,7 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
             k = len(centers)
             centers.append((s.lat, s.lon))
         which.append(k)
-    _nws_deadline = time.monotonic() + NWS_BUDGET_S
+    NWS.start()
     with ThreadPoolExecutor(max_workers=4) as ex:      # one forecast per position, fetched in parallel
         fc = list(ex.map(lambda c: nws_point(*c), centers))
     rows = [(s, fc[k].get(s.t.replace(minute=0, second=0, microsecond=0))) for s, k in zip(samples, which)]

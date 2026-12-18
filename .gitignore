@@ -34,3 +34,4 @@ boat.txt
 
 # Requests to the Canadian servers and their refusals (tools/common.py): local only
 .cache/service_log.txt
+.cache/request_log.sqlite

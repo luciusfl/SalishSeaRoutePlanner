@@ -67,8 +67,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import (CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, enc_json, http_json, local_str,
+from .common import (CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
                      osm_link, parse_time, point_in_rings, utf8_console)
+from .services import NOAA_CHARTS
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = CACHE_DIR / "anchorages.json"
@@ -396,7 +397,7 @@ def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | No
              "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
         if offset:
             p["maxAllowableOffset"] = offset
-        d = enc_json(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
         if "error" in d:
             raise RuntimeError(f"{svc} {suffix}: {d['error']}")
         fs = d.get("features", [])
@@ -450,6 +451,8 @@ def named_waters() -> list[dict]:
             raise RuntimeError("ENC Direct returned no named waters")
     except Exception:
         if path.exists():
+            from .common import fetched_at, stale_used
+            stale_used("the charted names of bays and channels (US charts)", fetched_at(path), "NOAA chart server")
             return json.loads(path.read_text(encoding="utf-8"))
         raise
     path.write_text(json.dumps(out), encoding="utf-8")
@@ -657,6 +660,75 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
         return None
 
     return search(0) or search(SQUEEZE_CELLS)
+
+
+PASS_TRACK_M = 150         # a track point this close to a pass's area goes through it (as route.py's PASS_NEAR_M)
+
+
+def _in_pass(lat: float, lon: float, p: dict, near_m: float = 0.0) -> bool:
+    """The point lies in the narrow pass p (gates.narrow_passes): within its gate's radius of the
+    station, or in its area (within near_m of it)."""
+    if "radius_m" in p:
+        return distance_m(lat, lon, p["lat"], p["lon"]) <= p["radius_m"]
+    from .common import point_in_rings
+    if any(point_in_rings(lat, lon, a) for a in p["areas"]):
+        return True
+    if near_m <= 0:
+        return False
+    k = 111320 * math.cos(math.radians(lat))
+    for a in p["areas"]:
+        for ring in a:
+            for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+                ax, ay, bx, by = (x1 - lon) * k, (y1 - lat) * 111320, (x2 - lon) * k, (y2 - lat) * 111320
+                dx, dy = bx - ax, by - ay
+                t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+                if math.hypot(ax + t * dx, ay + t * dy) <= near_m:
+                    return True
+    return False
+
+
+def pass_closures(points: list, land) -> list[tuple[dict, "object"]]:
+    """The narrow passes (gates.narrow_passes) the track does not go through, each with its cells on
+    the land raster: (pass, mask). On the way by water to an anchorage these count as land, so an
+    anchorage is offered only where the boat gets to it without a tidal pass the route does not take
+    itself (Herring Bay, Ruxton Island, through Gabriola Passage from the Strait of Georgia): such a
+    pass is run at slack, by local knowledge, not in a hurry for shelter. A gate's cells are those
+    within its radius of the station; an area's, those inside it (with every cell its edge touches)."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from .gates import narrow_passes
+    mask, to_cell, nr, nc = land
+    lats = [q[0] for q in points]
+    lons = [q[1] for q in points]
+    out = []
+    for p in narrow_passes():
+        if "radius_m" in p:
+            pad = p["radius_m"] / 111320 + 0.01
+            if not (min(lats) - 5 / 60 - pad <= p["lat"] <= max(lats) + 5 / 60 + pad):
+                continue
+        if any(_in_pass(la, lo, p, PASS_TRACK_M) for la, lo in zip(lats, lons)):
+            continue                               # the route goes through it: the way to shelter may too
+        m = np.zeros((nr, nc), dtype=bool)
+        if "radius_m" in p:
+            r0, c0 = to_cell(p["lat"], p["lon"])
+            k = int(p["radius_m"] / WATER_CELL_M) + 1
+            rr, cc = np.mgrid[-k:k + 1, -k:k + 1]
+            inside = (rr ** 2 + cc ** 2) * WATER_CELL_M ** 2 <= p["radius_m"] ** 2
+            rr, cc = rr[inside] + r0, cc[inside] + c0
+            ok = (rr >= 0) & (rr < nr) & (cc >= 0) & (cc < nc)
+            m[rr[ok], cc[ok]] = True
+        else:
+            img = Image.new("1", (nc, nr), 0)
+            draw = ImageDraw.Draw(img)
+            for a in p["areas"]:
+                for ring in a:
+                    pts = [(c, r) for r, c in (to_cell(la, lo) for lo, la in ring)]
+                    if len(pts) > 2:
+                        draw.polygon(pts, fill=1, outline=1)
+            m = np.array(img, dtype=bool)
+        if m.any():
+            out.append((p, m))
+    return out
 
 
 # ================================================================ build
@@ -1099,9 +1171,26 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
         d = (radius_nm + 0.3) / 60
         c = math.cos(math.radians(sum(lats) / len(lats)))
         land = land_raster(min(lats) - d, min(lons) - d / c, max(lats) + d, max(lons) + d / c)
+    closures = pass_closures(points, land) if land is not None else []
+    lands = {}                                     # the raster with the passes closed, per set closed
+
+    def land_for(r):
+        """The land raster with the narrow passes the track doesn't take closed, but the one the
+        anchorage lies in (Miners Bay in Active Pass) open."""
+        shut = tuple(i for i, (p, _) in enumerate(closures) if not _in_pass(r["lat"], r["lon"], p))
+        if not shut:
+            return land
+        if shut not in lands:
+            m = land[0].copy()
+            for i in shut:
+                m |= closures[i][1]
+            lands[shut] = (m,) + tuple(land[1:])
+        return lands[shut]
+
+    lands_of = {r["id"]: land_for(r) for r in cand}  # built here, not in the threads below
 
     def reach(r):
-        return r, water_distance(r["lat"], r["lon"], points, radius_nm, land)
+        return r, water_distance(r["lat"], r["lon"], points, radius_nm, lands_of[r["id"]])
 
     with ThreadPoolExecutor(max_workers=6) as ex:
         reached = list(ex.map(reach, cand))
