@@ -429,19 +429,23 @@ def depth_objects(south: float, west: float, north: float, east: float) -> tuple
     return areas, hz
 
 
-def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int, min_m: float,
-                 objects=None):
-    """Depth class (D_NONE, D_OPEN, D_BAND, D_SHOAL) of each cell of a raster with its top-left
-    corner at (north, west), from the Canadian charts: each cell takes the class of the most
-    detailed chart's depth area there (painted coarse to fine; within one chart the shallower class
-    wins where cells touch). Obstruction and wreck areas without a known depth of at least min_m
-    are shoal on top. Returns (classes, hazards) with the hazards of depth_objects."""
+def paint_depth_limits(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int,
+                       objects=None):
+    """The depths that decide each cell's class, for any minimum depth, from the Canadian charts:
+    (charted, shoal_m, band_m, hazards). charted: a depth area covers the cell; the cell is shoal
+    for a minimum depth of shoal_m or more, a band for one over band_m (else open), taking the most
+    detailed chart's depth areas there (coarse to fine; within one chart the shallowest area touching
+    the cell decides); an obstruction or wreck area without a known depth makes it shoal at any
+    minimum depth, one with a depth d from d on. Inf where no limit applies. hazards: those of
+    depth_objects."""
     import numpy as np
     from PIL import Image, ImageDraw
     south, east = north - nrow * dlat, west + ncol * dlon
     areas, hz = objects if objects is not None else depth_objects(south, west, north, east)
     to_px = lambda lo, la: ((lo - west) / dlon, (north - la) / dlat)
-    out = np.zeros((nrow, ncol), dtype=np.uint8)
+    charted = np.zeros((nrow, ncol), dtype=bool)
+    shoal = np.full((nrow, ncol), np.inf)
+    band = np.full((nrow, ncol), np.inf)
 
     def mask(geoms):
         im = Image.new("1", (ncol, nrow), 0)
@@ -450,20 +454,37 @@ def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int,
             _draw(d, g, to_px)
         return np.array(im, dtype=bool)
 
-    def cls(a):
-        return D_OPEN if a["d1"] >= min_m - 1e-6 else D_SHOAL if a["d2"] <= min_m + 1e-6 else D_BAND
-
     plain = [a for a in areas if not a.get("hazard_area")]
     for sc in sorted({a["scale"] for a in plain}, reverse=True):          # coarse (large number) first
         layer = [a for a in plain if a["scale"] == sc]
-        sc_cls = np.zeros_like(out)
-        for k in (D_OPEN, D_BAND, D_SHOAL):
-            m = mask([a["geometry"] for a in layer if cls(a) == k])
-            sc_cls[m] = k
-        out[sc_cls > 0] = sc_cls[sc_cls > 0]
-    haz = [a["geometry"] for a in areas if a.get("hazard_area") and a["d1"] < min_m]
-    if haz:
-        out[mask(haz) & (out > 0)] = D_SHOAL
+        sc_any = np.zeros((nrow, ncol), dtype=bool)
+        sc_shoal = np.full((nrow, ncol), np.inf)
+        sc_band = np.full((nrow, ncol), np.inf)
+        for a in layer:
+            m = mask([a["geometry"]])
+            sc_any |= m
+            sc_shoal[m] = np.minimum(sc_shoal[m], a["d2"])
+            sc_band[m] = np.minimum(sc_band[m], a["d1"])
+        charted |= sc_any
+        shoal[sc_any], band[sc_any] = sc_shoal[sc_any], sc_band[sc_any]
+    for a in areas:
+        if a.get("hazard_area"):
+            m = mask([a["geometry"]]) & charted
+            shoal[m] = np.minimum(shoal[m], a["d1"] + 1e-3)   # shoal under a minimum deeper than its depth
+    return charted, shoal, band, hz
+
+
+def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int, min_m: float,
+                 objects=None):
+    """Depth class (D_NONE, D_OPEN, D_BAND, D_SHOAL) of each cell of a raster with its top-left
+    corner at (north, west), from the Canadian charts, for the minimum depth min_m (see
+    paint_depth_limits). Returns (classes, hazards) with the hazards of depth_objects."""
+    import numpy as np
+    charted, shoal, band, hz = paint_depth_limits(north, west, dlat, dlon, nrow, ncol, objects)
+    out = np.zeros((nrow, ncol), dtype=np.uint8)
+    out[charted] = D_OPEN
+    out[charted & (band < min_m - 1e-6)] = D_BAND
+    out[charted & (shoal <= min_m + 1e-6)] = D_SHOAL
     return out, hz
 
 
@@ -655,6 +676,103 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     return res
 
 
+# ---------------------------------------------------------------- bridges and overhead cables
+
+CLEARANCE_FILE = CACHE_DIR / "chs_clearances.json"   # in git, like enc_clearances.json: they rarely change
+CLEARANCE_MAX_AGE_DAYS = 90
+CLEARANCE_TYPES = {"BRIDGE": "bridge", "CBLOHD": "cable", "PIPOHD": "cable"}   # S-57 object: kind
+
+
+def _clearance_feature(x: dict) -> dict | None:
+    """A BRIDGE, CBLOHD or PIPOHD object of the identify answer in the form of the NOAA list
+    (depth.build_clearances): layer bridge_area, bridge_line or cable, VERCLR and VERCCL in m as
+    numbers (the service gives them as text), Esri geometry in lon/lat."""
+    a, g = x["attributes"], x.get("geometry") or {}
+    kind = CLEARANCE_TYPES.get(a.get("objectType"))
+    if not kind or not (g.get("paths") or g.get("rings") or "x" in g or g.get("points")):
+        return None
+    layer = "cable" if kind == "cable" else ("bridge_area" if g.get("rings") else "bridge_line")
+    keep = {k: a.get(k) for k in ("OBJNAM", "CATBRG", "CATCBL", "VERDAT", "LNAM", "cellName", "compilationScale")
+            if a.get(k) not in (None, "", "Null")}
+    for k in ("VERCLR", "VERCCL", "VERCOP", "HORCLR"):
+        v = _num(a.get(k))
+        if v is not None:
+            keep[k] = v
+    keep["objectType"] = a.get("objectType")
+    return {"scale": "chs", "layer": layer, "attributes": keep,
+            "geometry": {k: v for k, v in g.items() if k in ("paths", "rings", "x", "y", "points")}}
+
+
+def build_clearances(log=print) -> dict:
+    """Every bridge and overhead cable (and overhead pipe) of the Canadian charts in REGION: the
+    identify answer of layer 1 for each land tile that holds water, one tile at a time (the service
+    refuses a computer that asks too fast), only these objects kept, each once. Saved after every
+    20 tiles, with the tiles done, so a run the service stops is carried on by the next; the family
+    is recorded as fetched only when every tile came."""
+    import numpy as np
+    from .common import record_fetch
+    ni, nj = _n_tiles()
+    keys = []
+    for i in range(ni):
+        for j in range(nj):
+            t = tile(i, j, fetch=False)
+            if t is not None and (np.asarray(t) == WATER).any():
+                keys.append((i, j))
+    try:
+        data = json.loads(CLEARANCE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if data.get("complete"):
+        data = {}                                  # due again: start over
+    done = {tuple(k) for k in data.get("tiles_done", [])}
+    feats = data.get("features", [])
+    seen = {(f["attributes"].get("LNAM"), f["attributes"].get("cellName"), json.dumps(f["geometry"])[:120]) for f in feats}
+    t0, failed = time.time(), []
+    todo = [k for k in keys if k not in done]
+
+    def save(complete=False):
+        out = {"built": time.strftime("%Y-%m-%d"), "region": REGION, "complete": complete,
+               "tiles_done": sorted(done), "features": feats}
+        CLEARANCE_FILE.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        return out
+    for n, k in enumerate(todo, 1):
+        try:
+            res = _identify(_tile_box(*k), LAYER_FEATURES)
+        except Exception as ex:
+            failed.append(k)
+            log(f"tile {k}: {str(ex)[:100]}")
+            if len(failed) >= 3 and len(failed) == n:
+                break                              # refused from the start: stop asking
+            continue
+        for x in res:
+            f = _clearance_feature(x)
+            if f:
+                key = (f["attributes"].get("LNAM"), f["attributes"].get("cellName"), json.dumps(f["geometry"])[:120])
+                if key not in seen:
+                    seen.add(key)
+                    feats.append(f)
+        done.add(k)
+        if n % 20 == 0:
+            save()
+            log(f"{n}/{len(todo)} tiles, {len(feats)} bridges and cables, {time.time() - t0:.0f} s")
+    complete = all(k in done for k in keys)
+    out = save(complete)
+    if complete:
+        record_fetch(CLEARANCE_FILE, CLEARANCE_MAX_AGE_DAYS)
+    log(f"{len(done)}/{len(keys)} tiles, {len(feats)} bridges and cables" +
+        ("" if complete else f"; {len(keys) - len(done)} tiles missing: run --clearances again"))
+    return out
+
+
+def clearance_list() -> list[dict]:
+    """The Canadian bridges and cables (build_clearances), [] if not built yet. Not fetched here:
+    a plan must not wait 15 minutes; a note asks for --clearances when the list is missing or due."""
+    try:
+        return json.loads(CLEARANCE_FILE.read_text(encoding="utf-8")).get("features", [])
+    except (OSError, ValueError):
+        return []
+
+
 def build(workers: int = 3, force: bool | None = None) -> None:
     """Fetch every tile of REGION that is missing, or all of them when the tiles are due (older than
     MAX_AGE_DAYS by .cache/fetch_cycle.json) or force is set, reporting progress. The family is
@@ -689,7 +807,12 @@ def main() -> None:
     ap.add_argument("--build", action="store_true", help="fetch every tile that is missing or older than a year")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--at", nargs=2, type=float, metavar=("LAT", "LON"), help="class of a point")
+    ap.add_argument("--clearances", action="store_true",
+                    help="fetch every bridge and overhead cable of the Canadian charts (about 15 min; carries on where a stopped run ended)")
     a = ap.parse_args()
+    if a.clearances:
+        build_clearances()
+        return
     if a.build:
         build(a.workers)
     if a.at:

@@ -3,7 +3,8 @@
 route.py times and checks a route but does not find one. This script finds one:
 
 1. Chart grid. One lattice of CELL_M (75 m) cells covers the US Salish Sea, in tiles of TILE
-   cells, each painted once a week from NOAA ENC (all US scales) and kept in .cache/pathgrid/;
+   cells, each painted from NOAA ENC (all US scales) and kept in .cache/pathgrid/ until a chart
+   cell under it changes (tools/encupdates.py);
    the area around the start, the via points and the end is cut out of the tiles. Each cell
    takes its class from the most detailed chart scale that covers it (coarser scales
    generalize depths):
@@ -77,14 +78,15 @@ class Result:
 # ================================================================ chart grid
 
 # One lattice of cells for the whole Salish Sea, US and Canadian (to Desolation Sound), cut into
-# square tiles of TILE cells. A tile is painted once a week (per boat minimum depth and cell size) and kept in
-# GRID_CACHE; a route takes the window it needs from the tiles.
+# square tiles of TILE cells. A tile is painted once (per cell size; it holds depths, so it serves every
+# boat) and kept in GRID_CACHE until its charts change; a route takes the window it needs from the tiles.
 LAT_N, LAT_S, LON_W, LON_E = 50.5, 46.9, -125.4, -122.0
 LAT_REF = 48.7             # cells are cell_m east-west at this latitude (±4 % at 46.9 and 50.5 N)
 TILE = 1024                # cells per tile side: 77 km at 75 m
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
-GRID_VERSION = 2           # bump when the painting changes, so old tiles are not used
-GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS
+GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
+GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
+GRID_CHS_DAYS = 7                      # a tile with Canadian chart cells: the CHS answers are kept 7 days
 
 
 def lattice(cell_m: float = CELL_M) -> tuple[float, float, int, int]:
@@ -161,11 +163,39 @@ def _paint(grid, shapes, all_touched):
                      fill=0, dtype="uint8", all_touched=all_touched).astype(bool)
 
 
-def chart_grid(grid: Grid, min_m: float):
-    """(cls, hazard, n): cell classes from the finest scale covering each cell, the blocked
-    circles around point hazards from all scales, and the number of point hazards. Polygons
-    from ENC Direct for the window (cached in .cache/enc/), hazards from the region's list
-    (depth.hazard_layers)."""
+# A tile holds depths, not classes, so one painting serves every boat and minimum depth: per cell
+# its base (NODATA, WATER, LAND), and in cm, the minimum depth from which it is shoal (SHOAL_CM),
+# from which above it is a band (BAND_CM), and the least depth of a point hazard within HAZARD_M
+# (HAZ_CM). NO_LIMIT: never; ALWAYS: at any minimum depth (a rock or obstruction of unknown depth).
+WATER = OPEN
+NO_LIMIT, ALWAYS = 32767, -32768
+
+
+def _cm(v) -> int:
+    """A depth in m as int16 cm, clipped (depths beyond ±320 m decide no class)."""
+    return int(max(-32000, min(32000, round(v * 100))))
+
+
+def _min_paint(grid, items, all_touched):
+    """int16 cm raster: per cell the least value of the shapes touching it (NO_LIMIT where none).
+    rasterize can only replace, so the shapes are drawn deepest first."""
+    import numpy as np
+    from rasterio.features import rasterize
+    if not items:
+        return np.full((grid.nrow, grid.ncol), NO_LIMIT, dtype=np.int16)
+    items = sorted(items, key=lambda t: -t[1])
+    return rasterize(items, out_shape=(grid.nrow, grid.ncol), transform=grid.transform(), fill=NO_LIMIT,
+                     dtype="int16", all_touched=all_touched)
+
+
+def chart_depths(grid: Grid) -> dict:
+    """The depths that decide each cell's class (see WATER, SHOAL_CM ...), for any minimum depth:
+    {"base", "shoal", "band", "haz"} and the number of point hazards ("n"). Each cell takes them
+    from the finest scale covering it that charts something there; within a scale the shallowest
+    depth area, obstruction or wreck area touching the cell decides, and land touching it wins.
+    Polygons from ENC Direct for the window (kept in .cache/enc/), point hazards from the region's
+    list (depth.hazard_layers), blocking the cells within HAZARD_M; the Canadian charts where no NOAA
+    chart covers."""
     import numpy as np
     from .anchorages import _enc_query
     from . import depth as depth_mod
@@ -180,89 +210,116 @@ def chart_grid(grid: Grid, min_m: float):
     with ThreadPoolExecutor(max_workers=8) as ex:
         polys = dict(ex.map(fetch, jobs))
     s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
-    for (svc, key), feats in depth_mod.hazards_in((s, w, n, e), ("obstruction_area", "wreck_area")).items():
-        polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
-    # point hazards within the blocked radius of the window too: their circles reach into it
+    # point hazards, and obstruction and wreck areas, within the blocked radius of the window too: they reach into it
     pad = (HAZARD_M + 2 * grid.cell_m) / 111_320.0
     padx = pad / math.cos(math.radians(n))
-    pts = {}
+    area_haz = []                                 # obstruction and wreck areas of every scale: (polygon, cm or ALWAYS)
+    for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
+        polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
+        for f in feats:
+            v = f["attributes"].get("VALSOU")
+            area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _polygons(f)]
+    coords = []                                   # (x, y, least depth in cm or ALWAYS)
     for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx),
                                                   ("sounding", "rock", "wreck_pt", "obstruction_pt")).items():
-        if key == "sounding":
-            pts[(svc, key)] = [f for f in feats if f["attributes"].get("Z") is not None and f["attributes"]["Z"] < min_m]
-        else:
-            pts[(svc, key)] = [f for f in feats if f["attributes"].get("VALSOU") is None or f["attributes"]["VALSOU"] < min_m]
+        for f in feats:
+            a = f["attributes"]
+            if key == "sounding":
+                if a.get("Z") is None:
+                    continue
+                v = _cm(a["Z"])
+            else:
+                v = ALWAYS if a.get("VALSOU") is None else _cm(a["VALSOU"])
+            g = f.get("geometry") or {}
+            coords += [(g["x"], g["y"], v)] if "x" in g else [(q[0], q[1], v) for q in g.get("points", [])]
 
-    cls = np.zeros((grid.nrow, grid.ncol), dtype=np.uint8)
+    shape = (grid.nrow, grid.ncol)
+    base = np.zeros(shape, dtype=np.uint8)
+    shoal = np.full(shape, NO_LIMIT, dtype=np.int16)
+    band = np.full(shape, NO_LIMIT, dtype=np.int16)
+    noaa_full = np.zeros(shape, dtype=bool)       # cells whose centre a NOAA chart's area or land holds
     for svc in SCALES:
         cov = _paint(grid, [g for f in polys[(svc, "Coverage_area")]
                             if "no coverage" not in str(f["attributes"].get("CATCOV", ""))
                             for g in _polygons(f)], False)
         if not cov.any():
             continue
-        groups = {OPEN: [], BAND: [], SHOAL: [], LAND: []}
+        dsh, dbd, inside = [], [], []
         for f in polys[(svc, "Depth_Area")] + polys[(svc, "Dredged_Area")]:
             d1, d2 = f["attributes"].get("DRVAL1"), f["attributes"].get("DRVAL2")
             if d1 is None:
                 continue
-            k = OPEN if d1 >= min_m - 1e-6 else SHOAL if d2 is not None and d2 <= min_m + 1e-6 else BAND
-            groups[k] += _polygons(f)
+            for g in _polygons(f):
+                dbd.append((g, _cm(d1)))          # a band under a minimum deeper than its shallow edge
+                inside.append(g)
+                if d2 is not None:
+                    dsh.append((g, _cm(d2)))      # shoal from a minimum at its deep edge
         for f in polys.get((svc, "Obstruction_area"), []) + polys.get((svc, "Wreck_area"), []):
             v = f["attributes"].get("VALSOU")
-            if v is None or v < min_m:
-                groups[SHOAL] += _polygons(f)
-        groups[LAND] = [g for f in polys[(svc, "Land_Area")] for g in _polygons(f)]
-        sc = np.zeros_like(cls)
-        sc[_paint(grid, groups[OPEN], False)] = OPEN
-        for k in (BAND, SHOAL, LAND):                 # the shallower class wins where cells touch
-            sc[_paint(grid, groups[k], True)] = k
-        m = cov & (sc > 0)
-        cls[m] = sc[m]
+            for g in _polygons(f):
+                dsh.append((g, ALWAYS if v is None else _cm(v) + 1))   # shoal under a minimum deeper than v
+        land = _paint(grid, [g for f in polys[(svc, "Land_Area")] for g in _polygons(f)], True)
+        sc_shoal, sc_band = _min_paint(grid, dsh, True), _min_paint(grid, dbd, True)
+        centre = _paint(grid, inside, False)
+        full = cov & (land | centre)              # the scale charts the cell: its values replace the coarser
+        base[full] = np.where(land[full], LAND, WATER)
+        noaa_full |= full
+        shoal[full], band[full] = sc_shoal[full], sc_band[full]
+        # a cell only touched by this scale's areas (its centre in none of them, a gap between them):
+        # the stricter of this scale and the coarser one; this scale's where no coarser one charts it;
+        # land stays land
+        touch = cov & ~full & (base != LAND) & ((sc_shoal != NO_LIMIT) | (sc_band != NO_LIMIT))
+        new = touch & (base == NODATA)
+        base[new] = WATER
+        shoal[new], band[new] = sc_shoal[new], sc_band[new]
+        both = touch & ~new
+        shoal[both] = np.minimum(shoal[both], sc_shoal[both])
+        band[both] = np.minimum(band[both], sc_band[both])
 
-    coords = []
-    # Where no NOAA chart covers (cls still NODATA), the Canadian charts (chs.py): their depth areas
+    # Where no NOAA chart covers (base still NODATA), the Canadian charts (chs.py): their depth areas
     # coarse to fine, their land, and their soundings, rocks, wrecks and obstructions as hazards.
     from . import chs
     if n > chs.REGION[0] and s < chs.REGION[2] and e > chs.REGION[1] and w < chs.REGION[3]:
         ccl = chs.grid_classes(s, w, n, e, grid.nrow, grid.ncol, grid.dlat, grid.dlon)
         if ccl is not None:
-            ca = (cls == NODATA) & ((ccl == chs.WATER) | (ccl == chs.LAND))
+            ca = (base == NODATA) & ((ccl == chs.WATER) | (ccl == chs.LAND))
             if ca.any():
+                grid.canadian = True             # tile kept GRID_CHS_DAYS: the catalogue lists NOAA cells only
                 rr, cc = ca.any(axis=1).nonzero()[0], ca.any(axis=0).nonzero()[0]
                 r0, r1, c0, c1 = int(rr.min()), int(rr.max()) + 1, int(cc.min()), int(cc.max()) + 1
                 north_c, west_c = grid.north - r0 * grid.dlat, grid.west + c0 * grid.dlon
+                nr_, nc_ = r1 - r0, c1 - c0
                 try:
-                    dcl, chz = chs.paint_depths(north_c, west_c, grid.dlat, grid.dlon, r1 - r0, c1 - c0, min_m)
+                    # asked for the box widened by the hazard radius: a rock just outside still blocks cells inside
+                    south_c, east_c = north_c - nr_ * grid.dlat, west_c + nc_ * grid.dlon
+                    objs = chs.depth_objects(south_c - pad, west_c - padx, north_c + pad, east_c + padx)
+                    charted, csh, cbd, chz = chs.paint_depth_limits(north_c, west_c, grid.dlat, grid.dlon, nr_, nc_, objs)
                 except Exception as ex:          # CHS service down: Canadian water stays blocked
                     grid.partial = f"Canadian charts not available ({str(ex)[:80]})"
-                    dcl, chz = np.full((r1 - r0, c1 - c0), chs.D_NONE, dtype=np.uint8), []
-                sub = np.full((r1 - r0, c1 - c0), LAND, dtype=np.uint8)
-                sub[dcl == chs.D_OPEN] = OPEN
-                sub[dcl == chs.D_BAND] = BAND
-                sub[dcl == chs.D_SHOAL] = SHOAL
-                sub[ccl[r0:r1, c0:c1] == chs.LAND] = LAND
+                    charted, csh, cbd, chz = np.zeros((nr_, nc_), dtype=bool), None, None, []
+                sub_base = np.where(charted & (ccl[r0:r1, c0:c1] != chs.LAND), WATER, LAND).astype(np.uint8)
                 m = ca[r0:r1, c0:c1]
-                cls[r0:r1, c0:c1][m] = sub[m]
-                for h in chz:                            # only where the Canadian chart rules
-                    if h["depth"] is not None and h["depth"] >= min_m:
-                        continue
+                base[r0:r1, c0:c1][m] = sub_base[m]
+                if csh is not None:
+                    to_cm = lambda a: np.where(np.isfinite(a), np.clip(np.round(a * 100), -32000, 32000), NO_LIMIT).astype(np.int16)
+                    shoal[r0:r1, c0:c1][m] = to_cm(csh)[m]
+                    band[r0:r1, c0:c1][m] = to_cm(cbd)[m]
+                for h in chz:    # where no NOAA chart holds the cell (gaps between its areas too): there NOAA rules
                     r = int((grid.north - h["y"]) / grid.dlat)
                     c = int((h["x"] - grid.west) / grid.dlon)
-                    if not (0 <= r < grid.nrow and 0 <= c < grid.ncol) or ca[r, c]:
-                        coords.append((h["x"], h["y"]))
+                    if not (0 <= r < grid.nrow and 0 <= c < grid.ncol) or not noaa_full[r, c]:
+                        coords.append((h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])))
 
     # Each hazard blocks the cells whose centre lies within HAZARD_M plus half a cell of its cell's
-    # centre, with the true cell size at its latitude (the lattice's cells narrow toward the north).
-    hazard = np.zeros_like(cls, dtype=bool)
-    for fs in pts.values():
-        for f in fs:
-            g = f.get("geometry") or {}
-            coords += [(g["x"], g["y"])] if "x" in g else [tuple(q[:2]) for q in g.get("points", [])]
-    xy = np.array(coords, dtype=float).reshape(-1, 2)
+    # centre, with the true cell size at its latitude (the lattice's cells narrow toward the north);
+    # a cell keeps the least depth of the hazards reaching it.
+    haz = np.full(shape, NO_LIMIT, dtype=np.int16)
+    xy = np.array(coords, dtype=float).reshape(-1, 3)
     n_haz = len(xy)
     if n_haz:
         rows = np.floor((grid.north - xy[:, 1]) / grid.dlat).astype(np.int64)
         cols = np.floor((xy[:, 0] - grid.west) / grid.dlon).astype(np.int64)
+        val = xy[:, 2].astype(np.int16)
         dy = grid.dlat * 111_320.0
         dxs = grid.dlon * 111_320.0 * np.cos(np.radians(xy[:, 1]))
         rad = int(math.ceil((HAZARD_M + max(dy, float(dxs.max()))) / min(dy, float(dxs.min()))))
@@ -271,20 +328,80 @@ def chart_grid(grid: Grid, min_m: float):
                 m = (dr * dy) ** 2 + (dc * dxs) ** 2 <= (HAZARD_M + np.maximum(dy, dxs) / 2) ** 2
                 r, c = rows[m] + dr, cols[m] + dc
                 ok = (r >= 0) & (r < grid.nrow) & (c >= 0) & (c < grid.ncol)
-                hazard[r[ok], c[ok]] = True
-    return cls, hazard, n_haz
+                np.minimum.at(haz, (r[ok], c[ok]), val[m][ok])
+    # obstruction and wreck areas of every scale, like the point hazards and as depth.check_leg reads them
+    # (a foul area on the coastal chart under the harbour chart's depth areas still counts): each blocks
+    # the cells within HAZARD_M of it; painted on the window widened by that radius, so an area just
+    # outside still reaches in
+    if area_haz:
+        dy = grid.dlat * 111_320.0
+        dx = grid.dlon * 111_320.0 * math.cos(math.radians((n + s) / 2))
+        k = int(math.ceil(HAZARD_M / min(dy, dx))) + 1
+        big = Grid(grid.r0 - k, grid.c0 - k, grid.nrow + 2 * k, grid.ncol + 2 * k, grid.cell_m)
+        painted = _min_paint(big, area_haz, True)
+        for dr in range(-k, k + 1):
+            for dc in range(-k, k + 1):
+                if (max(abs(dr) - 0.5, 0) * dy) ** 2 + (max(abs(dc) - 0.5, 0) * dx) ** 2 > HAZARD_M ** 2:
+                    continue
+                part = painted[k + dr:k + dr + grid.nrow, k + dc:k + dc + grid.ncol]
+                np.minimum(haz, part, out=haz)
+    return {"base": base, "shoal": shoal, "band": band, "haz": haz, "n": n_haz}
 
 
-def _tile_file(ti: int, tj: int, cell_m: float, min_m: float):
-    return GRID_CACHE / f"v{GRID_VERSION}_{cell_m:g}m_{round(min_m * 100)}cm_{ti}_{tj}.npz"
+def classify(d: dict, min_m: float):
+    """(cls, hazard) for a minimum depth from a tile's or window's depths (chart_depths): land,
+    no data, shoal where the minimum is at least the cell's shoal depth, band where it is over its
+    band depth, else open; hazard where a point hazard within HAZARD_M is shallower than it."""
+    import numpy as np
+    cm = min_m * 100
+    base = d["base"]
+    cls = np.where(base == LAND, LAND, np.where(base == NODATA, NODATA, OPEN)).astype(np.uint8)
+    water = base == WATER
+    cls[water & (d["band"] < cm - 1e-4)] = BAND
+    cls[water & (d["shoal"] <= cm + 1e-4)] = SHOAL
+    return cls, d["haz"] < cm - 1e-4
+
+
+def chart_grid(grid: Grid, min_m: float):
+    """(cls, hazard, n) of a grid for one minimum depth (chart_depths, then classify)."""
+    d = chart_depths(grid)
+    cls, hazard = classify(d, min_m)
+    return cls, hazard, d["n"]
+
+
+def _tile_file(ti: int, tj: int, cell_m: float):
+    return GRID_CACHE / f"v{GRID_VERSION}_{cell_m:g}m_{HAZARD_M:g}h_{ti}_{tj}.npz"
 
 
 _tile_pruned = False
+DEPTH_KEYS = ("base", "shoal", "band", "haz")
 
 
-def tile(ti: int, tj: int, cell_m: float, min_m: float, log=print):
-    """(cls, hazard) of one tile: from GRID_CACHE when painted within GRID_MAX_AGE_DAYS, else
-    painted now (chart polygons for the tile, hazards from the region's list) and kept."""
+def tile_due(ti: int, tj: int, cell_m: float = CELL_M) -> bool:
+    """True if the tile is not painted, or painted before a change of its charts (encupdates.fresh,
+    one day later than the answers it was painted from; a tile with Canadian chart cells after
+    GRID_CHS_DAYS)."""
+    import time
+    import numpy as np
+    from . import encupdates
+    path = _tile_file(ti, tj, cell_m)
+    try:
+        mt = path.stat().st_mtime
+        with np.load(path) as z:
+            canadian = "canadian" in z.files and bool(z["canadian"])
+    except (OSError, ValueError):
+        return True
+    _, _, nr, nc = lattice(cell_m)
+    e = Grid(ti * TILE, tj * TILE, min(TILE, nr - ti * TILE), min(TILE, nc - tj * TILE), cell_m).envelope()
+    if not encupdates.fresh(mt, (e["ymin"], e["xmin"], e["ymax"], e["xmax"]), settle_days=1):
+        return True
+    return canadian and time.time() - mt >= GRID_CHS_DAYS * 86400
+
+
+def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
+    """The depths of one tile (chart_depths): from GRID_CACHE unless due (tile_due), else painted now
+    (chart polygons for the tile, hazards from the region's list) and kept. The same tile serves every
+    boat: the classes for its minimum depth come from classify."""
     import os
     import time
     import numpy as np
@@ -298,42 +415,71 @@ def tile(ti: int, tj: int, cell_m: float, min_m: float, log=print):
                     f.unlink()
             except OSError:
                 pass
-    path = _tile_file(ti, tj, cell_m, min_m)
-    if path.exists():
+    path = _tile_file(ti, tj, cell_m)
+    if not tile_due(ti, tj, cell_m):
         try:
-            z = np.load(path)
-            return z["cls"], z["hazard"]
+            with np.load(path) as z:
+                return {k: z[k] for k in DEPTH_KEYS}
         except (OSError, ValueError, KeyError):
             pass
     _, _, nr, nc = lattice(cell_m)
     g = Grid(ti * TILE, tj * TILE, min(TILE, nr - ti * TILE), min(TILE, nc - tj * TILE), cell_m)
-    log(f"painting chart tile {ti},{tj} ({g.nrow} x {g.ncol} cells of {cell_m:g} m; kept for {GRID_MAX_AGE_DAYS} days) ...")
-    cls, hazard, _ = chart_grid(g, min_m)
+    log(f"painting chart tile {ti},{tj} ({g.nrow} x {g.ncol} cells of {cell_m:g} m; kept until its charts change) ...")
+    d = chart_depths(g)
     if getattr(g, "partial", None):              # not kept: painted again once the CHS service answers
         log(f"chart tile {ti},{tj}: {g.partial}; Canadian water counts as land, tile not kept")
-        return cls, hazard
+        return {k: d[k] for k in DEPTH_KEYS}
     tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.npz")
-    np.savez_compressed(tmp, cls=cls, hazard=hazard)
+    np.savez_compressed(tmp, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))))
     os.replace(tmp, path)
-    return cls, hazard
+    return {k: d[k] for k in DEPTH_KEYS}
 
 
-def window(grid: Grid, min_m: float, log=print):
-    """(cls, hazard) of the grid's window, put together from the tiles it overlaps."""
+def build_tiles(cell_m: float = CELL_M, log=print) -> tuple[int, int, list]:
+    """Paints every tile of the region that is due (tile_due), so no plan waits for painting.
+    Returns (painted, current, partial tiles as "ti,tj")."""
+    import time
+    _, _, nr, nc = lattice(cell_m)
+    painted, current, partial = 0, 0, []
+    for ti in range(math.ceil(nr / TILE)):
+        for tj in range(math.ceil(nc / TILE)):
+            if not tile_due(ti, tj, cell_m):
+                current += 1
+                continue
+            t0 = time.time()
+            tile(ti, tj, cell_m, log)
+            if tile_due(ti, tj, cell_m):          # not kept: its Canadian part could not be read
+                partial.append(f"{ti},{tj}")
+            else:
+                painted += 1
+            log(f"  tile {ti},{tj}: {time.time() - t0:.0f} s")
+    return painted, current, partial
+
+
+def window_depths(grid: Grid, log=print) -> dict:
+    """The depths (chart_depths) of the grid's window, put together from the tiles it overlaps."""
     import numpy as np
-    cls = np.zeros((grid.nrow, grid.ncol), dtype=np.uint8)
-    hazard = np.zeros((grid.nrow, grid.ncol), dtype=bool)
+    shape = (grid.nrow, grid.ncol)
+    out = {"base": np.zeros(shape, dtype=np.uint8)}
+    for k in ("shoal", "band", "haz"):
+        out[k] = np.full(shape, NO_LIMIT, dtype=np.int16)
     r1, c1 = grid.r0 + grid.nrow, grid.c0 + grid.ncol
     for ti in range(grid.r0 // TILE, (r1 - 1) // TILE + 1):
         for tj in range(grid.c0 // TILE, (c1 - 1) // TILE + 1):
-            tc, th = tile(ti, tj, grid.cell_m, min_m, log)
-            a0, a1 = max(grid.r0, ti * TILE), min(r1, ti * TILE + tc.shape[0])
-            b0, b1 = max(grid.c0, tj * TILE), min(c1, tj * TILE + tc.shape[1])
+            t = tile(ti, tj, grid.cell_m, log)
+            a0, a1 = max(grid.r0, ti * TILE), min(r1, ti * TILE + t["base"].shape[0])
+            b0, b1 = max(grid.c0, tj * TILE), min(c1, tj * TILE + t["base"].shape[1])
             if a1 <= a0 or b1 <= b0:
                 continue
-            cls[a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] = tc[a0 - ti * TILE:a1 - ti * TILE, b0 - tj * TILE:b1 - tj * TILE]
-            hazard[a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] = th[a0 - ti * TILE:a1 - ti * TILE, b0 - tj * TILE:b1 - tj * TILE]
-    return cls, hazard
+            for k in DEPTH_KEYS:
+                out[k][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] = \
+                    t[k][a0 - ti * TILE:a1 - ti * TILE, b0 - tj * TILE:b1 - tj * TILE]
+    return out
+
+
+def window(grid: Grid, min_m: float, log=print):
+    """(cls, hazard) of the grid's window for a minimum depth (window_depths, then classify)."""
+    return classify(window_depths(grid, log), min_m)
 
 
 def clearance(blocked, k=CLEAR_CELLS):
@@ -453,14 +599,23 @@ def reconnect(dist, cells, origins, max_cells):
     return moves
 
 
-def astar(dist, band, start, goal):
+def astar(dist, band, start, goal, line=None):
     """Cheapest path of cells from start to goal, or None. Each cell is one number (row × width +
     column, in a grid with a border of blocked cells, so no edge checks), its step cost worked out
     once beforehand; the same costs, moves and tie-breaking as cell by cell (the heap orders equal
-    costs by row, then column), so the same path, in about a third of the time."""
+    costs by row, then column), so the same path, in about a third of the time. line: per cell 0
+    (not on a stored line), 1 (on a line, usable anyway) or 2 (opened only by the line); no step
+    joins a 2 to a 0, so the cells a line opens are entered and left only along the line, at a
+    cell the search could use without it (open_lines)."""
     import numpy as np
     n, m = dist.shape
     M = m + 2
+    if line is not None and (line == 2).any():
+        lf = np.zeros((n + 2, M), dtype=np.uint8)
+        lf[1:-1, 1:-1] = line
+        lf = lf.tobytes()
+    else:
+        lf = None
     d = np.minimum(dist, 255).astype(np.uint8)
     code = np.zeros((n + 2, M), dtype=np.uint8)            # 0: blocked; else 1 + clearance * 2 + band
     code[1:-1, 1:-1] = np.where(d > 0, 1 + d * 2 + band.astype(np.uint8), 0)
@@ -490,11 +645,14 @@ def astar(dist, band, start, goal):
         if gs > g[cur]:
             continue
         r, c = divmod(cur, M)
+        here = lf[cur] if lf is not None else 0
         for off, dr, dc, w in moves:
             nx = cur + off
             k = code[nx]
             if not k:
                 continue
+            if lf is not None and (here == 2 and not lf[nx] or lf[nx] == 2 and not here):
+                continue                                    # onto or off a line's own cells only along the line
             ng = gs + w * step[k]
             if ng < g[nx]:
                 g[nx] = ng
@@ -551,7 +709,7 @@ NAME_NM = 1.0              # a waypoint is named after a charted land name this 
 
 def land_names(grid) -> list[tuple[str, list, float]]:
     """Named land areas (points, bluffs, islands) in the box: (name, vertices, size). Fetched
-    for the whole region (one query per scale, kept in .cache/enc/ for a week), not per route."""
+    for the whole region (one query per scale, kept in .cache/enc/ until the charts change), not per route."""
     from .anchorages import _enc_query
     from .depth import SALISH_BOX
     e = grid.envelope()
@@ -624,7 +782,193 @@ def open_lines(grid, dist) -> dict:
     return on
 
 
-def _line_runs(path, on) -> list[tuple[int, int, str, list]]:
+UNCHARTED_SHUT = ("fixed bridge", "footbridge")   # chart CATBRG of a bridge with no clearance taken as not passable
+
+
+def low_crossings(grid, log=print):
+    """Cells under a fixed bridge or overhead cable the boat can't pass at any tide from MLLW up:
+    its clearance (the chart's, or the pilot's in .cache/bridges.json where lower) + (MHW − 0 ft) − the
+    3 ft residual margin, the clearance route.py works out at mean lower low water, under the air
+    draft (above the locks the lakes' level: clearance − 3 ft; a floating bridge: its clearance).
+    Left open: a span that opens, or any crossing with a chart entry or pilot record within 300 m that
+    opens or floats (Hood Canal Bridge's draw span), and a pontoon bridge or cable with no clearance
+    charted; route.py's Bridge Height table and warnings deal with those. Closed whatever its clearance: a structure with no
+    way under it at all (bridges.json no_passage, matched by its chart name: the SR 520 floating bridge and
+    its west approach, a gangway), and a fixed bridge or footbridge with no clearance on any scale and no
+    pilot figure or opening span within 300 m (UNCHARTED_SHUT: roads and paths over creeks and lagoon
+    outlets, gangways). Returns (mask, [(name, why, GeoJSON geometry, lat, lon)])."""
+    import numpy as np
+    from . import depth, tides
+    from .route import BRIDGE_MATCH_M, NO_PASSAGE_M, _opens, bridge_records
+    air = boat_mod.current().air_draft_ft
+    env = grid.envelope()
+    pad = BRIDGE_MATCH_M / 111_000
+    feats = []
+    for (scale, key), layer in depth.clearance_features().items():
+        for f in layer:
+            x0, y0, x1, y1 = f["bbox"]
+            if x1 < env["xmin"] or x0 > env["xmax"] or y1 < env["ymin"] or y0 > env["ymax"]:
+                continue
+            a = f["raw"]["attributes"]
+            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            f["scale"] = scale                       # "chs": a Canadian chart's, above HHWLT
+            feats.append((key, f, None if clr is None else clr * FT_PER_M, a.get("CATBRG") or ""))
+    records = bridge_records()
+
+    def near(f, la, lo):
+        x0, y0, x1, y1 = f["bbox"]
+        return x0 - pad * 1.5 <= lo <= x1 + pad * 1.5 and y0 - pad <= la <= y1 + pad
+
+    items = []                                     # (name, why closed, geometry)
+    for key, f, clr, cat in feats:
+        cy, cx = (f["bbox"][1] + f["bbox"][3]) / 2, (f["bbox"][0] + f["bbox"][2]) / 2
+        name = f["raw"]["attributes"].get("OBJNAM")
+        shut = next((r for r in records if r.get("no_passage") and name and r.get("chart_name") == name and any(
+            distance_m(la, lo, cy, cx) <= NO_PASSAGE_M for la, lo in r["at"])), None) if key != "cable" else None
+        if shut and f["kind"] in ("line", "polygon"):     # no way under it at all (bridges.json no_passage)
+            if not any(i[0] == shut["name"] for i in items):
+                log(f"{shut['name']}: no way under it: closed")
+            items.append((shut["name"], f"no way under it: {shut['no_passage']}", _geojson(f), cy, cx))
+            continue
+        recs = [r for r in records if not r.get("no_passage") and any(near(f, la, lo) for la, lo in r["at"])] if key != "cable" else []
+        if (clr is None and key != "cable" and f["kind"] in ("line", "polygon") and cat in UNCHARTED_SHUT
+                and not any(r.get("closed_ft") is not None or _opens(r.get("kind")) or r.get("reference") == "floating"
+                            or "pontoon" in (r.get("kind") or "") for r in recs)
+                and not any(g is not f and (c2 is not None or _opens(c)) and near(f, (g["bbox"][1] + g["bbox"][3]) / 2,
+                                                                                   (g["bbox"][0] + g["bbox"][2]) / 2)
+                            for _, g, c2, c in feats)):
+            # a fixed bridge or footbridge with no clearance on any scale, no pilot figure and no opening span
+            # within 300 m: a road or path over a creek, a lagoon's outlet, a gangway; taken as not passable
+            items.append((name or f"a fixed {'footbridge' if 'foot' in cat else 'bridge'} at {cy:.4f}, {cx:.4f}",
+                          "fixed, with no clearance charted", _geojson(f), cy, cx))
+            continue
+        if clr is None or clr - tides.RESIDUAL_FT >= air or f["kind"] not in ("line", "polygon"):
+            continue
+        if key != "cable" and (_opens(cat) or any(_opens(r.get("kind")) or r.get("reference") == "floating"
+                                                   or "pontoon" in (r.get("kind") or "") for r in recs)):
+            continue
+        if key != "cable" and any(k != "cable" and g is not f and _opens(c) and near(f, (g["bbox"][1] + g["bbox"][3]) / 2,
+                                                                                    (g["bbox"][0] + g["bbox"][2]) / 2)
+                                  for k, g, _, c in feats):
+            continue                                   # an opening span charted beside it (another scale)
+        low = min([clr] + [r["closed_ft"] for r in recs if r.get("closed_ft") is not None])
+        ref = recs[0].get("reference", "MHW") if recs else ("HHWLT" if f.get("scale") == "chs" else "MHW")
+        if ref == "lake":
+            best = low - tides.RESIDUAL_FT
+        elif ref == "HHWLT":                         # Canadian: above HHWLT, the tide from chart datum up
+            try:
+                best = low + tides.chs_datums(cy, cx)["HHWLT"] - tides.RESIDUAL_FT
+            except LookupError:
+                continue
+        else:
+            try:
+                best = low + tides.datums(cy, cx, need=("MHW", "MLLW"))["MHW"] - tides.RESIDUAL_FT
+            except LookupError:
+                continue                               # no datum found: route.py says to work it out by hand
+        if best >= air:
+            continue
+        label = (recs[0].get("name") if recs else None) or f["raw"]["attributes"].get("OBJNAM") or f"{'a cable' if key == 'cable' else 'a bridge'} at {cy:.4f}, {cx:.4f}"
+        why = f"{low:.0f} ft, at most {best:.0f} ft at MLLW, under the air draft of {air:g} ft"
+        if not any(i[0] == label for i in items):
+            log(f"{label}: {why}: closed")
+        items.append((label, why, _geojson(f), cy, cx))
+    return _paint(grid, [i[2] for i in items], all_touched=True), items
+
+
+class NoRoute(LookupError):
+    """No route is possible: a point lies behind a bridge the boat can't pass."""
+
+
+def _bridge_cut(grid, cls, low, items, pairs):
+    """The first pair of cells (given point, cell to reach) that water of any depth joins only through a
+    crossing closed for the boat: (index into pairs, [(name, why)] of the crossings around the cut-off
+    water), or None. Water of any depth, not only deep enough water, so a shallow lagoon behind a road
+    bridge counts as behind the bridge, not as shallow."""
+    import numpy as np
+    water = (cls != LAND) & (cls != NODATA)
+    shut, _ = water_labels((water & ~low).astype(np.uint8))
+    both, _ = water_labels(water.astype(np.uint8))
+    for k, (a, b) in enumerate(pairs):
+        a = nearest_water(water.astype(np.uint8), *a, 4)
+        b = nearest_water(water.astype(np.uint8), *b, 4)
+        if a is None or b is None or shut[a] == shut[b] or both[a] != both[b] or not shut[a] or not shut[b]:
+            continue
+        side = shut == (shut[a] if (shut == shut[a]).sum() <= (shut == shut[b]).sum() else shut[b])
+        edge = side.copy()                       # the cut-off water and one cell round it
+        edge[1:] |= side[:-1]; edge[:-1] |= side[1:]; edge[:, 1:] |= edge[:, :-1].copy(); edge[:, :-1] |= edge[:, 1:].copy()
+        found = []
+        for name, why, geom, *at in items:
+            if (name, why) not in [x[:2] for x in found] and (_paint(grid, [geom], all_touched=True) & edge).any():
+                found.append((name, why, at))
+        return k, found
+    return None
+
+
+FINE_CELL_M = 5            # the cut-off test around a moved point: small enough for a lagoon outlet under a road
+
+
+def _behind_bridge_fine(p, target, items):
+    """[(name, why)] of the closed crossings that cut the charted water at p off from the cell the route
+    starts or ends in (target, lat/lon), on a FINE_CELL_M grid of the box around both: land of the most
+    detailed chart covering each cell (a cell counts as land when its centre is; a lake, river or canal
+    charted on the land counts as water, as a lagoon behind a road bridge is), the crossings painted
+    on every cell they touch. [] when p is on land, or joined to the target with the crossings closed,
+    or still cut off with them open (then it is the land or the box, not a bridge)."""
+    import numpy as np
+    from .anchorages import _enc_query
+    if not items:
+        return []
+    pad = 300 / 111_320
+    s, n = min(p.lat, target[0]) - pad, max(p.lat, target[0]) + pad
+    padx = pad / math.cos(math.radians(n))
+    w, e = min(p.lon, target[1]) - padx, max(p.lon, target[1]) + padx
+    g = Grid.around(s, w, n, e, FINE_CELL_M)
+    env = g.envelope()
+    land = np.ones((g.nrow, g.ncol), dtype=bool)           # outside every chart: land
+    for svc in SCALES:                                     # coarse to fine, like the chart grid
+        cov = _paint(g, [x for f in _enc_query(svc, "Coverage_area", env, "esriGeometryEnvelope", g.dlat)
+                         if "no coverage" not in str(f["attributes"].get("CATCOV", "")) for x in _polygons(f)], False)
+        if cov.any():
+            sl = _paint(g, [x for f in _enc_query(svc, "Land_Area", env, "esriGeometryEnvelope", g.dlat)
+                            for x in _polygons(f)], False)
+            inland = _paint(g, [x for k in ("Lake_area", "River_area", "Canal_area")   # charted on the land
+                                for f in _enc_query(svc, k, env, "esriGeometryEnvelope", g.dlat) for x in _polygons(f)], False)
+            sl &= ~inland
+            land[cov] = sl[cov]
+    a, b = g.cell(p.lat, p.lon), g.cell(*target)
+    if not (g.inside(*a) and g.inside(*b)) or land[a]:
+        return []
+    shut = np.zeros_like(land)
+    hits = []
+    for name, why, geom, *at in items:
+        m = _paint(g, [geom], all_touched=True)
+        if m.any():
+            shut |= m
+            hits.append((name, why, m, at))
+    if not hits:
+        return []
+    closed, _ = water_labels((~land & ~shut).astype(np.uint8))
+    opened, _ = water_labels((~land).astype(np.uint8))
+    b2 = nearest_water((~land & ~shut).astype(np.uint8), *b, 20)
+    if b2 is None or closed[a] == closed[b2] or opened[a] != opened[b2] or not closed[a]:
+        return []
+    side = closed == closed[a]
+    edge = side.copy()
+    edge[1:] |= side[:-1]; edge[:-1] |= side[1:]
+    edge[:, 1:] |= edge[:, :-1].copy(); edge[:, :-1] |= edge[:, 1:].copy()
+    out = []
+    for name, why, m, at in hits:
+        if (m & edge).any() and (name, why) not in [o[:2] for o in out]:
+            out.append((name, why, at))
+    return out
+
+
+def _geojson(f) -> dict:
+    return ({"type": "MultiLineString", "coordinates": [p.tolist() for p in f["parts"]]} if f["kind"] == "line"
+            else {"type": "Polygon", "coordinates": [p.tolist() for p in f["parts"]]})
+
+
+def _line_runs(path, on, line=None) -> list[tuple[int, int, str, list]]:
     """The stretches of the path along a stored line: (first, last path index, pass name, the line's
     points between them in the direction sailed, the ends at their place on the line)."""
     runs, i = [], 0
@@ -641,7 +985,8 @@ def _line_runs(path, on) -> list[tuple[int, int, str, list]]:
                 break
             k += 1
         s1 = on[path[j]][2]
-        if j - i >= 2 and abs(s1 - s0) >= 1:
+        own = line is not None and any(line[c] == 2 for c in path[i:j + 1])   # through cells only the line opens
+        if (j - i >= 2 and abs(s1 - s0) >= 1) or own:
             last = runs[-1] if runs else None
             if (last and last[2] == name and (s1 - s0) * (last[4] - last[3]) > 0
                     and (s0 - last[4]) * (s1 - s0) >= -1):  # the same line again, onward: one stretch with it
@@ -659,15 +1004,22 @@ def _line_runs(path, on) -> list[tuple[int, int, str, list]]:
     return out
 
 
-def _search(dist, band, cells):
+def _search(dist, band, cells, line=None):
     """A* through the cells in order, or None if a stretch has no path."""
     path = []
     for a, b in zip(cells, cells[1:]):
-        seg = astar(dist, band, a, b)
+        seg = astar(dist, band, a, b, line)
         if seg is None:
             return None
         path += seg if not path else seg[1:]
     return path
+
+
+def _no_route(p: Point, crossings, other: Point | None = None):
+    where = p.name or f"{p.lat:.4f}, {p.lon:.4f}"
+    what = "; ".join(f"{n} ({w}; {osm_link(*at, n)})" for n, w, at in crossings)
+    side = f" from {other.name or 'the previous point'}" if other else ""
+    raise NoRoute(f"{where} lies in water cut off{side} by a bridge the boat can't pass under: {what}.")
 
 
 def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, log=print) -> Result:
@@ -686,10 +1038,16 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
         grid = Grid.around(min(lats) - dlat, min(lons) - dlon, max(lats) + dlat, max(lons) + dlon, cell_m)
         log(f"chart grid {grid.nrow} x {grid.ncol} cells of {cell_m:g} m, margin {margin:.1f} nm ...")
         cls, hazard = window(grid, min_m, log)
-        blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard
+        low, low_items = low_crossings(grid, log)
+        blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard | low
         dist = clearance(blocked)
         band = cls == BAND
+        shut = dist == 0
         on = open_lines(grid, dist)
+        dist[low] = 0                              # a stored line does not open a bridge too low for the boat
+        line = np.zeros(dist.shape, dtype=np.uint8)   # 1: on a line, 2: opened only by it (astar's line rule)
+        for c in on:
+            line[c] = 2 if shut[c] else 1
         moved, cells = [], []
         for k, p in enumerate(points):
             r, c = grid.cell(p.lat, p.lon)
@@ -702,9 +1060,23 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
                              f"(or on land); the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away in deep "
                              f"enough water. Use the marked channel for the rest.")
             cells.append(w)
+        given = [grid.cell(p.lat, p.lon) for p in points]
+        moved_k = [k for k in range(len(points)) if cells[k] != given[k] and grid.inside(*given[k])]
+        if low_items and moved_k and attempt == 0:  # moved out of water a closed bridge cuts off?
+            for k in moved_k:
+                cut = _behind_bridge_fine(points[k], grid.latlon(*cells[k]), low_items)
+                if cut:
+                    _no_route(points[k], cut)
         lab, _ = water_labels(dist)
-        path = _search(dist, band, cells) if same_water(lab, cells) else None
-        if path is None:
+        path = _search(dist, band, cells, line) if same_water(lab, cells) else None
+        if path is None and attempt == 1 and low.any():   # joined only under a bridge closed for the boat?
+            pairs = [(a, b) for a, b in zip(given, given[1:]) if grid.inside(*a) and grid.inside(*b)]
+            cut = _bridge_cut(grid, cls, low, low_items, pairs)
+            if cut and cut[1]:
+                a, b = pairs[cut[0]]
+                k = given.index(a)
+                _no_route(points[k + 1] if k + 1 < len(points) else points[k], cut[1], points[k])
+        if path is None and attempt == 1:          # a pocket: only once the larger box has no way round either
             moves = reconnect(dist, cells, [grid.cell(p.lat, p.lon) for p in points], int(2 * M_PER_NM / cell_m))
             if moves:
                 for k, w in moves.items():
@@ -713,11 +1085,11 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
                     moved = [x for x in moved if not x.startswith(f"{p.name or f'point {k + 1}'} is in water")]
                     moved.append(f"{p.name or f'point {k + 1}'} lies in water closed off from the rest of the route by "
                                  f"depths under {min_m * FT_PER_M:.0f} ft MLLW (a shallow entrance, bar or dredged "
-                                 f"channel); the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away, in the "
+                                 f"channel){' or a bridge too low for the boat' if low.any() else ''}; the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away, in the "
                                  f"nearest deep enough water connected to the rest. Use the marked channel for the rest, "
                                  f"at a tide that gives the depth needed.")
                     cells[k] = w
-                path = _search(dist, band, cells) if same_water(lab, cells) else None
+                path = _search(dist, band, cells, line) if same_water(lab, cells) else None
         if path is not None:
             break
         margin *= 2
@@ -736,7 +1108,7 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
         keep += [a + x for x in k][(1 if keep else 0):]
     # along a stored pass line: its own waypoints, not the cells'; those legs were checked when it was written
     lines = {}
-    for i0, j0, name, pts in _line_runs(path, on):
+    for i0, j0, name, pts in _line_runs(path, on, line):
         keep = sorted(set(x for x in keep if not i0 < x < j0) | {i0, j0})
         lines[i0] = (j0, name, pts)
         log(f"{name}: the stored line from passes.json, {len(pts)} waypoints")
@@ -837,18 +1209,31 @@ def parse_points(args: list[str]) -> list[Point]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("points", nargs="+", help='start, via points and end: "lat,lon,name" or a waypoints JSON file')
+    ap.add_argument("points", nargs="*", help='start, via points and end: "lat,lon,name" or a waypoints JSON file')
     ap.add_argument("-o", "--out", help='write the waypoints to this JSON file ({"waypoints": [...]}) for route.py')
     ap.add_argument("--cell", type=float, default=CELL_M, help=f"grid cell in m (default {CELL_M})")
     ap.add_argument("--no-check", action="store_true", help="skip the depth check of the legs")
+    ap.add_argument("--build", action="store_true",
+                    help="paint every chart tile of the region that is not painted or whose charts changed "
+                         "(the tiles hold depths, so they serve every boat)")
     boat_mod.add_argument(ap)
     a = ap.parse_args()
     utf8_console()
     boat_mod.select(a.boat)
+    if a.build:
+        painted, current, partial = build_tiles(a.cell)
+        print(f"\nChart tiles: {painted} painted, {current} already current"
+              + (f", {len(partial)} not kept ({', '.join(partial)}: the CHS service did not answer; "
+                 "painted again on the next run)" if partial else ""))
+        if not a.points:
+            return
     pts = parse_points(a.points)
     if len(pts) < 2:
         ap.error("give a start and an end")
-    r = find_route(pts, a.cell, not a.no_check)
+    try:
+        r = find_route(pts, a.cell, not a.no_check)
+    except LookupError as ex:                      # no route: say why, without a traceback
+        raise SystemExit(f"Route not possible: {ex}")
     b = boat_mod.current()
     print(f"\nRoute for {b.name}: keeps {b.min_depth_ft:g} ft at MLLW; {len(r.waypoints)} waypoints, {r.path_nm:.1f} nm")
     for i, w in enumerate(r.waypoints):

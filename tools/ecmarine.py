@@ -92,7 +92,9 @@ def area_forecast(site: str) -> dict:
     if i >= 0 and j > i:
         for line in t[i + 10:j].splitlines():
             line = line.strip()
-            if line and "no watches or warnings" not in line.lower() and WARN_RE.search(line):
+            low = line.lower()
+            if (line and "no watches or warnings" not in low and WARN_RE.search(line)
+                    and not re.search(r"\b(ended|ending|lifted|cancelled)\b", low)):   # "Gale warning ended": none in effect
                 out["warnings"].append(line)
     k = t.find("\nWinds\n")
     if k >= 0:

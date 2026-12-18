@@ -16,7 +16,10 @@ route.py runs these after the timing, on the boat's own track (each spot at the 
    note.
 3. Wind against tidal current: wind of 15 kn or more blowing against a current of 1.5 kn or more
    (directions more than 120° apart) makes steep, short seas: a warning per stretch. 10 kn against
-   1 kn: a note.
+   1 kn: a note. Each step is tested with the wind model's wind and with the NWS point forecast's
+   (fetched by check 1 for the hour and place), and the stronger that meets the rule decides, so
+   a model that has the wind much lighter than the NWS does not hide the sea; the message names
+   the forecast.
 4. Wind shifts the boat sails into: within an hour, the direction changes by 60° or more (both
    10 kn or more) or the speed by 10 kn or more: a front or squall line, a warning.
 5. The wind model changes along the track (HRRR to RRFS or GFS): a note, the forecast gets coarser.
@@ -263,31 +266,57 @@ def currents_vs_stations(legs, legs_of) -> tuple[list[str], list[str]]:
     return warns, notes
 
 
+def _nws_at(s):
+    """The NWS point forecast (kn, gust, dir from, waves) for the step's hour, from the forecasts
+    check 1 fetched (the nearest within NWS_SHARE_M); None if there is none. Asks nothing new."""
+    hour = s.t.replace(minute=0, second=0, microsecond=0)
+    best = None
+    for (la, lo), fc in list(_nws.items()):
+        d = distance_m(la, lo, s.lat, s.lon)
+        if d <= NWS_SHARE_M * 1.5 and hour in fc and (best is None or d < best[0]):
+            best = (d, fc[hour])
+    return best[1] if best else None
+
+
 def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
     steps = [s for l in legs for s in l.steps]
+    nws = [_nws_at(s) for s in steps]
 
-    def against(s, wmin, cmin):
-        if s.cur_speed is None or s.cur_set is None:
-            return False
-        toward = (s.twd + 180) % 360
-        return s.tws >= wmin and s.cur_speed >= cmin and abs(angle_diff(toward, s.cur_set)) > 120
+    def against(s, n, wmin, cmin):
+        """The (kn, dir from, source) that blows against the current here, the stronger of the
+        model's and the NWS point forecast's; None if neither does."""
+        if s.cur_speed is None or s.cur_set is None or s.cur_speed < cmin:
+            return None
+        found = None
+        for kn, frm, src in ((s.tws, s.twd, s.wind_model), *(((n[0], n[2], "NWS point forecast"),) if n else ())):
+            if kn >= wmin and abs(angle_diff((frm + 180) % 360, s.cur_set)) > 120 and (found is None or kn > found[0]):
+                found = (kn, frm, src)
+        return found
+
+    def text(part, hits):
+        srcs = list(dict.fromkeys(h[2] for h in hits))
+        wind = f"{_rng([h[0] for h in hits], ' kn')} from {_dirs(h[1] for h in hits)}"
+        model = "/".join(dict.fromkeys(s.wind_model for s in part))
+        other = ("" if srcs != ["NWS point forecast"] else
+                 f" ({model}, which the ETA uses, has {_rng([s.tws for s in part], ' kn')})")
+        return f"{wind} ({' and '.join(srcs)}){other}"
     warns, notes = [], []
-    strong = [against(s, SEA_WIND_KN, SEA_CUR_KN) for s in steps]
-    for i, j in _runs(strong):
+    strong = [against(s, n, SEA_WIND_KN, SEA_CUR_KN) for s, n in zip(steps, nws)]
+    for i, j in _runs([h is not None for h in strong]):
         part = steps[i:j + 1]
         if sum(s.dist_nm for s in part) < 0.3:
             continue
         warns.append(f"Wind against tidal current {_where(legs_of, part[0], part[-1])} ({clock_span(part[0].t, part[-1].t)}): "
-                     f"{_rng([s.tws for s in part], ' kn')} from {_dirs(s.twd for s in part)} over "
+                     f"{text(part, strong[i:j + 1])} over "
                      f"{_rng([s.cur_speed for s in part], ' kn', 1)} toward {_dirs(s.cur_set for s in part)}: "
                      f"steep, short seas, worse than the wind alone suggests.")
-    mild = [against(s, SEA_WIND_NOTE, SEA_CUR_NOTE) and not f for s, f in zip(steps, strong)]
-    for i, j in _runs(mild):
+    mild = [None if f else against(s, n, SEA_WIND_NOTE, SEA_CUR_NOTE) for s, n, f in zip(steps, nws, strong)]
+    for i, j in _runs([h is not None for h in mild]):
         part = steps[i:j + 1]
         if sum(s.dist_nm for s in part) < 0.5:
             continue
         notes.append(f"Wind against tidal current {_where(legs_of, part[0], part[-1])} ({clock_span(part[0].t, part[-1].t)}): "
-                     f"{_rng([s.tws for s in part], ' kn')} over {_rng([s.cur_speed for s in part], ' kn', 1)}: choppy.")
+                     f"{text(part, mild[i:j + 1])} over {_rng([s.cur_speed for s in part], ' kn', 1)}: choppy.")
     return warns, notes
 
 

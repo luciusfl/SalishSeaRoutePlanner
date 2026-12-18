@@ -1,5 +1,5 @@
 {
- "about": "What the pilots and the opening regulations say about the bridges of the Salish Sea, written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (read from the govinfo.gov annual edition; ecfr.gov refuses automated reading). The charts' own facts (outline, kind, charted clearance) are in enc_clearances.json; a record here is matched to a charted crossing within 300 m of one of its points (at: [lat, lon]). closed_ft, open_ft: the pilot's vertical clearance, above its reference: MHW, lake (the lakes' mean level, 21 ft above MLLW), floating (the same at all tides) or HHWLT. The plan takes the lower of the pilot's and the chart's.",
+ "about": "What the pilots and the opening regulations say about the bridges of the Salish Sea, written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (read from the govinfo.gov annual edition; ecfr.gov refuses automated reading). The charts' own facts (outline, kind, charted clearance) are in enc_clearances.json; a record here is matched to a charted crossing within 300 m of one of its points (at: [lat, lon]). closed, open: the pilot's vertical clearance as published, {value, unit} (ft in the Coast Pilot, m in PAC 201; the tools work out feet when they read it), above its reference: MHW, lake (the lakes' mean level, 21 ft above MLLW), floating (the same at all tides) or HHWLT. The plan takes the lower of the pilot's and the chart's. no_passage: a structure with no way under it (a pontoon with no opening, a low approach, a gangway), from the chart and the pilot, matched by its chart name (chart_name) within 3 km of one of its points: the plan warns not to pass and the path finder closes it.",
  "checked": "2026-12-17",
  "bridges": [
   {
@@ -12,7 +12,6 @@
     ]
    ],
    "kind": "swing",
-   "closed_ft": 44,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1041",
@@ -37,7 +36,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean high water"
     }
-   ]
+   ],
+   "closed": {
+    "value": 44,
+    "unit": "ft"
+   }
   },
   {
    "id": "west-seattle-bridge",
@@ -49,7 +52,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 140,
    "reference": "MHW",
    "sources": [
     {
@@ -60,7 +62,11 @@
      "edition": "13 DEC 2026",
      "quote": "West Seattle bridge fixed 47°34'15\"N., 122°21'12\"W. 150 140"
     }
-   ]
+   ],
+   "closed": {
+    "value": 140,
+    "unit": "ft"
+   }
   },
   {
    "id": "duwamish-bnsf",
@@ -72,7 +78,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 7,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1041",
@@ -88,7 +93,11 @@
      "edition": "13 DEC 2026",
      "quote": "Burlington Northern Santa Fe Railroad bridge bascule 47°34'12\"N., 122°21'07\"W. 150 7"
     }
-   ]
+   ],
+   "closed": {
+    "value": 7,
+    "unit": "ft"
+   }
   },
   {
    "id": "first-avenue-south",
@@ -100,7 +109,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 22,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1041",
@@ -117,7 +125,11 @@
      "edition": "13 DEC 2026",
      "quote": "First Avenue South bridges bascule 47°32'32\"N., 122°20'04\"W. 145 22 (32 for central 100 feet)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 22,
+    "unit": "ft"
+   }
   },
   {
    "id": "south-park-bridge",
@@ -129,7 +141,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 29,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1041",
@@ -161,7 +172,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–549–2896"
     }
-   ]
+   ],
+   "closed": {
+    "value": 29,
+    "unit": "ft"
+   }
   },
   {
    "id": "salmon-bay-bnsf",
@@ -173,7 +188,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 43,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1051",
@@ -214,7 +228,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
     }
-   ]
+   ],
+   "closed": {
+    "value": 43,
+    "unit": "ft"
+   }
   },
   {
    "id": "ballard-bridge",
@@ -226,7 +244,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 29,
    "reference": "lake",
    "cfr": {
     "section": "33 CFR 117.1051",
@@ -268,7 +285,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
     }
-   ]
+   ],
+   "closed": {
+    "value": 29,
+    "unit": "ft"
+   }
   },
   {
    "id": "fremont-bridge",
@@ -280,7 +301,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 14,
    "reference": "lake",
    "cfr": {
     "section": "33 CFR 117.1051",
@@ -322,7 +342,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
     }
-   ]
+   ],
+   "closed": {
+    "value": 14,
+    "unit": "ft"
+   }
   },
   {
    "id": "aurora-bridge",
@@ -334,7 +358,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 136,
    "reference": "lake",
    "sources": [
     {
@@ -353,7 +376,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 136,
+    "unit": "ft"
+   }
   },
   {
    "id": "ship-canal-freeway",
@@ -365,7 +392,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 127,
    "reference": "lake",
    "sources": [
     {
@@ -384,7 +410,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 127,
+    "unit": "ft"
+   }
   },
   {
    "id": "university-bridge",
@@ -396,7 +426,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 30,
    "reference": "lake",
    "cfr": {
     "section": "33 CFR 117.1051",
@@ -438,7 +467,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
     }
-   ]
+   ],
+   "closed": {
+    "value": 30,
+    "unit": "ft"
+   }
   },
   {
    "id": "montlake-bridge",
@@ -450,7 +483,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 32,
    "reference": "lake",
    "cfr": {
     "section": "33 CFR 117.1051",
@@ -492,7 +524,11 @@
      "edition": "13 DEC 2026",
      "quote": "Bridge tenders monitor VHF-FM channels 16 and 13, and work channel 13 or phone 206–386–4251"
     }
-   ]
+   ],
+   "closed": {
+    "value": 32,
+    "unit": "ft"
+   }
   },
   {
    "id": "evergreen-point-west",
@@ -504,7 +540,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 41,
    "reference": "lake",
    "note": "two spans over this channel: 44 ft (west span), 41 ft (east span)",
    "sources": [
@@ -524,7 +559,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 41,
+    "unit": "ft"
+   }
   },
   {
    "id": "evergreen-point-east",
@@ -536,7 +575,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 67,
    "reference": "lake",
    "sources": [
     {
@@ -555,7 +593,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 67,
+    "unit": "ft"
+   }
   },
   {
    "id": "i90-west-channel",
@@ -567,7 +609,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 29,
    "reference": "lake",
    "sources": [
     {
@@ -586,7 +627,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 29,
+    "unit": "ft"
+   }
   },
   {
    "id": "i90-east-channel",
@@ -598,7 +643,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 29,
    "reference": "lake",
    "sources": [
     {
@@ -617,7 +661,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 29,
+    "unit": "ft"
+   }
   },
   {
    "id": "i90-mercer-east",
@@ -629,7 +677,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 71,
    "reference": "lake",
    "sources": [
     {
@@ -648,7 +695,11 @@
      "edition": "13 DEC 2026",
      "quote": "Vertical clearance is referenced to mean water level of the lakes (21 feet above mean lower low water)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 71,
+    "unit": "ft"
+   }
   },
   {
    "id": "snohomish-bnsf",
@@ -660,7 +711,6 @@
     ]
    ],
    "kind": "swing",
-   "closed_ft": 9,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.5",
@@ -677,7 +727,11 @@
      "edition": "13 DEC 2026",
      "quote": "Snohomish River BNSF Railroad bridge swing 48°01'03\"N., 122°11'20\"W. 100 9 Horizontal clearance is for the north draw"
     }
-   ]
+   ],
+   "closed": {
+    "value": 9,
+    "unit": "ft"
+   }
   },
   {
    "id": "snohomish-sr529",
@@ -689,8 +743,6 @@
     ]
    ],
    "kind": "vertical lift",
-   "closed_ft": 38,
-   "open_ft": 78,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1059",
@@ -706,7 +758,15 @@
      "edition": "13 DEC 2026",
      "quote": "State Route 529 bridges vertical lift 48°01'02\"N., 122°11'15\"W. 105 78 (up) 38 (down)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 38,
+    "unit": "ft"
+   },
+   "open": {
+    "value": 78,
+    "unit": "ft"
+   }
   },
   {
    "id": "snohomish-i5",
@@ -718,7 +778,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 66,
    "reference": "MHW",
    "sources": [
     {
@@ -729,7 +788,11 @@
      "edition": "13 DEC 2026",
      "quote": "Interstate 5 bridge fixed 47°59'35\"N., 122°10'48\"W. 184 66"
     }
-   ]
+   ],
+   "closed": {
+    "value": 66,
+    "unit": "ft"
+   }
   },
   {
    "id": "snohomish-us2-a",
@@ -741,7 +804,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 56,
    "reference": "MHW",
    "sources": [
     {
@@ -752,7 +814,11 @@
      "edition": "13 DEC 2026",
      "quote": "US Highway 2 bridge fixed 47°58'46\"N., 122°10'52\"W. 130 56"
     }
-   ]
+   ],
+   "closed": {
+    "value": 56,
+    "unit": "ft"
+   }
   },
   {
    "id": "snohomish-us2-b",
@@ -764,7 +830,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 54,
    "reference": "MHW",
    "sources": [
     {
@@ -775,7 +840,11 @@
      "edition": "13 DEC 2026",
      "quote": "US Highway 2 bridge fixed 47°58'44\"N., 122°10'58\"W. 229 54"
     }
-   ]
+   ],
+   "closed": {
+    "value": 54,
+    "unit": "ft"
+   }
   },
   {
    "id": "steamboat-bnsf",
@@ -787,7 +856,6 @@
     ]
    ],
    "kind": "swing",
-   "closed_ft": 7,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1059",
@@ -803,7 +871,11 @@
      "edition": "13 DEC 2026",
      "quote": "Steamboat Slough BNSF Railroad bridge swing 48°02'09\"N., 122°11'01\"W. 100 7"
     }
-   ]
+   ],
+   "closed": {
+    "value": 7,
+    "unit": "ft"
+   }
   },
   {
    "id": "steamboat-sr529",
@@ -842,7 +914,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 41,
    "reference": "MHW",
    "sources": [
     {
@@ -853,7 +924,11 @@
      "edition": "13 DEC 2026",
      "quote": "Interstate 5 bridge fixed 48°02'09\"N., 122°10'42\"W. 100 41"
     }
-   ]
+   ],
+   "closed": {
+    "value": 41,
+    "unit": "ft"
+   }
   },
   {
    "id": "ebey-i5",
@@ -865,7 +940,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 41,
    "reference": "MHW",
    "sources": [
     {
@@ -876,7 +950,11 @@
      "edition": "13 DEC 2026",
      "quote": "Interstate 5 bridge fixed 48°02'50\"N., 122°10'58\"W. 110 41"
     }
-   ]
+   ],
+   "closed": {
+    "value": 41,
+    "unit": "ft"
+   }
   },
   {
    "id": "ebey-bnsf",
@@ -888,7 +966,6 @@
     ]
    ],
    "kind": "swing",
-   "closed_ft": 5,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1059",
@@ -911,7 +988,11 @@
      "edition": "13 DEC 2026",
      "quote": "BNSF Railroad bridge swing 48°02'50\"N., 122°10'51\"W. 5 Bridgetender monitors VHF-FM channel 16 and works channel 13; call sign KZ-2475"
     }
-   ]
+   ],
+   "closed": {
+    "value": 5,
+    "unit": "ft"
+   }
   },
   {
    "id": "ebey-sr529",
@@ -923,7 +1004,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 16,
    "reference": "MHW",
    "sources": [
     {
@@ -934,7 +1014,11 @@
      "edition": "13 DEC 2026",
      "quote": "State Route 529 bridge fixed 48°02'46\"N., 122°10'42\"W. 110 16"
     }
-   ]
+   ],
+   "closed": {
+    "value": 16,
+    "unit": "ft"
+   }
   },
   {
    "id": "swinomish-swing",
@@ -946,7 +1030,6 @@
     ]
    ],
    "kind": "swing",
-   "closed_ft": 8,
    "reference": "MHW",
    "normally": "left open until a train approaches",
    "cfr": {
@@ -963,7 +1046,11 @@
      "edition": "13 DEC 2026",
      "quote": "At the Padilla Bay entrance, the railroad swing bridge has a vertical clearance of 8 feet. The span is left in the open position until a train approaches."
     }
-   ]
+   ],
+   "closed": {
+    "value": 8,
+    "unit": "ft"
+   }
   },
   {
    "id": "swinomish-twin",
@@ -975,7 +1062,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 75,
    "reference": "MHW",
    "sources": [
     {
@@ -986,7 +1072,11 @@
      "edition": "13 DEC 2026",
      "quote": "Twin fixed highway bridges 0.2 mile south of the swing bridge have a vertical clearance of 75 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 75,
+    "unit": "ft"
+   }
   },
   {
    "id": "la-conner-bridge",
@@ -998,7 +1088,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 75,
    "reference": "MHW",
    "note": "for a centre width of 275 ft",
    "sources": [
@@ -1010,7 +1099,11 @@
      "edition": "13 DEC 2026",
      "quote": "Just south of La Conner, the highway fixed bridge has a vetical clearance of 75 feet for a center width of 275 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 75,
+    "unit": "ft"
+   }
   },
   {
    "id": "deception-pass-bridge",
@@ -1022,7 +1115,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 104,
    "reference": "MHW",
    "note": "144 ft at the centre, 104 ft elsewhere",
    "sources": [
@@ -1034,7 +1126,11 @@
      "edition": "13 DEC 2026",
      "quote": "A fixed highway bridge over the pass between Pass Island and Whidbey Island has a clearance of 144 feet at the center and 104 feet elsewhere."
     }
-   ]
+   ],
+   "closed": {
+    "value": 104,
+    "unit": "ft"
+   }
   },
   {
    "id": "port-townsend-canal-bridge",
@@ -1046,7 +1142,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 58,
    "reference": "MHW",
    "sources": [
     {
@@ -1057,7 +1152,11 @@
      "edition": "13 DEC 2026",
      "quote": "The canal is crossed by a fixed highway bridge with a clearance of 58 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 58,
+    "unit": "ft"
+   }
   },
   {
    "id": "agate-pass-bridge",
@@ -1069,7 +1168,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 75,
    "reference": "MHW",
    "note": "for a mid-width of 300 ft",
    "sources": [
@@ -1081,7 +1179,11 @@
      "edition": "13 DEC 2026",
      "quote": "A fixed highway bridge, 0.7 mile south of Agate Point, has a clearance of 75 feet for a midwidth of 300 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 75,
+    "unit": "ft"
+   }
   },
   {
    "id": "manette-bridge",
@@ -1093,7 +1195,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 74,
    "reference": "MHW",
    "sources": [
     {
@@ -1104,7 +1205,11 @@
      "edition": "13 DEC 2026",
      "quote": "The Manette Bridge, in the south part of the narrows, has a clearance of 74 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 74,
+    "unit": "ft"
+   }
   },
   {
    "id": "warren-avenue-bridge",
@@ -1116,7 +1221,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 80,
    "reference": "MHW",
    "sources": [
     {
@@ -1127,7 +1231,11 @@
      "edition": "13 DEC 2026",
      "quote": "The northerly of the two bridges has a clearance of 80 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 80,
+    "unit": "ft"
+   }
   },
   {
    "id": "hood-canal-west",
@@ -1139,7 +1247,6 @@
     ]
    ],
    "kind": "pontoon",
-   "closed_ft": 35,
    "reference": "floating",
    "sources": [
     {
@@ -1150,7 +1257,11 @@
      "edition": "13 DEC 2026",
      "quote": "the clearance of the west opening is 35 feet, and that of the east opening is 50 feet (at all tide levels)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 35,
+    "unit": "ft"
+   }
   },
   {
    "id": "hood-canal-east",
@@ -1162,7 +1273,6 @@
     ]
    ],
    "kind": "pontoon",
-   "closed_ft": 50,
    "reference": "floating",
    "sources": [
     {
@@ -1173,7 +1283,11 @@
      "edition": "13 DEC 2026",
      "quote": "the clearance of the west opening is 35 feet, and that of the east opening is 50 feet (at all tide levels)"
     }
-   ]
+   ],
+   "closed": {
+    "value": 50,
+    "unit": "ft"
+   }
   },
   {
    "id": "hood-canal-draw",
@@ -1222,7 +1336,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 21,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.5",
@@ -1253,7 +1366,11 @@
      "edition": "13 DEC 2026",
      "quote": "The bridgetender monitors VHF-FM channel 16 and works on channel 13."
     }
-   ]
+   ],
+   "closed": {
+    "value": 21,
+    "unit": "ft"
+   }
   },
   {
    "id": "murray-morgan-bridge",
@@ -1265,8 +1382,6 @@
     ]
    ],
    "kind": "vertical lift",
-   "closed_ft": 64,
-   "open_ft": 139,
    "reference": "MHW",
    "cfr": {
     "section": "33 CFR 117.1061",
@@ -1282,7 +1397,15 @@
      "edition": "13 DEC 2026",
      "quote": "the South 11th Street vertical lift bridge, 0.5 mile from the entrance to the waterway, has vertical clearances of 64 feet down and 139 feet up."
     }
-   ]
+   ],
+   "closed": {
+    "value": 64,
+    "unit": "ft"
+   },
+   "open": {
+    "value": 139,
+    "unit": "ft"
+   }
   },
   {
    "id": "thea-foss-sr509",
@@ -1294,7 +1417,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 28,
    "reference": "MHW",
    "sources": [
     {
@@ -1305,7 +1427,11 @@
      "edition": "13 DEC 2026",
      "quote": "A fixed highway bridge near the head of the waterway has a vertical clearance of 28 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 28,
+    "unit": "ft"
+   }
   },
   {
    "id": "puyallup-bridge",
@@ -1317,7 +1443,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 29,
    "reference": "MHW",
    "sources": [
     {
@@ -1328,7 +1453,11 @@
      "edition": "13 DEC 2026",
      "quote": "A fixed bridge, with a clearance of 29 feet, crosses the waterway about 0.7 mile above the mouth."
     }
-   ]
+   ],
+   "closed": {
+    "value": 29,
+    "unit": "ft"
+   }
   },
   {
    "id": "tacoma-narrows-bridge",
@@ -1348,7 +1477,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 160,
    "reference": "MHW",
    "note": "180 ft at the centre, 160 ft at the piers",
    "sources": [
@@ -1360,7 +1488,11 @@
      "edition": "13 DEC 2026",
      "quote": "The bridge has a clearance 160 feet at the piers and 180 feet at the center"
     }
-   ]
+   ],
+   "closed": {
+    "value": 160,
+    "unit": "ft"
+   }
   },
   {
    "id": "fox-island-bridge",
@@ -1372,7 +1504,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 31,
    "reference": "MHW",
    "sources": [
     {
@@ -1383,7 +1514,11 @@
      "edition": "13 DEC 2026",
      "quote": "Near the west end the passage is crossed by a fixed highway bridge with a clearance of 31 feet."
     }
-   ]
+   ],
+   "closed": {
+    "value": 31,
+    "unit": "ft"
+   }
   },
   {
    "id": "harstine-island-bridge",
@@ -1395,7 +1530,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 31,
    "reference": "MHW",
    "sources": [
     {
@@ -1406,7 +1540,11 @@
      "edition": "13 DEC 2026",
      "quote": "A fixed highway bridge with a clearance of 31 feet crosses the passage from Graham Point to Harstine Island"
     }
-   ]
+   ],
+   "closed": {
+    "value": 31,
+    "unit": "ft"
+   }
   },
   {
    "id": "johnson-street-bridge",
@@ -1418,7 +1556,6 @@
     ]
    ],
    "kind": "bascule",
-   "closed_ft": 16.1,
    "reference": "HHWLT",
    "normally": "operator on duty 09:00–16:00 daily except 25 and 26 December and 1 January; at other times by call-out, 90 minutes' notice recommended",
    "tender": {
@@ -1428,7 +1565,7 @@
     "call_sign": "VAH20",
     "phone": "250-385-5717"
    },
-   "note": "5.9 m (19.4 ft) in mid-channel, 4.9 m (16.1 ft) on the east side; keep watch on channel 12 while passing",
+   "note": "5.9 m in mid-channel, 4.9 m on the east side (the lower used); keep watch on channel 12 while passing",
    "sources": [
     {
      "doc": "PAC 201",
@@ -1454,7 +1591,11 @@
      "edition": "2026/11",
      "quote": "Vertical clearance under the Johnson Street Bridge, when closed, is 5.9 m in the middle of the channel. This clearance increases to the west side, but decreases towards the east side to a value of 4.9 m."
     }
-   ]
+   ],
+   "closed": {
+    "value": 4.9,
+    "unit": "m"
+   }
   },
   {
    "id": "pender-canal-bridge",
@@ -1466,7 +1607,6 @@
     ]
    ],
    "kind": "fixed",
-   "closed_ft": 27.9,
    "reference": "HHWLT",
    "note": "8.5 m; 12.0 m between piers",
    "sources": [
@@ -1477,6 +1617,1223 @@
      "page": "6-32",
      "edition": "2026/11",
      "quote": "A road bridge crosses Pender Canal near its N end. It has a vertical clearance of 8.5 m and a width of 12.0 m between piers."
+    }
+   ],
+   "closed": {
+    "value": 8.5,
+    "unit": "m"
+   }
+  },
+  {
+   "id": "evergreen-point-floating",
+   "name": "Evergreen Point floating bridge (SR 520)",
+   "chart_name": "Evergreen Point Floating Bridge",
+   "at": [
+    [
+     47.6404,
+     -122.256
+    ]
+   ],
+   "kind": "pontoon",
+   "no_passage": "a floating roadway on pontoons between the two navigation channels, with no opening: pass under the western or the eastern navigation channel span",
+   "sources": [
+    {
+     "doc": "US Coast Pilot 7",
+     "chapter": "8",
+     "para": 219,
+     "page": 16,
+     "edition": "13 DEC 2026",
+     "quote": "Combined measured half nautical mile, nautical mile and 2,000-meter measured courses have been established along the pontoon bridge from Foster Island to Evergreen Point"
+    }
+   ]
+  },
+  {
+   "id": "evergreen-point-west-approach",
+   "name": "Evergreen Point bridge, west approach (SR 520)",
+   "chart_name": "Evergreen Point Bridge - West Approach",
+   "at": [
+    [
+     47.6448,
+     -122.2909
+    ]
+   ],
+   "kind": "fixed",
+   "no_passage": "the low approach across the Union Bay shallows (1–9 ft charted), west of the western navigation channel; no clearance charted and none in the Coast Pilot, whose table lists only the two navigation channels",
+   "sources": []
+  },
+  {
+   "id": "renton-bn-cedar-river",
+   "name": "BN Railroad bridge, Cedar River (Renton)",
+   "chart_name": "BN Railroad",
+   "at": [
+    [
+     47.4858,
+     -122.209
+    ]
+   ],
+   "kind": "fixed",
+   "no_passage": "over the Cedar River at Renton, a narrow river; no clearance charted and none in the Coast Pilot",
+   "sources": []
+  },
+  {
+   "id": "squalicum-gate-3-ramp",
+   "name": "Gate 3 ramp, Squalicum Harbor (Bellingham)",
+   "chart_name": "gate 3 ramp",
+   "at": [
+    [
+     48.7573,
+     -122.5049
+    ]
+   ],
+   "kind": "footbridge",
+   "no_passage": "a gangway ramp to the floats inside Squalicum Harbor, not over a channel",
+   "sources": []
+  },
+  {
+   "id": "san-juan-river-bridge",
+   "name": "San Juan River bridge (Port Renfrew)",
+   "at": [
+    [
+     48.56004,
+     -124.39878
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 4,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 156,
+     "page": "1-11",
+     "edition": "2026/11",
+     "quote": "San Juan River, south of Gordon River, is fronted by an extensive drying flat and has a bridge, vertical clearance 4 m, across its entrance."
+    }
+   ]
+  },
+  {
+   "id": "roche-cove-bridge",
+   "name": "Roche Cove bridge",
+   "at": [
+    [
+     48.3719,
+     -123.63286
+    ],
+    [
+     48.37206,
+     -123.63266
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 4,
+    "unit": "m"
+   },
+   "note": "channel 5 m wide",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-1",
+     "para": 204,
+     "page": "1-15",
+     "edition": "2026/11",
+     "quote": "A bridge 0.2 mile inside the entrance to Roche Cove has a vertical clearance of 4 m and restricts the channel to a width of 5 m."
+    }
+   ]
+  },
+  {
+   "id": "point-ellice-bridge",
+   "name": "Point Ellice (Bay Street) Bridge, Victoria",
+   "at": [
+    [
+     48.43431,
+     -123.37847
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 8.9,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 107,
+     "page": "2-13",
+     "edition": "2026/11",
+     "quote": "Point Ellice (Bay Street) Bridge at the north end of Upper Harbour has a vertical clearance of 8.9 m."
+    }
+   ]
+  },
+  {
+   "id": "selkirk-trestle",
+   "name": "Selkirk Trestle, Victoria",
+   "at": [
+    [
+     48.43972,
+     -123.38216
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 1.8,
+    "unit": "m"
+   },
+   "note": "former railway bridge, now a footpath; channel 4.9 m wide",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 111,
+     "page": "2-13",
+     "edition": "2026/11",
+     "quote": "The navigation channel under the bridge has a vertical clearance of 1.8 m and a width of 4.9 m."
+    }
+   ]
+  },
+  {
+   "id": "gorge-tillicum-bridge",
+   "name": "Gorge-Tillicum Bridge, Victoria",
+   "at": [
+    [
+     48.44638,
+     -123.40037
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 7.3,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 114,
+     "page": "2-14",
+     "edition": "2026/11",
+     "quote": "Gorge-Tillicum Bridge, vertical clearance 7.3 m, crosses Gorge Waters at The Gorge."
+    }
+   ]
+  },
+  {
+   "id": "craigflower-bridge",
+   "name": "Craigflower Bridge, Portage Inlet",
+   "at": [
+    [
+     48.45211,
+     -123.42306
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2.4,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-2",
+     "para": 114,
+     "page": "2-14",
+     "edition": "2026/11",
+     "quote": "Craigflower Bridge, vertical clearance 2.4 m, is at the entrance to Portage Inlet."
+    }
+   ]
+  },
+  {
+   "id": "bnsf-nicomekl-bridge",
+   "name": "BNSF Railway Bridge, Nicomekl River (Crescent Beach)",
+   "at": [
+    [
+     49.05757,
+     -122.86963
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2.7,
+    "unit": "m"
+   },
+   "note": "the trestle 3.7 m; red light when closed, green when open",
+   "tender": {
+    "phone": "604-538-3233"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-3",
+     "para": 138,
+     "page": "3-11",
+     "edition": "2026/11",
+     "quote": "The swing span has a vertical clearance of 2.7 m when closed and the trestle has a vertical clearance of 3.7 m."
+    }
+   ]
+  },
+  {
+   "id": "alex-fraser-bridge",
+   "name": "Alex Fraser Bridge, Fraser River",
+   "at": [
+    [
+     49.15974,
+     -122.94286
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 57,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 85,
+     "page": "4-8",
+     "edition": "2026/11",
+     "quote": "Alex Fraser Bridge (Ministry of Transportation and Infrastructure), a fixed span highway bridge crossing the main shipping channel, has a vertical clearance of 57 m."
+    }
+   ]
+  },
+  {
+   "id": "skybridge",
+   "name": "SkyBridge, New Westminster",
+   "at": [
+    [
+     49.20545,
+     -122.89646
+    ],
+    [
+     49.20634,
+     -122.90019
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 44,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 100,
+     "page": "4-9",
+     "edition": "2026/11",
+     "quote": "SkyBridge (Translink), crossing the Fraser River at New Westminster, is a light rapid transit bridge with a vertical clearance of 44 m."
+    }
+   ]
+  },
+  {
+   "id": "pattullo-bridge",
+   "name": "Pattullo Bridge, New Westminster",
+   "at": [
+    [
+     49.20761,
+     -122.89429
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 45,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 101,
+     "page": "4-9",
+     "edition": "2026/11",
+     "quote": "Pattullo Bridge (Translink), a high-level highway bridge with a clear span of 137 m across the navigable channel and a vertical clearance of 45 m, is close NE of SkyBridge."
+    }
+   ]
+  },
+  {
+   "id": "new-westminster-railway-bridge",
+   "name": "New Westminster Railway Bridge",
+   "at": [
+    [
+     49.20847,
+     -122.89489
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 6.7,
+    "unit": "m"
+   },
+   "normally": "opens only for vessels that cannot pass under any part of the bridge",
+   "note": "the fixed span (the Log Hole) 6.7 m; for all bridge operations the Port Information Guide (portvancouver.com)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 102,
+     "page": "4-9",
+     "edition": "2026/11",
+     "quote": "New Westminster Railway Bridge, close upstream from Pattullo Bridge, has a swing span of 99 m in length and a vertical clearance of 6.7 m when closed."
+    }
+   ]
+  },
+  {
+   "id": "arthur-laing-bridge",
+   "name": "Arthur Laing Bridge, North Arm",
+   "at": [
+    [
+     49.19909,
+     -123.13587
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 19,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 133,
+     "page": "4-13",
+     "edition": "2026/11",
+     "quote": "Arthur Laing Bridge (Vancouver International Airport), at the east extremity of Sea Island, is a fixed span road bridge with a vertical clearance of 19 m and a channel width 97 m."
+    }
+   ]
+  },
+  {
+   "id": "oak-street-bridge",
+   "name": "Oak Street Bridge, North Arm",
+   "at": [
+    [
+     49.19918,
+     -123.12504
+    ],
+    [
+     49.20058,
+     -123.12632
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 18,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 135,
+     "page": "4-15",
+     "edition": "2026/11",
+     "quote": "Oak Street Bridge (Ministry of Transportation and Infrastructure), close east, is a CANADIAN NATIONAL RAILWAY BRIDGE (2007) QUEENSBOROUGH HIGHWAY BRIDGE (2007) fixed span road bridge with a vertical clearance of 18 m and a channel width of 86 m."
+    }
+   ]
+  },
+  {
+   "id": "canada-line-north-arm-bridge",
+   "name": "Canada Line North Arm Bridge",
+   "at": [
+    [
+     49.20107,
+     -123.11787
+    ],
+    [
+     49.20174,
+     -123.11778
+    ],
+    [
+     49.203,
+     -123.11767
+    ],
+    [
+     49.20343,
+     -123.11761
+    ],
+    [
+     49.20396,
+     -123.11756
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 16.0,
+    "unit": "m"
+   },
+   "note": "16.0 m over the southern fork, 18.0 m elsewhere (the lower used)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 136,
+     "page": "4-15",
+     "edition": "2026/11",
+     "quote": "Canada Line North Arm Bridge (Translink), at the west extremity of Mitchell Island, is a fixed span light rapid transit bridge with a vertical clearance between 16.0 m (over the southern fork of the Fraser River) and 18.0 m."
+    }
+   ]
+  },
+  {
+   "id": "knight-street-bridge",
+   "name": "Knight Street Bridge, North Arm",
+   "at": [
+    [
+     49.20203,
+     -123.07743
+    ],
+    [
+     49.2081,
+     -123.07726
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 12,
+    "unit": "m"
+   },
+   "note": "12 m under the north branch, 19 m under the south branch (the lower used)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 137,
+     "page": "4-16",
+     "edition": "2026/11",
+     "quote": "Knight Street Bridge (TransLink), at the east end of Mitchell Island, is a fixed span road bridge crossing the north and south channels with a vertical clearance of 12 m under the north branch and 19 m under the south branch."
+    }
+   ]
+  },
+  {
+   "id": "cn-railway-bridge-north-arm",
+   "name": "Canadian National Railway Bridge, North Arm",
+   "at": [
+    [
+     49.18249,
+     -122.98857
+    ],
+    [
+     49.18287,
+     -122.98812
+    ],
+    [
+     49.18355,
+     -122.98737
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 7,
+    "unit": "m"
+   },
+   "note": "for all bridge operations the Port Information Guide (portvancouver.com)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 138,
+     "page": "4-16",
+     "edition": "2026/11",
+     "quote": "Canadian National Railway Bridge, 3.5 miles ESE of Mitchell Island, is a swing span with a vertical clearance of 7 m when closed."
+    }
+   ]
+  },
+  {
+   "id": "queensborough-highway-bridge",
+   "name": "Queensborough Highway Bridge",
+   "at": [
+    [
+     49.19625,
+     -122.94698
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 23,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 139,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "Queensborough Highway Bridge (Ministry of Transportation and Infrastructure), 2 miles farther upstream, is a fixed span bridge with a vertical clearance of 23 m and a channel width of 85 m."
+    }
+   ]
+  },
+  {
+   "id": "queensborough-railway-bridge",
+   "name": "Queensborough Railway Bridge",
+   "at": [
+    [
+     49.19649,
+     -122.92374
+    ],
+    [
+     49.19723,
+     -122.92331
+    ],
+    [
+     49.19801,
+     -122.92284
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 1.3,
+    "unit": "m"
+   },
+   "normally": "opens only for vessels that cannot pass under any part of the bridge",
+   "note": "for all bridge operations the Port Information Guide (portvancouver.com)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 140,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "When closed it has a vertical clearance of 1.3 m."
+    }
+   ]
+  },
+  {
+   "id": "canada-line-middle-arm-bridge",
+   "name": "Canada Line Middle Arm Bridge",
+   "at": [
+    [
+     49.19563,
+     -123.13464
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 14.1,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 143,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "Canada Line Middle Arm Bridge (Translink) is a fixed span light rapid transit bridge with a vertical clearance of 14.1 m."
+    }
+   ]
+  },
+  {
+   "id": "airport-connector-bridge",
+   "name": "Airport (Sea Island) Connector Bridge, Middle Arm",
+   "at": [
+    [
+     49.19244,
+     -123.13665
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 11,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 144,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "Airport (Sea Island) Connector Bridge (City of Richmond) is a fixed span road bridge, vertical clearance 11 m."
+    }
+   ]
+  },
+  {
+   "id": "morey-channel-swing-bridge",
+   "name": "Morey Channel Swing Bridge, Middle Arm",
+   "at": [
+    [
+     49.19179,
+     -123.13668
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 3.6,
+    "unit": "m"
+   },
+   "normally": "not opened 07:00–09:00 or 16:00–18:00 daily except in an emergency; signal three long blasts",
+   "tender": {
+    "phone": "604-521-0964"
+   },
+   "note": "telephone for openings 00:00–07:00",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 145,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "Morey Channel Swing Bridge (City of Richmond) has a vertical clearance of 3.6 m when closed."
+    }
+   ]
+  },
+  {
+   "id": "dinsmore-bridge",
+   "name": "Dinsmore Bridge, Middle Arm",
+   "at": [
+    [
+     49.1788,
+     -123.14882
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 148,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "Dinsmore Bridge (City of Richmond) is a fixed span road bridge with a vertical clearance of 2 m, channel width 27 m."
+    }
+   ]
+  },
+  {
+   "id": "no-2-road-bridge",
+   "name": "No. 2 Road Bridge, Middle Arm",
+   "at": [
+    [
+     49.17621,
+     -123.15661
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 4.3,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 149,
+     "page": "4-17",
+     "edition": "2026/11",
+     "quote": "2 Road Bridge (City of Richmond), 0.35 mile west of Dinsmore Bridge, is a fixed span vertical clearance 4.3 m."
+    }
+   ]
+  },
+  {
+   "id": "westham-bridge",
+   "name": "Westham Bridge, Canoe Passage",
+   "at": [
+    [
+     49.08038,
+     -123.12881
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 1.6,
+    "unit": "m"
+   },
+   "normally": "opens only for vessels that cannot pass under any part of the bridge",
+   "note": "for all bridge operations the Port Information Guide (portvancouver.com)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 154,
+     "page": "4-19",
+     "edition": "2026/11",
+     "quote": "The swing span has a vertical clearance of 1.6 m when closed."
+    }
+   ]
+  },
+  {
+   "id": "deas-slough-causeway",
+   "name": "Deas Slough Causeway",
+   "at": [
+    [
+     49.11499,
+     -123.06721
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2.8,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 164,
+     "page": "4-21",
+     "edition": "2026/11",
+     "quote": "Deas Slough Causeway (Ministry of Transportation and Infrastructure), a fixed span highway bridge, vertical clearance 2.8 m, crosses Deas Slough."
+    }
+   ]
+  },
+  {
+   "id": "annacis-west-causeway",
+   "name": "Annacis Island West Causeway",
+   "at": [
+    [
+     49.17455,
+     -122.95818
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 9,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 168,
+     "page": "4-22",
+     "edition": "2026/11",
+     "quote": "Annacis Island West Causeway (Ministry of Transportation and Infrastructure), about 1.5 miles NE of Purfleet Point, is a fixed span highway bridge with a vertical clearance of 9 m."
+    }
+   ]
+  },
+  {
+   "id": "annacis-east-causeway",
+   "name": "Annacis Island East Causeway",
+   "at": [
+    [
+     49.17572,
+     -122.9553
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 9,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 169,
+     "page": "4-22",
+     "edition": "2026/11",
+     "quote": "Annacis Island East Causeway (Ministry of Transportation and Infrastructure) is a fixed span highway bridge with a vertical clearance of 9 m."
+    }
+   ]
+  },
+  {
+   "id": "annacis-channel-bridge",
+   "name": "Annacis Channel Bridge",
+   "at": [
+    [
+     49.18615,
+     -122.9322
+    ]
+   ],
+   "kind": "swing",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2.3,
+    "unit": "m"
+   },
+   "normally": "opens only for vessels that cannot pass under any part of the bridge",
+   "note": "for all bridge operations the Port Information Guide (portvancouver.com)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 172,
+     "page": "4-23",
+     "edition": "2026/11",
+     "quote": "The swing span has a vertical clearance of 2.3 m when closed."
+    }
+   ]
+  },
+  {
+   "id": "port-mann-bridge",
+   "name": "Port Mann Bridge",
+   "at": [
+    [
+     49.21417,
+     -122.81066
+    ],
+    [
+     49.21706,
+     -122.81199
+    ],
+    [
+     49.2184,
+     -122.8126
+    ],
+    [
+     49.21857,
+     -122.81275
+    ],
+    [
+     49.22237,
+     -122.8143
+    ],
+    [
+     49.22363,
+     -122.81576
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 42,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-4",
+     "para": 182,
+     "page": "4-24",
+     "edition": "2026/11",
+     "quote": "Port Mann Bridge (Ministry of Transportation and Infrastructure), carrying the Trans-Canada Highway, has a vertical clearance of 42 m over the navigable channel."
+    }
+   ]
+  },
+  {
+   "id": "lions-gate-bridge",
+   "name": "Lions Gate (First Narrows) Bridge",
+   "at": [
+    [
+     49.31612,
+     -123.13787
+    ],
+    [
+     49.31791,
+     -123.13625
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 58.5,
+    "unit": "m"
+   },
+   "note": "61 m under the centre of the span, 58.5 m under the rest of the navigable channel (the lower used)",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 70,
+     "page": "5-5",
+     "edition": "2026/11",
+     "quote": "Under the remainder of the navigable channel it is 58.5 m."
+    }
+   ]
+  },
+  {
+   "id": "ironworkers-memorial-bridge",
+   "name": "Ironworkers Memorial Second Narrows Bridge",
+   "at": [
+    [
+     49.29589,
+     -123.02629
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 44,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 115,
+     "page": "5-17",
+     "edition": "2026/11",
+     "quote": "It has a minimum vertical clearance of 44 m over the 110 m wide shipping channel."
+    }
+   ]
+  },
+  {
+   "id": "second-narrows-railway-bridge",
+   "name": "Second Narrows Railway Bridge",
+   "at": [
+    [
+     49.29342,
+     -123.02455
+    ],
+    [
+     49.29473,
+     -123.02449
+    ],
+    [
+     49.29683,
+     -123.0244
+    ]
+   ],
+   "kind": "lift",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 10.8,
+    "unit": "m"
+   },
+   "open": {
+    "value": 46,
+    "unit": "m"
+   },
+   "note": "the first fixed span south of the south tower 10.8 m",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 118,
+     "page": "5-17",
+     "edition": "2026/11",
+     "quote": "Minimum clearance under the raised span is 46 m and 10.8 m when the span is lowered."
+    }
+   ]
+  },
+  {
+   "id": "burrard-bridge",
+   "name": "Burrard Street Bridge, False Creek",
+   "at": [
+    [
+     49.27603,
+     -123.13514
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 28,
+    "unit": "m"
+   },
+   "note": "28 m mid-channel; the south span 17 m",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 199,
+     "page": "5-28",
+     "edition": "2026/11",
+     "quote": "Burrard Street Bridge has a mid-channel vertical clearance of 28 m."
+    }
+   ]
+  },
+  {
+   "id": "burrard-bridge-south-span",
+   "name": "Burrard Street Bridge, south span",
+   "at": [
+    [
+     49.27433,
+     -123.14045
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 17,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 199,
+     "page": "5-28",
+     "edition": "2026/11",
+     "quote": "Vertical clearance under the south span is 17 m."
+    }
+   ]
+  },
+  {
+   "id": "granville-bridge",
+   "name": "Granville Street Bridge, False Creek",
+   "at": [
+    [
+     49.27191,
+     -123.1341
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 27,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 199,
+     "page": "5-28",
+     "edition": "2026/11",
+     "quote": "Granville Street Bridge has a vertical clearance of 27 m."
+    }
+   ]
+  },
+  {
+   "id": "cambie-bridge",
+   "name": "Cambie Bridge, False Creek",
+   "at": [
+    [
+     49.27064,
+     -123.11482
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 13,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 199,
+     "page": "5-28",
+     "edition": "2026/11",
+     "quote": "Cambie Bridge, near the head of the creek, has a vertical clearance of 13 m."
+    }
+   ]
+  },
+  {
+   "id": "squamish-lifting-footbridge",
+   "name": "Lifting footbridge, Squamish",
+   "at": [
+    [
+     49.69747,
+     -123.1511
+    ],
+    [
+     49.69759,
+     -123.15144
+    ],
+    [
+     49.6976,
+     -123.15154
+    ],
+    [
+     49.69771,
+     -123.15185
+    ]
+   ],
+   "kind": "lift",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 4.5,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-5",
+     "para": 301,
+     "page": "5-37",
+     "edition": "2026/11",
+     "quote": "A lifting footbridge with a vertical clearance of 4.5 m crosses the channel 0.2 mile NNE of the public wharf."
+    }
+   ]
+  },
+  {
+   "id": "courtenay-river-bridge",
+   "name": "Courtenay River lift bridge",
+   "at": [
+    [
+     49.68558,
+     -124.98911
+    ],
+    [
+     49.6857,
+     -124.98903
+    ],
+    [
+     49.68585,
+     -124.98882
+    ]
+   ],
+   "kind": "lift",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 2.1,
+    "unit": "m"
+   },
+   "tender": {
+    "phone": "250-336-8897"
+   },
+   "normally": "opened on request, at least 24 hours in advance",
+   "note": "channel 13.7 m wide; a dock downstream on the west shore for waiting",
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-8",
+     "para": 191,
+     "page": "8-15",
+     "edition": "2026/11",
+     "quote": "The bridge has a vertical clearance of 2.1 m and maximum width of the channel is 13.7 m."
+    }
+   ]
+  },
+  {
+   "id": "bargain-narrows-bridge",
+   "name": "Bargain Narrows bridge (Pender Harbour)",
+   "at": [
+    [
+     49.61654,
+     -124.03318
+    ]
+   ],
+   "kind": "fixed",
+   "reference": "HHWLT",
+   "closed": {
+    "value": 4,
+    "unit": "m"
+   },
+   "sources": [
+    {
+     "doc": "PAC 201",
+     "chapter": "PAC201-9",
+     "para": 105,
+     "page": "9-9",
+     "edition": "2026/11",
+     "quote": "A fixed span road bridge, vertical clearance 4 m, crosses Bargain Narrows at its narrowest part."
     }
    ]
   }

@@ -163,7 +163,7 @@ def area_tiles(south: float, west: float, north: float, east: float) -> list[tup
 
 class ChartArea:
     """The ENC land, depth, dredged and coverage areas of all scales, with full geometry, for the
-    fixed tiles that cover a box (16 queries a tile, each kept in .cache/enc/ for a week, so any
+    fixed tiles that cover a box (16 queries a tile, each kept in .cache/enc/ until its charts change, so any
     route in the same tiles needs no query); soundings and hazards from the region's list
     (hazard_layers), bridges and cables from clearance_features(). chart_check then answers its
     questions locally, with the same tests the server applies: polygons crossed by the leg,
@@ -343,8 +343,9 @@ def clearance_features() -> dict[tuple[str, str], list[dict]]:
                     raise
         if data is None:
             data = json.loads(CLEARANCE_FILE.read_text(encoding="utf-8"))
-        out = {(svc, key): _Layer() for svc in SCALES for key in CLEARANCES}
-        for f in data["features"]:
+        out = {(svc, key): _Layer() for svc in SCALES + ["chs"] for key in CLEARANCES}
+        from . import chs                          # the Canadian charts' (chs.build_clearances), scale "chs"
+        for f in data["features"] + chs.clearance_list():
             out.setdefault((f["scale"], f["layer"]), _Layer()).append(_prep({"attributes": f["attributes"], "geometry": f["geometry"]}))
         _clearances = out
     return _clearances
@@ -400,11 +401,12 @@ def build_hazards() -> dict:
     Salish Sea box, all scales, written to HAZARD_FILE: about 92,000 features, 2-3 MB."""
     import gzip
     import os
+    from . import encupdates
     jobs = [(svc, key, lid) for svc in SCALES for key, lid in _layer_ids(svc).items() if key in HAZARD_LAYERS]
     layers = {}
     for svc, key, lid in jobs:               # pages of one layer in parallel; layers one after the other
         have = {f["name"] for f in stored_json(f"{ENC}/{svc}/MapServer/{lid}", {"f": "json"}, ENC_CACHE,
-                                               ENC_MAX_AGE_DAYS).get("fields", [])}
+                                               ENC_MAX_AGE_DAYS, fresh=encupdates.fresh).get("fields", [])}
         fields = ",".join(x for x in HAZARD_FIELDS.get(key, HAZARD_ATTRS).split(",") if x in have)
         feats = _region_features(svc, lid, fields, SALISH_BOX)
         layers[f"{svc}|{key}"] = [{"attributes": {k: v for k, v in f["attributes"].items() if v is not None},
@@ -420,17 +422,20 @@ def build_hazards() -> dict:
 
 def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
     """The region's soundings and hazards per (scale, layer key), as _Layer for _near. Built from
-    HAZARD_FILE, which is fetched again when older than ENC_MAX_AGE_DAYS (NOAA updates the charts
-    weekly); if that fails (offline, server down) the old file is used. A leg or a path-finder
-    tile then needs no hazard query of its own."""
+    HAZARD_FILE, which is fetched again when a chart cell of the region changes (tools/encupdates.py);
+    if that fails (offline, server down) the old file is used. A leg or a path-finder tile then
+    needs no hazard query of its own."""
     global _hazards
     if _hazards is None:
         import gzip
+        from . import encupdates
         data = None
-        stale = HAZARD_FILE.exists() and time.time() - HAZARD_FILE.stat().st_mtime > ENC_MAX_AGE_DAYS * 86400
+        b = SALISH_BOX
+        stale = HAZARD_FILE.exists() and not encupdates.fresh(HAZARD_FILE.stat().st_mtime,
+                                                              (b["ymin"], b["xmin"], b["ymax"], b["xmax"]))
         if not HAZARD_FILE.exists() or stale:
             import sys
-            print("Fetching the charted soundings and hazards of the Salish Sea (weekly, about a minute) ...",
+            print("Fetching the charted soundings and hazards of the Salish Sea (after a chart update, about a minute) ...",
                   file=sys.stderr)
             try:
                 data = build_hazards()
@@ -645,8 +650,13 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
         if cached_clr:                         # soundings and hazards from the region's list
             for k, feats in hazard_layers().items():
                 q[k] = _near(feats, lat1, lon1, lat2, lon2, buffer_m)
-    if cached_clr:                             # bridges and cables from the cached list (in git)
+    from . import chs
+    in_ca = not (max(lat1, lat2) < chs.REGION[0] or min(lat1, lat2) > chs.REGION[2]
+                 or max(lon1, lon2) < chs.REGION[1] or min(lon1, lon2) > chs.REGION[3])
+    if cached_clr or in_ca:                    # bridges and cables from the cached lists (in git), US and Canadian
         for k, feats in clearance_features().items():
+            if not cached_clr and k[0] != "chs":
+                continue                       # outside the US list's box: ENC Direct answered above
             q[k] = [{**f["attributes"], "_frac": _frac_along(f, lat1, lon1, lat2, lon2)}
                     for f in _near(feats, lat1, lon1, lat2, lon2, 30, raw=True)]
     r = LegCheck()
@@ -688,6 +698,12 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
                 r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
                                      "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
                                      "datum_code": a.get("VERDAT"), "chart": scale, "frac": a.get("_frac")})
+    for key in CLEARANCES:                     # the Canadian charts' (above HHWLT)
+        for a in q.get(("chs", key), []):
+            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
+                                 "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
+                                 "clearance_m": clr, "datum_code": a.get("VERDAT"), "chart": "CHS", "frac": a.get("_frac")})
     if not any_depth and r.status != "FAIL":
         r.status = "NO CHART DATA"
         r.reasons.append("no NOAA depth areas (outside US charts? use CHS charts)")

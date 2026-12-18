@@ -99,6 +99,50 @@ HOST_DOWN_AFTER = 3
 _connect_fails: dict[str, int] = {}
 _host_down: dict[str, str] = {}
 
+# The Canadian servers have stopped answering this computer for hours (the CHS chart service on
+# 2026-12-16, NONNA on 2026-12-17). To tell whether that follows our own bursts of requests, every
+# request to them is timed, and SERVICE_LOG (local only) gets a line when one of them fails or
+# refuses (with the requests sent to it in the minutes before) and, at the end of each run that
+# asked them anything, the run's count and its busiest minute.
+WATCHED_HOSTS = ("egisp.dfo-mpo.gc.ca", "nonna-geoserver.data.chs-shc.ca", "api-iwls.dfo-mpo.gc.ca")
+SERVICE_LOG = CACHE_DIR / "service_log.txt"
+_requests: dict[str, list[float]] = {}
+_logged_down: set[str] = set()
+
+
+def _log_service(line: str) -> None:
+    try:
+        with open(SERVICE_LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+    except OSError:
+        pass
+
+
+def _recent(host: str) -> str:
+    now = time.time()
+    ts = _requests.get(host, [])
+    return ", ".join(f"{sum(1 for t in ts if now - t <= m * 60)} in the last {m} min" for m in (1, 5, 15, 60)) + \
+        f", {len(ts)} in this run"
+
+
+def _note_failure(host: str, what: str) -> None:
+    if host in WATCHED_HOSTS:
+        _log_service(f"{host}: {what}; requests before: {_recent(host)}")
+
+
+def _service_summary() -> None:
+    for host, ts in _requests.items():
+        if ts:
+            per_min: dict[int, int] = {}
+            for t in ts:
+                per_min[int(t // 60)] = per_min.get(int(t // 60), 0) + 1
+            _log_service(f"{host}: run ended, {len(ts)} requests over {(ts[-1] - ts[0]) / 60:.0f} min, "
+                         f"busiest minute {max(per_min.values())}" + (f"; stopped answering: {_host_down[host]}" if host in _host_down else ""))
+
+
+import atexit
+atexit.register(_service_summary)
+
 
 class _ConnectError(OSError):
     """No answer from the server: the connection could not be made, or a new one was closed before
@@ -245,6 +289,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
                 if host in _host_down:
                     raise RuntimeError(f"{host} not answering: {_host_down[host]}")
                 _pace(url)
+                if host in WATCHED_HOSTS:
+                    _requests.setdefault(host, []).append(time.time())
                 if _use_proxy():
                     req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
                     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -260,11 +306,14 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
                     _host_down[host] = f"{n} connections in a row failed ({str(e)[len(host) + 2:][:60]})"
                     import sys
                     print(f"{host} is not answering: asked nothing more in this run", file=sys.stderr)
+                    _note_failure(host, f"not answering ({_host_down[host]})")
                 down = _host_down.get(host)
             if down:
                 raise RuntimeError(f"{host} not answering: {down}") from e
             last = e
         except urllib.error.HTTPError as e:
+            if e.code in (403, 429, 503):
+                _note_failure(host, f"HTTP {e.code}")
             if e.code in (429, 503) and attempt < retries - 1:
                 wait = retry_after(e.headers.get("Retry-After"))
                 time.sleep(min(60.0, wait or 5.0 * (attempt + 1)))
@@ -276,6 +325,7 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
         except (OSError, http.client.HTTPException) as e:   # URLError, timeouts, resets, DNS, TLS
             last = e
         time.sleep(1.5 * (attempt + 1))
+    _note_failure(host, f"failed after {retries} tries ({type(last).__name__}: {str(last)[:80]})")
     raise RuntimeError(f"GET failed after {retries} tries: {url}") from last
 
 
@@ -317,6 +367,7 @@ FAMILIES = {
     "chs_stations.json": (7, None, (_IWLS + "/stations", {"chs-region-code": "PAC"})),
     "bluetopo_scheme.gpkg": (7, None, None),
     "enc_clearances.json": (90, None, None),
+    "chs_clearances.json": (90, "fetched by python -m tools.chs --clearances (about 15 min; a plan reminds when due)", None),
     "enc_named_waters.json": (365, None, None),
     "osm_marinas.json": (365, None, None),
     "marinas.json": (365, "rebuilt by python -m tools.marinas --update; each marina's site read again after a year", None),
@@ -343,6 +394,7 @@ SOURCES = {
     "chs_stations.json": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region",
     "bluetopo_scheme.gpkg": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)",
     "enc_clearances.json": "NOAA ENC Direct (gis.charttools.noaa.gov): bridges and overhead cables, all scales",
+    "chs_clearances.json": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): bridges, overhead cables and pipes of the Canadian charts",
     "enc_named_waters.json": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas",
     "osm_marinas.json": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations",
     "marinas.json": "built by marinas.py from osm_marinas.json, the Coast Pilot and PAC 201 text and the marinas' own web sites",
@@ -574,7 +626,7 @@ def cached_json(name: str, url: str, params: dict | None = None, max_age_days: f
 
 
 ENC_CACHE = CACHE_DIR / "enc"     # NOAA ENC query answers: local only (in .gitignore), never in git
-ENC_MAX_AGE_DAYS = 7              # NOAA updates the ENCs weekly
+ENC_MAX_AGE_DAYS = 90             # at most; fetched again sooner when NOAA's charts change (tools/encupdates.py)
 PRED_CACHE = CACHE_DIR / "predictions"   # tide and current station predictions: local only (in .gitignore)
 PRED_MAX_AGE_DAYS = 30                   # harmonic predictions don't change; constants are revised rarely
 _pruned: set[str] = set()
@@ -593,17 +645,18 @@ def _key_lock(key: str):
 
 
 def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float = 60,
-                post: bool = False):
+                post: bool = False, fresh=None):
     """Fetch JSON and keep the answer in folder, one file per query (named by a hash of it), reused
-    for max_age_days. Error answers ({"error": ...}) are not kept. Files older than that are deleted
-    on the first call of a run for that folder."""
+    for max_age_days, or, with fresh (fetch time in epoch s -> bool), while fresh says so, within
+    max_age_days. Error answers ({"error": ...}) are not kept. Files older than max_age_days are
+    deleted on the first call of a run for that folder."""
     import hashlib
     key = hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
     with _key_lock(key):
-        return _stored_json(url, params, folder, max_age_days, timeout, post, key)
+        return _stored_json(url, params, folder, max_age_days, timeout, post, key, fresh)
 
 
-def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key):
+def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fresh=None):
     import os
     now = time.time()
     if str(folder) not in _pruned:             # once per run and folder: create it, delete old answers
@@ -619,7 +672,8 @@ def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key):
                 _pruned.add(str(folder))
     path = folder / f"{key}.json"
     try:
-        if now - path.stat().st_mtime < max_age_days * 86400:
+        mt = path.stat().st_mtime
+        if now - mt < max_age_days * 86400 and (fresh is None or fresh(mt)):
             return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
@@ -703,12 +757,16 @@ ENC_TRIES = 3                     # ENC Direct now and then answers a valid quer
 
 
 def enc_json(url: str, params: dict, timeout: float = 60) -> dict:
-    """POST a NOAA ENC Direct query, keeping the answer in .cache/enc/ for ENC_MAX_AGE_DAYS.
+    """POST a NOAA ENC Direct query, keeping the answer in .cache/enc/ until a chart cell covering
+    the query's box changes (tools/encupdates.py), at most ENC_MAX_AGE_DAYS.
     Repeated queries (the same leg, the same chart tile) are then read from disk. The server
     sometimes answers a valid query with an error (400 "Failed to execute query", a different
     layer each time, the same query working seconds later): asked up to ENC_TRIES times, 2, 4, 6, 8 s apart."""
+    from . import encupdates
+    box = encupdates.query_box(params)
     for attempt in range(ENC_TRIES):
-        d = stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True)
+        d = stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True,
+                        fresh=lambda mt: encupdates.fresh(mt, box))
         if not (isinstance(d, dict) and "error" in d) or attempt == ENC_TRIES - 1:
             return d
         time.sleep(2.0 * (attempt + 1))

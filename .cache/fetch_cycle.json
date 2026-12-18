@@ -21,10 +21,18 @@
    "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
   },
   "bridges.json": {
-   "oldest": "2026-12-17T23:51:24+00:00",
-   "newest": "2026-12-17T23:51:24+00:00",
-   "refresh": "written by hand; its quotes checked by python -m tools.anchorages --build against the current pilot text",
-   "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)"
+   "oldest": "2026-12-18T17:54:43+00:00",
+   "newest": "2026-12-18T17:54:43+00:00",
+   "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
+   "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
+   "refresh_days": 365
+  },
+  "chs_clearances.json": {
+   "oldest": "2026-12-18T17:47:40+00:00",
+   "newest": "2026-12-18T17:47:40+00:00",
+   "refresh_days": 90,
+   "refresh": "fetched by python -m tools.chs --clearances (about 15 min; a plan reminds when due)",
+   "source": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): bridges, overhead cables and pipes of the Canadian charts"
   },
   "chs_height_types.json": {
    "oldest": "2026-12-17T16:52:13+00:00",
@@ -41,7 +49,7 @@
   },
   "chs_metadata/": {
    "oldest": "2026-12-17T16:52:13+00:00",
-   "newest": "2026-12-17T23:50:28+00:00",
+   "newest": "2026-12-18T18:04:36+00:00",
    "refresh_days": 90,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
@@ -60,7 +68,7 @@
   },
   "datums/": {
    "oldest": "2026-12-15T23:38:02+00:00",
-   "newest": "2026-12-17T07:29:06+00:00",
+   "newest": "2026-12-18T14:53:08+00:00",
    "refresh_days": 90,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): datums of each tide station"
   },
@@ -127,10 +135,11 @@
    "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
   },
   "passes.json": {
-   "oldest": "2026-12-17T23:58:42+00:00",
-   "newest": "2026-12-17T23:58:42+00:00",
-   "refresh": "written by hand; its quotes checked by python -m tools.anchorages --build against the current pilot text",
-   "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes"
+   "oldest": "2026-12-18T17:54:43+00:00",
+   "newest": "2026-12-18T17:54:43+00:00",
+   "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
+   "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
+   "refresh_days": 365
   },
   "sailingdirections_pac201.json": {
    "oldest": "2026-12-17T19:59:03+00:00",

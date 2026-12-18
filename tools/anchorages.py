@@ -1199,7 +1199,12 @@ def main() -> None:
                   f"grid {c.get('grid_depth_ft_mllw')} ft  chart: {ch or '-'}  [{source_label(r['source'])}]")
     if a.near:
         t = parse_time(a.time) if a.time else datetime.now(LOCAL_TZ)
-        for x in along_route([(a.near[0], a.near[1], t)], a.radius, a.hours, include_shallow=True):
+        found = along_route([(a.near[0], a.near[1], t)], a.radius, a.hours, include_shallow=True)
+        if not found:
+            from . import water
+            print(f"No anchorage within {a.radius:g} nm by water" +
+                  (": the point is on land; give one in the water" if water.is_land(a.near[0], a.near[1]) else ""))
+        for x in found:
             print(f"{x['rating']:8} {x['name']:45} {x['off_nm']:4.1f} nm  {x.get('wind', '')}  — {x['reason']}"
                   + (f"  [{'; '.join(x['tide_notes'])}]" if x["tide_notes"] else ""))
 

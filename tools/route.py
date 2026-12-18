@@ -378,18 +378,29 @@ def bridge_table(legs) -> list[dict]:
         name = next((c["name"] for c in g if c["name"]), None)
         cats = [c["category"] for c in g if c["category"]]   # an opening span wins over another scale's word
         cat = next((c for c in cats if _opens(c)), cats[0] if cats else None)
-        rec = _bridge_record(records, g) if best["type"] == "bridge" else None
+        blocked = _no_passage_record(records, g) if best["type"] == "bridge" else None
+        rec = blocked or (_bridge_record(records, g) if best["type"] == "bridge" else None)
         # the chart's clearance and the pilot's: the lower one (the safer value)
         figures = [x for x in (best["clearance_ft"], rec and rec.get("closed_ft")) if x is not None]
         low = min(figures) if figures else None
+        # the lower figure as its source published it (m on the Canadian charts and in PAC 201)
+        if low is not None and rec and rec.get("closed_ft") == low:
+            src = published(rec.get("closed"))
+        elif low is not None and best.get("clearance_m") is not None:
+            src = f"{best['clearance_m']:g} m"
+        else:
+            src = ""
         ref = (rec or {}).get("reference", "MHW")
         s, leg = min(steps, key=lambda sl: distance_m(sl[0].lat, sl[0].lon, best["lat"], best["lon"]))
         row = {"type": best["type"], "name": (rec or {}).get("name") or name, "category": cat, "lat": best["lat"], "lon": best["lon"],
-               "time": s.t, "leg": f"{leg.a.name or 'start'} → {leg.b.name or 'end'}", "charted_ft": low,
+               "time": s.t, "leg": f"{leg.a.name or 'start'} → {leg.b.name or 'end'}", "charted_ft": low, "charted_src": src,
                "chart": best["chart"], "ref": None, "ref_ft": None, "tide_ft": None, "tide_station": None,
                "clearance_ft": None, "margin_ft": tide_mod.RESIDUAL_FT, "air_ft": air, "gap_ft": None,
                "status": "NOT CHARTED"}
-        if low is not None and ref == "floating":
+        if blocked:
+            # no way under it (a pontoon with no opening, a low approach, a gangway): bridges.json no_passage
+            row.update(status="NO PASSAGE", why=blocked["no_passage"])
+        elif low is not None and ref == "floating":
             # a floating bridge: the same clearance at every tide (Hood Canal Bridge)
             row.update(ref="floating", margin_ft=0, clearance_ft=low, gap_ft=round(low - air, 1),
                        status="OK" if low > air else "TOO LOW")
@@ -449,7 +460,21 @@ def bridge_records() -> list[dict]:
             _bridges = json.loads((common.CACHE_DIR / "bridges.json").read_text(encoding="utf-8"))["bridges"]
         except (OSError, ValueError, KeyError):
             _bridges = []
+        for r in _bridges:                     # the pilot's figure as published ({value, unit}); feet worked out here
+            for k in ("closed", "open"):
+                if isinstance(r.get(k), dict):
+                    r[f"{k}_ft"] = round(as_ft(r[k]), 1)
     return _bridges
+
+
+def as_ft(figure: dict) -> float:
+    """A published height {"value", "unit": "ft" or "m"} in feet."""
+    return figure["value"] * (FT_PER_M if figure["unit"] == "m" else 1.0)
+
+
+def published(figure: dict | None) -> str:
+    """The height as its source publishes it, for a metric one beside the feet: "8.5 m"; "" for feet."""
+    return f"{figure['value']:g} m" if figure and figure.get("unit") == "m" else ""
 
 
 def _bridge_record(records: list[dict], group: list[dict]) -> dict | None:
@@ -462,6 +487,20 @@ def _bridge_record(records: list[dict], group: list[dict]) -> dict | None:
                 if d <= BRIDGE_MATCH_M and (best is None or d < best[0]):
                     best = (d, r)
     return best[1] if best else None
+
+
+NO_PASSAGE_M = 3000                                           # a no_passage record: its chart name within this of a point
+
+
+def _no_passage_record(records: list[dict], group: list[dict]) -> dict | None:
+    """The bridges.json record of a structure with no way under it (no_passage), matched by the chart's
+    name of the crossing (chart_name) within NO_PASSAGE_M of one of the record's points: a long
+    pontoon bridge is crossed anywhere along its length, so position alone can't match it."""
+    for r in records:
+        if r.get("no_passage") and any(c["name"] == r.get("chart_name") and any(
+                distance_m(la, lo, c["lat"], c["lon"]) <= NO_PASSAGE_M for la, lo in r["at"]) for c in group):
+            return r
+    return None
 
 
 def opening_remark(r: dict, rec: dict | None) -> str:
@@ -762,7 +801,8 @@ def bridge_lines(rows: list[dict]) -> list[str]:
         gap = (f"**{r['gap_ft']:+.1f} ft**" if r["gap_ft"] is not None else r["status"].lower())
         refc = r["ref"] if r.get("ref") in ("lake level", "floating") else f"{f(r['ref_ft'])}{tag(r)}"
         marg = f"−{r['margin_ft']:.0f} ft" if r["margin_ft"] else "–"
-        out.append(f"| {link} | {local_str(r['time'])} | {f(r['charted_ft'])} | {refc} "
+        charted = f(r['charted_ft']) + (f" ({r['charted_src']})" if r.get("charted_src") else "")
+        out.append(f"| {link} | {local_str(r['time'])} | {charted} | {refc} "
                    f"| {f(r['tide_ft'], '{:+.1f} ft')} | {marg} | {f(r['clearance_ft'])} | {r['air_ft']:.0f} ft | {gap} |")
     out += [""] + [f"- {r['remark']}" for r in rows if r.get("remark")]
     return out + [""]
@@ -969,8 +1009,13 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
         elif r["status"] == "TOO LOW":
             out.append(f"{what}: clearance {r['clearance_ft']:.1f} ft at passage time, {-r['gap_ft']:.1f} ft less than "
                        f"the {r['air_ft']:.0f} ft air draft. Do not pass; see Bridge Height.")
+        elif r["status"] == "NO PASSAGE":
+            out.append(f"{what}: no way under it ({r['why']}). Do not pass; see Bridge Height.")
         elif r["status"] == "NOT CHARTED" and r.get("remark"):
-            out.append(f"{what}: an opening span with no clearance charted: see Bridge Height for its opening rules.")
+            pass                                    # an opening span: it opens; its rules are under the Bridge Height table
+        elif r["status"] == "NOT CHARTED" and (r.get("category") or "") in ("fixed bridge", "footbridge"):
+            out.append(f"{what}: a {r['category']} with no clearance charted (a road or path over a creek or lagoon, a "
+                       "gangway): taken as not passable. Do not pass; see Bridge Height.")
         elif r["status"] == "NOT CHARTED":
             out.append(f"{what}: no clearance charted (opening span?): check the Coast Pilot before passing.")
         elif r["status"] == "BY HAND" and (r.get("charted_ft") is None or r["charted_ft"] - BY_HAND_SPARE_FT < r["air_ft"]):
@@ -1447,7 +1492,10 @@ def main() -> None:
     given = wps                                  # start and end as given: the marinas there
     if a.find:
         from . import pathfinder
-        found = pathfinder.find_route([pathfinder.Point(w.lat, w.lon, w.name) for w in wps], log=lambda m: print(m, file=sys.stderr))
+        try:
+            found = pathfinder.find_route([pathfinder.Point(w.lat, w.lon, w.name) for w in wps], log=lambda m: print(m, file=sys.stderr))
+        except LookupError as ex:                  # no route (a bridge the boat can't pass, no water): say why
+            raise SystemExit(f"Route not possible: {ex}")
         wps = [Waypoint(p.lat, p.lon, p.name) for p in found.waypoints]
         # its leg notes (depth FAIL / UNDECIDED) not added: every leg is checked again here, and warned once
         for n in found.moved:                   # on the console only: close in, the skipper uses the chart

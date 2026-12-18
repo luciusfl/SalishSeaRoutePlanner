@@ -8,7 +8,7 @@ plans/
 # Local choice of boat (one line: a boat file name in boats/)
 boat.txt
 
-# NOAA ENC query answers (refreshed weekly): local cache only, not in git
+# NOAA ENC query answers (kept until their charts change): local cache only, not in git
 .cache/enc/
 
 # SSCOFS tidal current values already fetched (forecast data): local cache only, not in git
@@ -20,7 +20,7 @@ boat.txt
 # Depth grid samples (NCEI, BlueTopo) already fetched: local cache only, not in git
 .cache/depthgrid/
 
-# Path finder chart tiles (painted weekly from the ENC): local cache only, not in git
+# Path finder chart tiles (painted until their charts change): local cache only, not in git
 .cache/pathgrid/
 
 # Forecast answers (wind, NWS point forecasts, SSCOFS catalog), reused 30 min: local cache only, not in git
@@ -31,3 +31,6 @@ boat.txt
 # The Coast Pilot chapters and the Sailing Directions PAC 201 (about 90 MB) as downloaded from NOAA and the CHS:
 # local only; their text is in .cache/coastpilot/ and .cache/sailingdirections_pac201.json (in git)
 .cache/pilots/
+
+# Requests to the Canadian servers and their refusals (tools/common.py): local only
+.cache/service_log.txt

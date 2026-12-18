@@ -250,6 +250,9 @@ _noaa_list: list = []
 _chs_heights_ok: dict = {}
 
 
+CHS_LINE_KM = 20          # chs_datums: a station this near in a straight line, when none is reachable by water
+
+
 def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_km: float = 80.0) -> dict:
     """Heights (ft above chart datum, LLWLT) from the nearest CHS station by water that publishes
     all of `need` (HHWLT, MHHW, MWL, HAT ...): the reference of the clearances on Canadian charts
@@ -264,11 +267,20 @@ def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_k
         _chs_heights_ok[key] = ok
     chs = [s for s in tide_stations() if s["agency"] == "CHS"]
     found = water.nearest(chs, lat, lon, max_km * 1000, ok=_chs_heights_ok[key])
+    label = ""
     if found is None:
-        raise LookupError("No CHS station with those heights nearby by water")
+        # no way by water on the 50 m raster (a channel narrower than a cell, as under the Johnson Street
+        # Bridge into Victoria's Upper Harbour): the nearest in a straight line within CHS_LINE_KM, so labelled;
+        # HHWLT changes little over a few km
+        near = sorted((distance_m(lat, lon, s["lat"], s["lng"]), i, s) for i, s in enumerate(chs))
+        near = [(d, s) for d, _, s in near if d <= CHS_LINE_KM * 1000 and _chs_heights_ok[key](s)][:1]
+        if not near:
+            raise LookupError("No CHS station with those heights nearby by water")
+        found = (near[0][0], near[0][1], None)
+        label = ", in a straight line"
     dist, st, _ = found
     vals = _chs_heights(st["id"])
-    return {"station": st["name"], "distance_km": round(dist / 1000, 1),
+    return {"station": st["name"] + label, "distance_km": round(dist / 1000, 1),
             **{n: round(vals[n] * FT_PER_M, 2) for n in need}}
 
 

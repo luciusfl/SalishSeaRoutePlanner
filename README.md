@@ -6,7 +6,7 @@ A new way of planning a passage. Instead of filling in forms and comparing tide 
 
 Or, for a longer trip:
 
-> Plan Shilshole to Echo Bay through Swinomish Channel as two days, with a night at the Hope Island buoys. Recommend departure times.
+> Plan Shilshole to Echo Bay through Swinomish Channel as two days, with a night at the Hope Island buoys. Recommend most advantageous departure times.
 
 Once the first plan is done, you can change it as you like: "Leave an hour later", "Go west of Vashon Island", "What if I motor when the wind drops below 5 knots?", "Stop at Port Ludlow for lunch." For more complicated questions, it may write code behind the scenes to implement your custom plan request. That gives it the ultimate flexibility. The planner is aimed at people who already use tools like Claude Code, and perhaps VS Code (free), but that isn't a requirement.
 

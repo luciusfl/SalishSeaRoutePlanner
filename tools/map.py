@@ -754,7 +754,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         marg = lambda r: f"−{r['margin_ft']:.0f} ft" if r.get("margin_ft") else "–"
         brow = "".join(
             f"<tr><td><a href='{_e(osm_link(r['lat'], r['lon'], r['label']))}' target='_blank' rel='noopener'>{_e(r['label'])}</a></td>"
-            f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}</td><td>{refc(r)}</td>"
+            f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}{(' (' + _e(r['charted_src']) + ')') if r.get('charted_src') else ''}</td><td>{refc(r)}</td>"
             f"<td>{ft(r.get('tide_ft'), True)}</td><td>{marg(r)}</td><td>{ft(r.get('clearance_ft'))}</td><td>{r['air_ft']:.0f} ft</td><td>{gap(r)}</td></tr>"
             for r in br)
         margin = next((r.get("margin_ft") for r in br if r.get("margin_ft")), 3)
