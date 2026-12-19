@@ -30,6 +30,8 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   wind against tide, wind shifts; on by default, findings go to warnings and notes)
   --fresh (fetch every forecast again; else wind, NWS and SSCOFS catalog answers younger than 30 min are reused)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
+  --no-wind (ask no wind forecast: the whole passage timed at the boat's average speed under sail, as a plan
+  beyond the forecasts; for tests, and plans far ahead)
 """
 from __future__ import annotations
 
@@ -1054,8 +1056,8 @@ def _quotes(cautions: list[dict]) -> str:
 def pass_warnings(gates: list[dict] | None, legs) -> list[str]:
     """One warning per pass of .cache/passes.json the route goes through, with the pilots' cautions
     that apply then (always; strong current; on the ebb or flood): a tidal gate (tools/gates.py) with
-    its current at passing and the slacks around it; a pass without a station by its area (a step
-    within PASS_NEAR_M), with its "always" cautions. None for a pass whose cautions don't apply."""
+    its current at passing and the slacks around it; a pass without a station on its stored line
+    (Step.in_pass) or by its area (a step within PASS_NEAR_M), with its "always" cautions. None for a pass whose cautions don't apply."""
     from . import gates as gates_mod
     recs = {p["name"]: p for p in pass_records()}
     out = []
@@ -1066,10 +1068,11 @@ def pass_warnings(gates: list[dict] | None, legs) -> list[str]:
             out.append(f"{g['name']} ({gates_mod.hm(g['t'])}): {gates_mod.current_text(g)}; slack "
                        f"{gates_mod.hm(g['slack_before'])} and {gates_mod.hm(g['slack_after'])}. {_quotes(cs)}")
     for p in recs.values():
-        if "gate" in p or "areas" not in p:
+        if "gate" in p:
             continue
         cs = [c for c in p.get("cautions", []) if c["when"] == "always"]
-        inside = [s for l in legs for s in l.steps if cs and _near_area(s.lat, s.lon, p["areas"], PASS_NEAR_M)]
+        inside = [s for l in legs for s in l.steps if cs and (s.in_pass == p["name"] or (
+            "areas" in p and _near_area(s.lat, s.lon, p["areas"], PASS_NEAR_M)))]   # on its line, or by its area
         if inside:
             when = clock(inside[0].t) if inside[0].t == inside[-1].t else clock_span(inside[0].t, inside[-1].t)
             out.append(f"{p['name']} ({when}): {_quotes(cs)}")
@@ -1565,11 +1568,13 @@ def forecast_reach_note(legs, all_parts: bool = False):
     nw = sum(s.dist_nm for s in steps if s.wind_model == NO_WIND)
     if nw >= 0.05:
         u = wind_mod.UNAVAILABLE or ""
-        why = ("the passage lies beyond the wind forecasts (16 days)" if not u else
+        why = ("the plan was made without the wind forecasts" if wind_mod.OFF else
+               "the passage lies beyond the wind forecasts (16 days)" if not u else
                "the wind forecast service " + ("could not be asked: this computer's allowance of requests "
                "was used up" if "allowance" in u and "used up" in u else "refused more requests" if "refuses" in u
                else "did not answer") + ", and no wind is kept from an earlier plan")
-        out.append(f"No wind data for {part(nw)}, as {why}. Plan again once there is a forecast.")
+        again = "Plan again with them." if wind_mod.OFF else "Plan again once there is a forecast."
+        out.append(f"No wind data for {part(nw)}, as {why}. {again}")
     if gfs >= 0.05 or rrfs >= 0.05:
         w = " and ".join(x for x in (f"RRFS (3 km) for {part(rrfs)}" if rrfs >= 0.05 else "",
                                     f"GFS (25 km grid, 3-hourly beyond 5 days) for {part(gfs)}" if gfs >= 0.05 else "") if x)
@@ -2005,6 +2010,8 @@ def main() -> None:
                     help="add the Leg Details table at the end (leg by leg: time, distance, heading, wind, current)")
     ap.add_argument("--no-window", action="store_true",
                     help="skip the Best departure window (hourly departures of the day, simulated again)")
+    ap.add_argument("--no-wind", action="store_true",
+                    help="ask no wind forecast: time the whole passage at the boat's average speed under sail")
     ap.add_argument("--no-crosscheck", action="store_true",
                     help="skip the automatic crosschecks (tools.crosscheck: NWS point forecast, current stations, "
                          "wind against tide, wind shifts)")
@@ -2040,6 +2047,7 @@ def main() -> None:
         depart = depart.replace(second=0, microsecond=0) + timedelta(minutes=1)
     if a.fresh:
         common.FORECAST_FRESH = True
+    wind_mod.OFF = a.no_wind
     started = now_utc()
     # forecast days asked from Open-Meteo: to the departure and 6 days on (a long passage, the
     # departure window, a night at anchor); up to 14 days count as one call per point, 16 as 1.14

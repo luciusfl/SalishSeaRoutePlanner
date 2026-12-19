@@ -36,6 +36,7 @@ KEEP_DAYS = 3
 NEAR_M = 5 * 1852          # 5 nm
 _kept_lock = threading.Lock()
 _kept_list: list | None = None
+OFF = False                      # route.py --no-wind: ask no wind forecast at all; every point has none
 UNAVAILABLE: str | None = None   # why Open-Meteo gave no wind this run, when a point had no kept wind either
 
 
@@ -58,6 +59,10 @@ def _key(lat: float, lon: float) -> tuple[float, float]:
 def fetch(points: list[tuple[float, float]], days: int | None = None) -> None:
     """Load hourly series for many points into the cache (one request per BATCH points, one at a time)."""
     todo = [p for p in points if _key(*p) not in _cache]
+    if OFF:                                       # no wind asked for: an empty series for every point
+        for p in todo:
+            _cache[_key(*p)] = {}
+        return
     for i in range(0, len(todo), BATCH):
         _fetch_chunk(todo[i:i + BATCH], days)
 

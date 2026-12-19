@@ -6639,6 +6639,97 @@
     ]
    ],
    "line_source": "The path finder run on this pass alone (2026-12-18 night, slow mode) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 10 ft at chart datum (at 12 ft three legs at the south entrance failed on NONNA, 10–12 ft within 25 m); every leg checked by tools/depth.py on the CHS charts, all PASS. 4.2 nm, from the south of Page Passage north through Page and Iroquois Passages into Colburne Passage, off Canoe Cove. Opened for every boat as a shallow pass, its tide checked at passing."
+  },
+  {
+   "name": "Telescope Passage",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is very narrow and has drying rocks in mid-channel and on its west side. Favour the Nelson Island shore. The least depth through the fairway is 7.2 m. Mariners not familiar with Telescope Passage are advised to navigate at LW when dangers are visible.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 190,
+      "page": "9-13",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Telescope Passage is partly blocked by underwater rocks that extend from the 70-meter island at the North entrance. Strongly favor the Nelson Island side until past the 70-meter island.",
+     "source": {
+      "doc": "local"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.74199,
+     -124.15802
+    ],
+    [
+     49.74523,
+     -124.15795
+    ],
+    [
+     49.74671,
+     -124.15573
+    ],
+    [
+     49.75151,
+     -124.15566
+    ],
+    [
+     49.75219,
+     -124.15482
+    ],
+    [
+     49.754,
+     -124.1525
+    ],
+    [
+     49.7548,
+     -124.1508
+    ],
+    [
+     49.7553,
+     -124.15
+    ],
+    [
+     49.7559,
+     -124.1488
+    ],
+    [
+     49.7563,
+     -124.1477
+    ],
+    [
+     49.757,
+     -124.1473
+    ],
+    [
+     49.7578,
+     -124.1466
+    ],
+    [
+     49.7584,
+     -124.1463
+    ],
+    [
+     49.7589,
+     -124.1462
+    ],
+    [
+     49.7594,
+     -124.1475
+    ],
+    [
+     49.76198,
+     -124.15197
+    ]
+   ],
+   "line_depth_ft": 23.6,
+   "line_source": "Drawn by hand on the CHS chart and NONNA (2026-12-19), 1.5 nm from Blind Bay north to Ballet Bay's approach: along the Nelson Island side of the fairway (PAC 201 ¶190: drying rocks in mid-channel and on the west side, favour the Nelson Island shore), east of the islet at the north end and between the drying soundings either side (NONNA −2.7 to +2.5 ft in mid-channel, 0.9 ft close to Nelson Island). Checked by tools/depth.py at 20 ft, 10 m buffer: every leg PASS (land, soundings and hazards; NONNA at least 34 ft within 25 m where the chart has a 5–10 m band) except about 250 m in the throat (49°45.3′N), where the chart's depth area is 0–2 m and NONNA has no data on the line (25 ft or more within 10 m of it). line_depth_ft is PAC 201's least depth through the fairway, 7.2 m (23.6 ft) at chart datum, which the CHS depth grid supports; the chart band there is coarser than the fairway."
   }
  ]
 }
