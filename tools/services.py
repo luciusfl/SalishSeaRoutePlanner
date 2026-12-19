@@ -22,8 +22,13 @@ from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, forecast_j
                      prediction_json, register, stored_json, stored_old, utf8_console)
 
 
-_WIND_DOWN = ("No plan: Open-Meteo, the wind forecast service and the planner's only source of wind, did not "
-              "answer ({why}). Without the wind the passage can't be timed. Plan again once it answers.")
+_WIND_DOWN = ("The wind forecast service (HRRR, RRFS, GFS), the planner's only source of wind, did not "
+              "answer ({why}).")
+
+
+class WindUnavailable(SystemExit):
+    """Open-Meteo gave no wind (down, refusing, or this computer's allowance used up). wind.py catches
+    it and uses the wind kept from earlier plans; with none kept near enough, the run stops with the message."""
 
 
 class OpenMeteo(Service):
@@ -46,26 +51,27 @@ class OpenMeteo(Service):
         """The forecast answer (kept 30 min, common.forecast_json). Refused (429) after its own
         tries: a minute's allowance clears in 60 s, so wait once; refused again, or the count shows
         the allowance used up, the run stops with a plain message. Not answering (down, an error page):
-        the run stops with a plain message too, as it is the planner's only wind source."""
+        the run stops with a plain message too, as it is the planner's only wind source. Each stop is a
+        WindUnavailable, which wind.py catches to use the wind kept from earlier plans."""
         try:
             return forecast_json(url, params)
         except QuotaUsed as ex:
-            raise SystemExit("Open-Meteo, the wind forecast service: this computer's free allowance of requests "
+            raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS): this computer's free allowance of requests "
                              f"is used up for now. Plan again after {ex.free_at}.") from ex
         except urllib.error.HTTPError as ex:
             if ex.code != 429:
-                raise SystemExit(_WIND_DOWN.format(why=f"HTTP {ex.code}")) from ex
+                raise WindUnavailable(_WIND_DOWN.format(why=f"HTTP {ex.code}")) from ex
         except (RuntimeError, OSError, ValueError) as ex:
-            raise SystemExit(_WIND_DOWN.format(why=str(ex).split(":")[-1].strip() or type(ex).__name__)) from ex
+            raise WindUnavailable(_WIND_DOWN.format(why=str(ex).split(":")[-1].strip() or type(ex).__name__)) from ex
         import sys
-        print("Open-Meteo: too many requests; waiting 60 s once", file=sys.stderr)
+        print("Wind forecast service: too many requests; waiting 60 s once", file=sys.stderr)
         time.sleep(60)
         try:
             return forecast_json(url, params, retries=1)      # its own last try, after the minute's wait
         except urllib.error.HTTPError as ex2:
             if ex2.code != 429:
-                raise SystemExit(_WIND_DOWN.format(why=f"HTTP {ex2.code}")) from ex2
-            raise SystemExit("Open-Meteo, the wind forecast service, refuses more requests from this "
+                raise WindUnavailable(_WIND_DOWN.format(why=f"HTTP {ex2.code}")) from ex2
+            raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS) refuses more requests from this "
                                "computer today (its free allowance: 5,000 calls an hour, 10,000 a day). "
                                "Plan again in an hour, or tomorrow.") from ex2
 
@@ -293,8 +299,11 @@ register(EnvironmentCanada())
 
 
 def main() -> None:
-    from .common import _default_service, _services
+    from .common import SLOWDOWN, _default_service, _services, service
     utf8_console()
+    service("example.org")             # applies PLANNER_SLOWDOWN, if set
+    if SLOWDOWN > 1:
+        print(f"Slow mode: PLANNER_SLOWDOWN={SLOWDOWN:g}")
     rows = list(dict.fromkeys(_services.values())) + [_default_service]
     for s in rows:
         win = ", ".join(f"{n:g} in {w:g} s" for n, w in s.windows) or "-"

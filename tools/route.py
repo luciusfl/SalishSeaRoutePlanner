@@ -43,6 +43,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import crosscheck
 from . import currents as cur_mod
 from . import depth as depth_mod
 from . import tides as tide_mod
@@ -190,6 +191,19 @@ def sailing_wave_speed_loss(wind_speed_kt: float, twa_deg: float, k: float = 0.3
     return cap * (1.0 - math.exp(-raw / cap))
 
 
+def _no_wind_extent(legs) -> str:
+    """"all" when no step of the passage has wind data, "part" when some have none, else ""."""
+    nw = [s.wind_model == NO_WIND for l in legs for s in l.steps]
+    return "all" if nw and all(nw) else "part" if any(nw) else ""
+
+
+def no_wind_kn(polar=None) -> float:
+    """The boat speed where there is no wind data: the boat file's avg_speed_under_sail_no_polar, or
+    without it the polar's beam reach in 10 kn."""
+    b = boat_mod.current()
+    return b.avg_speed_under_sail_no_polar or (polar or load_polar(b)).speed(90, 10)
+
+
 def sail(polar, tws: float, twd: float, course: float, motor_below: float | None, motor_speed: float | None):
     """(mode, sail_twa, factor, boat_kn, vmg) for one step; under sail the boat speed less the waves' share
     (sailing_wave_speed_loss at the TWA sailed)."""
@@ -261,6 +275,7 @@ def _wind_key(lat, lon):
     return round(lat / r) * r, round(lon / r) * r
 
 
+NO_WIND = "none"          # the wind model of a step with no wind data: timed at the boat's average speed under sail
 TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer (0.1 = 10 %)
 MOTOR_SOG = 0.0           # --motor-sog: motor where the SOG under sail (current included) would fall below this
 
@@ -282,11 +297,14 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
             for s in leg.steps:
                 s.t = t
                 w = wind_mod.wind_at(*_wind_key(s.lat, s.lon), t)
-                if w is None:
-                    raise SystemExit(f"No wind forecast for {local_str(t)} (beyond 16 days?)")
-                s.tws, s.twd, s.gust, s.wind_model = w.speed_kn, w.dir_from, w.gust_kn, w.model
-                s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = sail(polar, s.tws, s.twd, leg.course,
-                                                                      motor_below, motor_speed)
+                if w is None:     # no wind data (beyond the forecasts, or none from Open-Meteo nor kept)
+                    sp = no_wind_kn(polar)
+                    s.tws, s.twd, s.gust, s.wind_model = 0.0, (leg.course + 90) % 360, None, NO_WIND
+                    s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = "sail", 90.0, 1.0, sp, sp
+                else:
+                    s.tws, s.twd, s.gust, s.wind_model = w.speed_kn, w.dir_from, w.gust_kn, w.model
+                    s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = sail(polar, s.tws, s.twd, leg.course,
+                                                                          motor_below, motor_speed)
                 if s.in_pass or (s.no_room and s.mode in ("tack", "gybe")):   # a narrow pass, or no room: motor, no boards
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws,
                                   abs(angle_diff(s.twd, leg.course)))
@@ -767,11 +785,14 @@ def slow_motor_note(legs) -> list[str]:
 
 def wave_note(legs) -> list[str]:
     """One note for the time the waves cost under sail (sailing_wave_speed_loss), when a minute or more: the
-    largest share lost, where and in what wind, and the minutes in all."""
+    largest share lost, where and in what wind, and the minutes in all. Only the steps passed within
+    crosscheck.LOW_CONF_DAYS of now: a wind forecast further ahead is of low confidence, and so the waves
+    it raises (they are still in the timing)."""
     extra, top = 0.0, None
+    soon = now_utc() + timedelta(days=crosscheck.LOW_CONF_DAYS)
     for l in legs:
         for s in l.steps:
-            if s.wave <= 0 or s.mode == "motor":
+            if s.wave <= 0 or s.mode == "motor" or s.t > soon:
                 continue
             calm = max(s.vmg / (1.0 - s.wave) + s.cur_along, MIN_SOG)   # the SOG without the waves' loss
             extra += s.dt_h - s.turns * TURN_MIN / 60 - s.dist_nm / calm * (1 + TIME_OVERHEAD)
@@ -824,7 +845,8 @@ def turn_note(legs) -> list[str]:
             f"{TURN_MIN:g} min each: about {round(n * TURN_MIN)} min."]
 
 
-def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM) -> list[str]:
+def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM,
+                no_wind: str = "") -> list[str]:
     """The plan's Assumptions section, at the very end: what the times and checks take for granted, with this
     run's own settings (boat file, --motor-sog, --time-overhead, --motor-below) filled in; one line each."""
     b = boat_mod.current()
@@ -842,6 +864,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
            f"Tacking at {beat}, gybing at {mx} true wind angle, {TURN_MIN:g} min a turn; "
            "timed by distance made good.",
            "Waves slow the boat under sail: up to 35%, most into the waves (about 11% on a beat in 20 kn)."]
+    if no_wind == "all":           # no wind anywhere: the polar, the turns and the waves don't come into it
+        out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
+    elif no_wind:
+        out.append(f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves, where there is no forecast.")
     if MOTOR_SOG:
         out.append(f"Motoring at {motor:g} kn where the speed over ground under sail falls below {MOTOR_SOG:g} kn.")
     if motor_below:
@@ -930,6 +956,17 @@ def current_side_notes(found: list[dict]) -> list[str]:
             for r in found]
 
 
+STAND_ON = "In passages with current, the vessel traveling with the current is the stand-on vessel."
+
+
+def stand_on_note(legs) -> list[str]:
+    """The stand-on rule (the user's rule, 2026-12-19), once, when the track goes through a narrow pass of
+    .cache/passes.json (Step.in_pass) in Canadian waters (ecmarine.canadian)."""
+    from .ecmarine import canadian
+    hit = any(s.in_pass and canadian(s.lat, s.lon) for l in legs for s in l.steps)
+    return [STAND_ON] if hit else []
+
+
 def line_notes(legs) -> list[str]:
     """One note per narrow pass taken on a stored line that keeps less than the minimum depth, and one per
     pass timed under motor (the boat motors through every narrow pass)."""
@@ -991,8 +1028,17 @@ def _caution_applies(when: str, cur: dict | None) -> bool:
     return cur["kn"] >= PASS_STRONG_KN                   # "strong", or a CHS station (no phase)
 
 
+LOCAL_NOTE = "planner's note"   # the label of a caution written by the planner's owner (source doc "local")
+
+
 def _quotes(cautions: list[dict]) -> str:
-    """The quoted cautions and, after them, where they are: "(Coast Pilot 7, chapter 7, ¶344–351)"."""
+    """The planner's own notes (source doc "local"), then the quoted pilot cautions and where they are:
+    "Strongly favour … (planner's note) “…” (Coast Pilot 7, chapter 7, ¶344–351)"."""
+    local = [c for c in cautions if c["source"]["doc"] == "local"]
+    cautions = [c for c in cautions if c["source"]["doc"] != "local"]
+    own = (" ".join(f"{c['quote'].rstrip('.')}." for c in local) + f" ({LOCAL_NOTE})") if local else ""
+    if not cautions:
+        return own
     text = " ".join(f"“{c['quote'].rstrip('.')}.”" for c in cautions)
     refs: dict[tuple, list] = {}
     for c in cautions:
@@ -1002,7 +1048,7 @@ def _quotes(cautions: list[dict]) -> str:
         ns = sorted(set(ns))
         num = f"¶{ns[0]}" if len(ns) == 1 else f"¶{ns[0]}–{ns[-1]}" if ns[-1] - ns[0] == len(ns) - 1 else "¶" + ", ".join(map(str, ns))
         where.append(f"{'PAC 201' if doc.startswith('PAC') else 'Coast Pilot 7'}, chapter {ch.split('-')[-1]}, {num}")
-    return f"{text} ({'; '.join(where)})"
+    return (own + " " if own else "") + f"{text} ({'; '.join(where)})"
 
 
 def pass_warnings(gates: list[dict] | None, legs) -> list[str]:
@@ -1234,9 +1280,16 @@ def leg_summary(leg: Leg) -> dict:
     mean = lambda f: sum(f(s) * w(s) for s in st)
     modes = sorted({s.mode for s in st})
     used = {m for s in st for m in s.wind_model.split("/")}
-    models = "/".join(m for m in ("HRRR", "RRFS", "GFS") if m in used)
-    lo_twa, hi_twa = round(min(s.twa for s in st)), round(max(s.twa for s in st))
-    twa = f"{lo_twa}°" if lo_twa == hi_twa else f"{lo_twa}–{hi_twa}°"
+    models = "/".join(m for m in ("HRRR", "RRFS", "GFS") if m in used) or ("no wind data" if NO_WIND in used else "")
+    ws = [s for s in st if s.wind_model != NO_WIND]          # the steps with wind data
+    ww = sum(s.dt_h for s in ws)
+    if ws:
+        lo_twa, hi_twa = round(min(s.twa for s in ws)), round(max(s.twa for s in ws))
+        twa = f"{lo_twa}°" if lo_twa == hi_twa else f"{lo_twa}–{hi_twa}°"
+        wind = (f"{sum(s.tws * s.dt_h for s in ws) / ww:.0f} kn from {_vec_mean_dir(ws, 'tws', 'twd', lambda s: s.dt_h / ww):03.0f}°"
+                + (" (part no wind data)" if len(ws) < len(st) else ""))
+    else:
+        twa, wind = "–", "no wind data"
     return {
         "leg": f"{leg.a.name or 'start'} → {leg.b.name or 'end'}",
         "time": clock_span(leg.start, leg.end),
@@ -1244,7 +1297,7 @@ def leg_summary(leg: Leg) -> dict:
         "straight_nm": leg.dist_nm,
         "heading": heading_text(leg),
         "sailed_nm": sum(s.dist_nm * s.factor for s in st),
-        "wind": f"{mean(lambda s: s.tws):.0f} kn from {_vec_mean_dir(st, 'tws', 'twd', w):03.0f}°",
+        "wind": wind,
         "wind_model": models,
         "twa": twa + (f" ({', '.join(m for m in modes if m != 'sail')})" if modes != ["sail"] else ""),
         "boat_kn": mean(lambda s: s.boat_kn),
@@ -1255,15 +1308,20 @@ def leg_summary(leg: Leg) -> dict:
     }
 
 
-def leg_flags(legs) -> None:
-    """Per-leg notes that depend on the finished timing (no current data, no progress)."""
-    for l in legs:
-        r = leg_summary(l)
-        no_cur = sum(s.dist_nm for s in l.steps if s.cur_source == "none")
-        if no_cur > 0.05:
-            l.notes.append(f"No current data for {no_cur:.1f} nm of the leg (outside SSCOFS range and no station "
-                           f"within 10 km): current taken as 0 there")
-        # current stronger than boat speed: a warning (warnings()), not a note as well
+def no_current_note(legs) -> list[str]:
+    """One note for all the steps with no current data (outside SSCOFS's range and no station within 10 km):
+    how far in all, and from which leg to which (current stronger than boat speed is a warning instead)."""
+    total = sum(s.dist_nm for l in legs for s in l.steps)
+    hit = [(l, sum(s.dist_nm for s in l.steps if s.cur_source == "none")) for l in legs]
+    hit = [(l, nm) for l, nm in hit if nm > 0.05]
+    if not hit:
+        return []
+    nm = sum(x for _, x in hit)
+    a, b = hit[0][0], hit[-1][0]
+    where = (f"{a.a.name or 'start'} → {a.b.name or 'end'}" if a is b else
+             f"between {a.a.name or 'start'} and {b.b.name or 'end'}")
+    return [f"No current data due to outside SSCOFS range and no station within 10 km for {nm:.1f} of "
+            f"{total:.1f} nm ({where}): current taken as 0 there."]
 
 
 def _span(steps, sep="–") -> str:
@@ -1359,13 +1417,13 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     if strong:
         top = max(strong, key=lambda s: s.tws)
         out.append(f"Wind above {STRONG_WIND_KN:.0f} kn for {sum(s.dist_nm for s in strong):.1f} nm from {_span(strong, ' to ')}, "
-                   f"up to {top.tws:.0f} kn ({top.wind_model}) at {clock(top.t)} on {where(top)}. "
+                   f"up to {top.tws:.0f} kn ({crosscheck.model_label([top])}) at {clock(top.t)} on {where(top)}. "
                    f"Boat speed there is held at the polar's {STRONG_WIND_KN:.0f} kn values; reef.")
     gusty = [s for s in steps if s.gust is not None and s.gust >= GUST_WARN_KN]
     if gusty:
         top = max(gusty, key=lambda s: s.gust)
         out.append(f"Gusts of {GUST_WARN_KN:.0f} kn or more from {_span(gusty, ' to ')}, up to {top.gust:.0f} kn "
-                   f"({top.wind_model}) at {clock(top.t)} on {where(top)}.")
+                   f"({crosscheck.model_label([top])}) at {clock(top.t)} on {where(top)}.")
     min_ft = boat_mod.current().min_depth_ft
     shallow = [p for p in pass_records() if "least_depth_ft" in p and "areas" in p]
     in_pass = {}   # failed legs through a shallow pass: one warning for the pass, its tide in the shallow pass warning
@@ -1488,7 +1546,7 @@ def marina_note(m: dict | None) -> str | None:
     return None
 
 
-def forecast_reach_note(legs) -> str | None:
+def forecast_reach_note(legs, all_parts: bool = False):
     """A note when part of the passage lies beyond the short-range forecasts: tidal currents from the
     tide-only station predictions instead of SSCOFS (about 3 days ahead), wind from GFS (25 km) instead
     of HRRR (3 km, about 2 days ahead). None when SSCOFS and HRRR cover the whole passage."""
@@ -1504,12 +1562,28 @@ def forecast_reach_note(legs) -> str | None:
                "because SSCOFS forecasts only about 3 days ahead. Replan within 3 days of departure for SSCOFS.")
         out.append(f"Tidal currents for {part(stat)}: NOAA/CHS station predictions (tide only: no wind or river "
                    f"outflow), {why}")
+    nw = sum(s.dist_nm for s in steps if s.wind_model == NO_WIND)
+    if nw >= 0.05:
+        u = wind_mod.UNAVAILABLE or ""
+        why = ("the passage lies beyond the wind forecasts (16 days)" if not u else
+               "the wind forecast service " + ("could not be asked: this computer's allowance of requests "
+               "was used up" if "allowance" in u and "used up" in u else "refused more requests" if "refuses" in u
+               else "did not answer") + ", and no wind is kept from an earlier plan")
+        out.append(f"No wind data for {part(nw)}, as {why}. Plan again once there is a forecast.")
     if gfs >= 0.05 or rrfs >= 0.05:
         w = " and ".join(x for x in (f"RRFS (3 km) for {part(rrfs)}" if rrfs >= 0.05 else "",
                                     f"GFS (25 km grid, 3-hourly beyond 5 days) for {part(gfs)}" if gfs >= 0.05 else "") if x)
         out.append(f"Wind: {w}, because HRRR (3 km) forecasts only about 2 days ahead. Replan within 2 days of "
                    "departure for HRRR.")
-    return " ".join(out) or None
+    if all_parts:
+        return out
+    return " ".join(x for x in out if not x.startswith("No wind data")) or None
+
+
+def no_wind_note(legs) -> str | None:
+    """The note for the stretch with no wind data (forecast_reach_note's text for it), on its own line."""
+    out = [x for x in (forecast_reach_note(legs, all_parts=True) or []) if x.startswith("No wind data")]
+    return out[0] if out else None
 
 
 STATION_ETA_MIN = 30      # the second ETA (station predictions at the stations) is a warning from this difference on
@@ -1705,12 +1779,12 @@ def departure_window(wps, legs, depart, gates: list[dict] | None, motor_below=No
 
     def row(d, ls):
         steps = [s for l in ls for s in l.steps]
-        tws = [s.tws for s in steps]
+        tws = [s.tws for s in steps if s.wind_model != NO_WIND]
         gst = [s.gust for s in steps if s.gust is not None]
         pts = [{"lat": s.lat, "lon": s.lon, "t": s.t, "course": l.course} for l in ls for s in l.steps]
         return {"depart": d, "arrive": ls[-1].end, "minutes": (ls[-1].end - d).total_seconds() / 60,
                 "after_sunset": max(0.0, (ls[-1].end - sset).total_seconds() / 60),
-                "wind": f"{min(tws):.0f}–{max(tws):.0f} kn", "gust": max(gst) if gst else None,
+                "wind": f"{min(tws):.0f}–{max(tws):.0f} kn" if tws else "no wind data", "gust": max(gst) if gst else None,
                 "gates": [gates_mod.short_status(g["name"], gates_mod.status(g, pts)) for g in gates or []],
                 "passes": shallow_pass_check(ls), "planned": d == depart}
 
@@ -1972,9 +2046,7 @@ def main() -> None:
     wind_mod.DAYS = min(16, max(0, math.ceil((depart - started).total_seconds() / 86400)) + 6)
     legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
     set_trip(depart, legs[-1].end)
-    leg_flags(legs)
     # The steps below only read the timed legs and wait mostly on web services: run them at once.
-    from . import crosscheck
     with ThreadPoolExecutor(max_workers=5) as ex:
         # the passage again with station predictions near the stations: SSCOFS and the stations can differ by hours
         f_se = ex.submit(station_eta, wps, legs, depart, a.motor_below, a.motor_speed)
@@ -2010,8 +2082,9 @@ def main() -> None:
     if TIME_OVERHEAD:
         notes.insert(len(a.note), f"Times include {TIME_OVERHEAD:.0%} overhead: every stretch is timed "
                                   f"{TIME_OVERHEAD:.0%} longer than wind, current and the polar give.")
-    if reach := forecast_reach_note(legs):
-        notes.insert(len(a.note), reach)
+    for reach in (no_wind_note(legs), forecast_reach_note(legs)):
+        if reach:
+            notes.insert(len(a.note), reach)
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
     notes += slow_motor_note(legs)
@@ -2019,6 +2092,8 @@ def main() -> None:
     notes += turn_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
+    notes += stand_on_note(legs)                 # a narrow pass in Canadian waters: the stand-on rule
+    notes += no_current_note(legs)               # steps with no current data: one note for them all
     notes += sp_notes
     notes += current_side_notes(f_cs.result())
     if (bt := boat_mod.current()).polar_missing:
@@ -2040,7 +2115,8 @@ def main() -> None:
     notes += [n for n in common.STALE_NOTES if n not in notes]   # cached families due for a refresh by hand
     warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
     warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
-    assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter)
+    assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter,
+                        no_wind=_no_wind_extent(legs))
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, se, marine, bridges, gates, win, mar,
                  show_legs=a.legs, assum=assum))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses

@@ -9,12 +9,17 @@ CLI:  python -m tools.wind LAT LON [--start "2026-12-16 08:00"] [--hours 24]
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import os
+import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime
 
-from .common import utf8_console, floor_hour, hours, local_str, now_utc, parse_time, UTC
-from .services import OPEN_METEO
+from .common import (FORECAST_CACHE, utf8_console, distance_m, floor_hour, hours, local_str, now_utc,
+                     parse_time, record_forecast_time, stale_used, UTC)
+from .services import OPEN_METEO, WindUnavailable
 
 API = "https://api.open-meteo.com/v1/gfs"
 MODELS = ["ncep_hrrr_conus", "ncep_rrfs_conus", "gfs_global"]  # most precise first
@@ -23,6 +28,15 @@ BATCH = 40  # points per request
 # Open-Meteo's allowance (datasources.md) is kept by common.http_bytes, counted in calls across runs
 # (services.OpenMeteo, which also handles a refusal); requests go one at a time.
 DAYS = 16                  # forecast days asked; route.py sets it from the departure (same for the whole run)
+# Every point's series is also kept KEEP_DAYS in .cache/forecast/wind/ (local only), one file per request:
+# when Open-Meteo gives none (down, refusing, the allowance used up), each point takes the series kept
+# for the nearest point within NEAR_M, the newest such, and the plan warns that it is out of date.
+KEPT = FORECAST_CACHE / "wind"
+KEEP_DAYS = 3
+NEAR_M = 5 * 1852          # 5 nm
+_kept_lock = threading.Lock()
+_kept_list: list | None = None
+UNAVAILABLE: str | None = None   # why Open-Meteo gave no wind this run, when a point had no kept wind either
 
 
 @dataclass
@@ -58,9 +72,14 @@ def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> N
         "wind_speed_unit": "kn", "timezone": "GMT", "forecast_days": days,
         "models": ",".join(MODELS),
     }
-    data = OPEN_METEO.forecast(API, params)
+    try:
+        data = OPEN_METEO.forecast(API, params)
+    except WindUnavailable as ex:
+        _from_kept(chunk, ex)
+        return
     if isinstance(data, dict):
         data = [data]
+    got = []
     for p, d in zip(chunk, data):
         h = d["hourly"]
         series: dict[datetime, Wind] = {}
@@ -85,6 +104,72 @@ def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> N
                 series[ts] = Wind(ts, spd, dr, gust, MODEL_LABEL[m])
                 break
         _cache[_key(*p)] = series
+        got.append((p, series))
+    _keep(got)
+
+
+def _keep(got: list) -> None:
+    """Keep the series of one request for KEEP_DAYS (the fallback when Open-Meteo gives none)."""
+    try:
+        KEPT.mkdir(parents=True, exist_ok=True)
+        rec = {"fetched": time.time(), "points": [
+            [p[0], p[1], {t.isoformat(): [w.speed_kn, w.dir_from, w.gust_kn, w.model] for t, w in s.items()}]
+            for p, s in got]}
+        path = KEPT / f"{int(rec['fetched'])}_{os.getpid()}_{threading.get_ident()}_{len(got)}.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rec), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _kept() -> list:
+    """[(lat, lon, fetched epoch s, file, index)] of every point kept, the old files deleted (read once a run)."""
+    global _kept_list
+    with _kept_lock:
+        if _kept_list is None:
+            _kept_list = []
+            now = time.time()
+            for f in sorted(KEPT.glob("*.json")) if KEPT.exists() else []:
+                try:
+                    rec = json.loads(f.read_text(encoding="utf-8"))
+                    if now - rec["fetched"] > KEEP_DAYS * 86400:
+                        f.unlink()
+                        continue
+                except (OSError, ValueError, KeyError):
+                    continue
+                for i, (la, lo, _) in enumerate(rec["points"]):
+                    _kept_list.append((la, lo, rec["fetched"], f, i))
+        return _kept_list
+
+
+def _from_kept(chunk: list[tuple[float, float]], why: WindUnavailable) -> None:
+    """Each point's series from the kept point nearest to it within NEAR_M (the newest of equals), as
+    out-of-date data (common.stale_used); a point with none kept gets no wind (wind_at None: route.py
+    times it at the boat's average speed under sail, with a note), and UNAVAILABLE says why."""
+    global UNAVAILABLE
+    kept, files, oldest = _kept(), {}, None
+    for p in chunk:
+        near = [(round(distance_m(p[0], p[1], la, lo) / 500), -ft, f, i, ft) for la, lo, ft, f, i in _kept()
+                if abs(la - p[0]) < 0.1 and distance_m(p[0], p[1], la, lo) <= NEAR_M] if kept else []
+        if not near:
+            _cache[_key(*p)] = {}
+            if UNAVAILABLE is None:
+                import sys
+                print(f"{why} No wind kept from an earlier plan near {p[0]:.3f}, {p[1]:.3f}: timed without wind "
+                      "there.", file=sys.stderr)
+            UNAVAILABLE = str(why)
+            continue
+        _, _, f, i, ft = min(near, key=lambda x: x[:2])
+        if f not in files:
+            files[f] = json.loads(f.read_text(encoding="utf-8"))
+        s = files[f]["points"][i][2]
+        _cache[_key(*p)] = {datetime.fromisoformat(t): Wind(datetime.fromisoformat(t), v[0], v[1], v[2], v[3])
+                            for t, v in s.items()}
+        oldest = ft if oldest is None else min(oldest, ft)
+        record_forecast_time(ft)
+    if oldest is not None:
+        stale_used("the wind forecasts (HRRR, RRFS, GFS)", oldest, "wind forecast service")
 
 
 def wind_at(lat: float, lon: float, t: datetime | str) -> Wind | None:

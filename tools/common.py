@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 import threading
 import time
@@ -61,12 +62,31 @@ def register(svc: Service) -> Service:
     return svc
 
 
+# A slow mode for long unattended runs (the user's request, 2026-12-18): with the environment variable
+# PLANNER_SLOWDOWN set to a factor F > 1, every server takes one request at a time, at least F seconds
+# apart (or F times its own spacing, if longer), and the allowances of its windows are divided by F.
+# Unset (or 1), every server keeps the limits of datasources.md.
+try:
+    SLOWDOWN = max(1.0, float(os.environ.get("PLANNER_SLOWDOWN") or 1))
+except ValueError:
+    SLOWDOWN = 1.0
+
+
+def _slow_down(svcs) -> None:
+    for s in svcs:
+        s.at_once = 1
+        s.interval_s = max(s.interval_s * SLOWDOWN, SLOWDOWN)
+        s.windows = tuple((max(1.0, n / SLOWDOWN), w) for n, w in s.windows)
+
+
 def service(host_or_url: str) -> Service:
     """The settings of a server, by host or address."""
     global _services_loaded
     if not _services_loaded:
         _services_loaded = True
         from . import services  # noqa: F401  (registers the servers)
+        if SLOWDOWN > 1:
+            _slow_down(set(_services.values()) | {_default_service})
     host = urllib.parse.urlsplit(host_or_url).hostname if "/" in host_or_url else host_or_url
     return _services.get(host or "", _default_service)
 
@@ -961,6 +981,12 @@ def forecast_json(url: str, params: dict | None = None, timeout: float = 60, ret
             return False
         return not (isinstance(d, dict) and ("error" in d or d.get("reason")))
     return json.loads(forecast_bytes(url, params, timeout, retries, ok))
+
+
+def record_forecast_time(fetched: float) -> None:
+    """A forecast used in this run that was fetched at that time (epoch s), from elsewhere than
+    forecast_bytes (wind.py's kept series, when Open-Meteo gives none)."""
+    _forecast_times.append(fetched)
 
 
 def forecast_retrieved() -> datetime | None:

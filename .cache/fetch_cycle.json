@@ -21,8 +21,8 @@
    "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
   },
   "bridges.json": {
-   "oldest": "2026-12-19T02:07:42+00:00",
-   "newest": "2026-12-19T02:07:42+00:00",
+   "oldest": "2026-12-19T13:12:21+00:00",
+   "newest": "2026-12-19T13:12:21+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
    "refresh_days": 365
@@ -49,7 +49,7 @@
   },
   "chs_metadata/": {
    "oldest": "2026-12-17T16:52:13+00:00",
-   "newest": "2026-12-19T06:26:14+00:00",
+   "newest": "2026-12-19T06:51:46+00:00",
    "refresh_days": 90,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
@@ -98,7 +98,7 @@
   },
   "magvar/": {
    "oldest": "2026-12-17T02:10:29+00:00",
-   "newest": "2026-12-17T02:10:29+00:00",
+   "newest": "2026-12-19T16:48:45+00:00",
    "refresh": "computed for each new year (WMM2025); the old year's file is deleted",
    "source": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag"
   },
@@ -135,8 +135,8 @@
    "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
   },
   "passes.json": {
-   "oldest": "2026-12-19T02:07:42+00:00",
-   "newest": "2026-12-19T02:07:42+00:00",
+   "oldest": "2026-12-19T13:12:21+00:00",
+   "newest": "2026-12-19T13:12:21+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
    "refresh_days": 365

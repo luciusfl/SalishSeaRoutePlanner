@@ -44,6 +44,19 @@ CUR_DIFF_KN = 0.5
 SEA_WIND_KN, SEA_CUR_KN = 15.0, 1.5      # wind against current: warning
 SEA_WIND_NOTE, SEA_CUR_NOTE = 10.0, 1.0  # note
 SHIFT_DEG, SHIFT_KN = 60.0, 10.0
+LOW_CONF_DAYS = 5            # GFS further ahead than this: a wind warning says it is of low confidence
+
+
+def model_label(steps) -> str:
+    """The wind models of these steps ("HRRR", "RRFS/GFS"), and where GFS is used more than LOW_CONF_DAYS
+    ahead of now, how far: "GFS, 14 days ahead: low confidence"."""
+    models = "/".join(dict.fromkeys(m for s in steps for m in s.wind_model.split("/") if m))
+    far = [s for s in steps if "GFS" in s.wind_model.split("/")]
+    if far:
+        days = round(max((s.t - datetime.now(UTC)).total_seconds() for s in far) / 86400)
+        if days > LOW_CONF_DAYS:
+            return f"{models}, {days} days ahead: low confidence"
+    return models
 
 SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 _nws: dict[tuple[float, float], dict[datetime, tuple]] = {}
@@ -149,7 +162,9 @@ def hourly_samples(legs) -> list:
 def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     from concurrent.futures import ThreadPoolExecutor
     samples = hourly_samples(legs)
-    centers, which = [], []                    # positions within NWS_SHARE_M share one forecast
+    if not samples:                            # no model wind at all (a no-wind plan): nothing to compare, no note
+        return [], []
+    centers, which = [], []                   # positions within NWS_SHARE_M share one forecast
     for s in samples:
         k = next((i for i, c in enumerate(centers) if distance_m(c[0], c[1], s.lat, s.lon) <= NWS_SHARE_M), None)
         if k is None:
@@ -162,10 +177,11 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     rows = [(s, fc[k].get(s.t.replace(minute=0, second=0, microsecond=0))) for s, k in zip(samples, which)]
     have = [(s, n) for s, n in rows if n]
     if not have:
-        return [], ["NWS point forecast not available for the passage: wind not crosschecked."]
+        return [], ["NWS point forecast not available for the passage (US waters only, about 7 days ahead): "
+                    "the model wind could not be compared with it."]
     missing = [] if len(have) == len(rows) or not any(not p for p in fc) else [
-        f"NWS point forecast not available for {len(rows) - len(have)} of {len(rows)} hours of the passage: "
-        "those hours not crosschecked."]
+        f"NWS point forecast not available for {len(rows) - len(have)} of {len(rows)} hours of the passage "
+        "(US waters only, about 7 days ahead): the model wind not compared with it there."]
 
     def differs(s, n):
         hi = max(s.tws, n[0])
@@ -178,12 +194,14 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
         part = [x for x in rows[i:j + 1] if x[1]]
         s0, s1 = part[0][0], part[-1][0]
         model = "/".join(dict.fromkeys(s.wind_model for s, _ in part))
+        label = model_label([s for s, _ in part])
         mg = [s.gust for s, _ in part]
         ng = [n[1] for _, n in part]
         wv = [n[3] for _, n in part]
         warns.append(
             f"Wind forecasts differ {_where(legs_of, s0, s1)} ({clock_span(s0.t, s1.t + timedelta(minutes=59))}): "
             f"{model} {_rng([s.tws for s, _ in part], ' kn')} from {_dirs(s.twd for s, _ in part)}"
+            + (f" ({label})" if label != model else "")
             + (f", gusts {_rng(mg)}" if any(g is not None for g in mg) else "")
             + f"; NWS point forecast {_rng([n[0] for _, n in part], ' kn')} from {_dirs(n[2] for _, n in part)}"
             + (f", gusts {_rng(ng)}" if any(g is not None for g in ng) else "")
@@ -284,9 +302,9 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
         return found
 
     def text(part, hits):
-        srcs = list(dict.fromkeys(h[2] for h in hits))
+        model = model_label(part)
+        srcs = list(dict.fromkeys(model if h[2] != "NWS point forecast" else h[2] for h in hits))
         wind = f"{_rng([h[0] for h in hits], ' kn')} from {_dirs(h[1] for h in hits)}"
-        model = "/".join(dict.fromkeys(s.wind_model for s in part))
         other = ("" if srcs != ["NWS point forecast"] else
                  f" ({model}, which the ETA uses, has {_rng([s.tws for s in part], ' kn')})")
         return f"{wind} ({' and '.join(srcs)}){other}"
@@ -323,7 +341,7 @@ def wind_shifts(legs, legs_of) -> list[str]:
     for i, j in _runs(flags):
         seq = samples[i:j + 2]
         winds = " → ".join(f"{s.tws:.0f} kn {_sector(s.twd)} ({_hm(s.t)})" for s in seq)
-        model = "/".join(dict.fromkeys(s.wind_model for s in seq))
+        model = model_label(seq)
         out.append(f"Wind changes fast {_where(legs_of, seq[0], seq[-1])}: {winds} ({model}). "
                    f"A front or squalls: reef early and expect a confused sea.")
     return out
@@ -342,6 +360,11 @@ def model_changes(legs, legs_of) -> list[str]:
 
 def run(legs) -> tuple[list[str], list[str]]:
     """(warnings, notes) for the passage. Each check that fails (a service down) is skipped with a note."""
+    import copy
+    legs = [copy.copy(l) for l in legs]           # only the steps with wind data (route.NO_WIND: none to check)
+    for l in legs:
+        l.steps = [s for s in l.steps if s.wind_model != "none"]
+    legs = [l for l in legs if l.steps]
     legs_of = {id(s): l for l in legs for s in l.steps}
     warns, notes = [], []
     for name, fn in (("wind", wind_vs_nws), ("current", currents_vs_stations), ("wind against current", wind_against_current)):

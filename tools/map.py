@@ -733,10 +733,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                             for (u, w, h), a in zip(still, alts))
                   + '</figure>') if still else ""
     js, css = leaflet_assets()
-    legend = ("Zig-zag on the track: tacking or gybing. Green arrows: tidal current on the track; black arrows: "
-              "wind, 1.2 nm either side of it; both for the time the boat passes there, pointing where the water "
-              "or the wind is going, in knots. Red marks: where the boat is at each full hour, local time "
-              f"({depart.astimezone(LOCAL_TZ).strftime('%Z')}).")
+    legend = ("Zig-zag: tacking or gybing. Arrows (kn, at passing time): green current, black wind. "
+              f"Red marks: full hours ({depart.astimezone(LOCAL_TZ).strftime('%Z')}).")
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
                     key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
 
@@ -921,9 +919,6 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .notes{{margin:18px 0 0}}.notes ul{{margin:6px 0 0;padding-left:20px}}
 .marine h2{{margin:0 0 2px;font-size:20px}}.marine .small{{margin:0 0 6px}}.marine a{{color:light-dark(#0b57a8,#7cb4f0)}}
 #map{{height:max(440px,72vh);width:95%;margin:12px auto;background:#e8eef2;border:1px solid var(--rule)}}
-.ctl{{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px max(4vw,16px);border-bottom:1px solid var(--rule)}}
-.ctl label{{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}}
-.ctl input{{width:20px;height:20px;accent-color:var(--accent)}}
 .legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}
 .vec{{position:relative;pointer-events:auto}}
 .vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
@@ -936,7 +931,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 
 .static{{margin:0;padding:12px 0}}.static figcaption{{padding:0 max(4vw,16px)}}.static img{{display:block;width:95%;height:auto;margin:0 auto}}
 .static figcaption{{color:var(--soft);font-size:13px;margin-top:6px}}
-html:not(.nojs) .static{{display:none}}.nojs #map,.nojs .ctl{{display:none}}
+html:not(.nojs) .static{{display:none}}.nojs #map{{display:none}}
 .scroll{{overflow-x:auto}}
 table{{border-collapse:collapse;width:100%;font-size:14px}}
 th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}}
@@ -949,7 +944,7 @@ h2{{font-size:22px;margin:0 0 10px}}ul{{padding-left:20px;margin:0}}li{{margin:4
 a{{color:inherit}}
 @media(max-width:600px){{table{{font-size:13px}}.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px}}.stack td{{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}}.stack td::before{{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}}.stack td:empty{{display:none}}}}
 /* print (and PDF): last, so it overrides the rules above */
-@media print{{:root{{color-scheme:light}}#map,.ctl{{display:none!important}}.static{{display:block!important}}
+@media print{{:root{{color-scheme:light}}#map{{display:none!important}}.static{{display:block!important}}
   @page{{size:letter;margin:7mm 5.4mm}}body{{font-size:11px}}.band{{padding:6px 0}}h1{{font-size:26px}}.boat{{font-size:13px;margin-bottom:6px}}.eta{{font-size:17px}}
   .figs{{margin-top:6px}}.figs b{{font-size:15px}}.warn{{padding:8px 12px;margin-top:10px}}.warn h2{{font-size:15px}}
   .marine{{margin-top:8px;break-inside:avoid}}.marine h2{{font-size:15px}}
@@ -978,11 +973,6 @@ a{{color:inherit}}
 {marine_html}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
 </header>
-<div class="ctl">
-<label><input type="checkbox" id="showTrack" checked> Track</label>
-<label><input type="checkbox" id="showCur" checked> Tidal current</label>
-<label><input type="checkbox" id="showWind" checked> Wind</label>
-</div>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}
 <p class="small legend">{_e(legend)}</p>
@@ -1100,14 +1090,12 @@ D.waypoints.forEach(w => {{ if (w.label === false) return;
 const anch = L.layerGroup(D.anchors.map(a => L.marker([a.lat, a.lon], {{keyboard: false, icon: L.divIcon({{className: '', iconSize: [24, 24],
   html: `<span class="an" style="background:${{({json.dumps(RATING_COLOR)})[a.rating] || '#5b6670'}}">${{a.n}}</span>`}})}})
   .bindTooltip(esc(a.tip)))).addTo(map);
-const toggle = (id, layer) => document.getElementById(id).addEventListener('change', e => e.target.checked ? layer.addTo(map) : layer.remove());
 if (D.vhf_label) {{
   const v = D.vhf_label, r = v.bearing * Math.PI / 180, dx = Math.round(38 * Math.sin(r)), dy = Math.round(-30 * Math.cos(r));
   L.circleMarker([v.lat, v.lon], {{radius: 3, color: '#101418', weight: 1, fillColor: '#101418', fillOpacity: 1}}).addTo(map);
   L.marker([v.lat, v.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
     html: `<span class="vhf" style="transform:translate(calc(-50% + ${{dx}}px), calc(-50% + ${{dy}}px))">${{esc(v.text)}}</span>`}})}}).addTo(map);
 }}
-toggle('showTrack', track); toggle('showCur', curLayer); toggle('showWind', windLayer);
 }}
 </script>
 </body></html>"""

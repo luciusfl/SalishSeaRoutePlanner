@@ -363,6 +363,8 @@ def check_bridge_quotes() -> list[str]:
     for p in json.loads(passes.read_text(encoding="utf-8"))["passes"] if passes.exists() else []:
         for c in p.get("cautions", []):
             src = c["source"]
+            if src["doc"] == "local":              # the planner's own note: no pilot paragraph to check
+                continue
             text = paras.get(src["chapter"], {}).get(src["para"])
             if not text or _norm(c["quote"]) not in _norm(text):
                 out.append(f"passes.json {p['name']}: {src['chapter']} ¶{src['para']}")
