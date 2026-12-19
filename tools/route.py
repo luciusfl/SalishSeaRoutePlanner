@@ -5,7 +5,7 @@ are taken for the position and the time the boat gets there, then:
   - TWA inside the beat angle: tack at the beat angle (zig-zag formula below)
   - TWA beyond 150 deg: gybe at 150 deg
   - otherwise: sail the course at the polar speed
-  boat speed = polar (x 0.9 tacking or gybing, less the wave loss);  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
+  boat speed = polar, less the wave loss; 1 min per tack or gybe;  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
   SOG = VMG + current component along the course
 Three passes, so currents are looked up at the corrected passage times.
 
@@ -109,6 +109,7 @@ class Step:
     slow: bool = False           # motored because under sail its SOG would fall below --motor-sog
     no_room: bool = False        # no room for the boards there (every lane crosses shallow water or land): motor
     wave: float = 0.0            # share of the boat speed under sail lost to the waves (sailing_wave_speed_loss)
+    turns: float = 0.0           # tacks or gybes on the step (turns_per_nm × dist), each TURN_MIN minutes
 
 
 @dataclass
@@ -155,7 +156,24 @@ def motor_kn(base: float, tws: float, twa: float) -> float:
     return base * (1.0 - headwind_speed_loss_frac_under_motor(head))
 
 
-TACK_GYBE_LOSS = 0.10    # tacking or gybing: the boat speed this share lower (the turns; the user's rule, 2026-12-18)
+TURN_MIN = 1.0            # each tack or gybe costs this many minutes (the user's rule, 2026-12-18) ...
+TURN_LANE_NM = 0.5        # ... counted for boards reaching this far either side of the rhumb line
+
+
+def turns_per_nm(mode: str, twa: float, sail_twa: float) -> float:
+    """Tacks or gybes per nm along the course, for boards reaching TURN_LANE_NM either side of the rhumb
+    line: one cycle (out to one side, across, back to the line) covers 2 · lane · (cot o1 + cot o2) along
+    the course and has 2 turns, o1 and o2 the headings' angles off the course. 0 when not tacking or gybing."""
+    if mode == "tack":
+        o1, o2 = sail_twa - twa, sail_twa + twa
+    elif mode == "gybe":
+        o1, o2 = twa - sail_twa, 360.0 - sail_twa - twa
+    else:
+        return 0.0
+    if o1 <= 0.5 or o2 <= 0.5:                  # the course is (almost) laid: no turns
+        return 0.0
+    along = 2 * TURN_LANE_NM * (1 / math.tan(math.radians(o1)) + 1 / math.tan(math.radians(o2)))
+    return 2.0 / along
 
 
 def sailing_wave_speed_loss(wind_speed_kt: float, twa_deg: float, k: float = 0.30, cap: float = 0.35) -> float:
@@ -192,7 +210,7 @@ def sail(polar, tws: float, twd: float, course: float, motor_below: float | None
         return "sail", twa, 1.0, bs, bs
     r1, r2 = math.radians(o1), math.radians(o2)
     factor = (math.sin(r1) + math.sin(r2)) / math.sin(r1 + r2)
-    bs = polar.speed(a, tws) * (1.0 - TACK_GYBE_LOSS) * (1.0 - sailing_wave_speed_loss(tws, a))
+    bs = polar.speed(a, tws) * (1.0 - sailing_wave_speed_loss(tws, a))
     return mode, a, factor, bs, bs / factor
 
 
@@ -285,7 +303,8 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
                     s.sog = max(s.vmg + s.cur_along, MIN_SOG)
                 s.wave = sailing_wave_speed_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
-                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD)
+                s.turns = turns_per_nm(s.mode, s.twa, s.sail_twa) * s.dist_nm
+                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD) + s.turns * TURN_MIN / 60
                 t += timedelta(hours=s.dt_h)
                 i += 1
         if p < PASSES - 1:
@@ -442,12 +461,12 @@ def bridge_table(legs) -> list[dict]:
     scales (positions within MERGE_M) is merged, keeping the lowest charted clearance; entries
     without a clearance are dropped where another scale charts one. A bridge's record in
     .cache/bridges.json (the pilots) adds the pilot's clearance, of which the lower is used, and its
-    reference. Clearance at passage time = clearance + (MHW − predicted tide) − tides.RESIDUAL_FT (the
-    water has stood +3 ft above the prediction), MHW assumed as the reference where no record states
+    reference. Clearance at passage time = clearance + (MHW − predicted tide) − tides.BRIDGE_MARGIN_FT (6 ft:
+    the water has stood +3 ft above the prediction, and 3 ft for swell and the chart's error), MHW assumed as the reference where no record states
     one (the ENC gives no vertical datum), from the nearest tide station by water; in Canadian waters
     (a CHS tide station nearest) HHWLT, the Canadian charts' reference, and the CHS tide above chart
     datum; above the locks (reference "lake") clearance − the margin, no tide; a floating bridge the
-    clearance as it is; gap = clearance − air draft."""
+    clearance less the 3 ft for swell and the chart; gap = clearance − air draft."""
     air = boat_mod.current().air_draft_ft
     steps = [(s, l) for l in legs for s in l.steps]
     groups: list[list[dict]] = []
@@ -484,18 +503,19 @@ def bridge_table(legs) -> list[dict]:
         row = {"type": best["type"], "name": (rec or {}).get("name") or name, "category": cat, "lat": best["lat"], "lon": best["lon"],
                "time": s.t, "leg": f"{leg.a.name or 'start'} → {leg.b.name or 'end'}", "charted_ft": low, "charted_src": src,
                "chart": best["chart"], "ref": None, "ref_ft": None, "tide_ft": None, "tide_station": None,
-               "clearance_ft": None, "margin_ft": tide_mod.RESIDUAL_FT, "air_ft": air, "gap_ft": None,
+               "clearance_ft": None, "margin_ft": tide_mod.BRIDGE_MARGIN_FT, "air_ft": air, "gap_ft": None,
                "status": "NOT CHARTED"}
         if blocked:
             # no way under it (a pontoon with no opening, a low approach, a gangway): bridges.json no_passage
             row.update(status="NO PASSAGE", why=blocked["no_passage"])
         elif low is not None and ref == "floating":
             # a floating bridge: the same clearance at every tide (Hood Canal Bridge)
-            row.update(ref="floating", margin_ft=0, clearance_ft=low, gap_ft=round(low - air, 1),
-                       status="OK" if low > air else "TOO LOW")
+            clear = low - tide_mod.SWELL_CHART_FT    # no tide, but swell and the chart's error still count
+            row.update(ref="floating", margin_ft=tide_mod.SWELL_CHART_FT, clearance_ft=round(clear, 1),
+                       gap_ft=round(clear - air, 1), status="OK" if clear > air else "TOO LOW")
         elif low is not None and ref == "lake":
             # above the Ballard Locks: clearance above the lakes' mean level, no tide; the margin kept
-            clear = low - tide_mod.RESIDUAL_FT
+            clear = low - tide_mod.BRIDGE_MARGIN_FT
             row.update(ref="lake level", clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
                        status="OK" if clear > air else "TOO LOW")
         elif low is not None:
@@ -504,7 +524,7 @@ def bridge_table(legs) -> list[dict]:
                 # Canadian waters: clearance above HHWLT, the CHS tide above chart datum, both from CHS
                 try:
                     dat = tide_mod.chs_datums(best["lat"], best["lon"])
-                    clear = low + dat["HHWLT"] - tide.height_ft - tide_mod.RESIDUAL_FT
+                    clear = low + dat["HHWLT"] - tide.height_ft - tide_mod.BRIDGE_MARGIN_FT
                     row.update(ref="HHWLT", ref_ft=dat["HHWLT"], ref_station=dat["station"],
                                tide_ft=round(tide.height_ft, 1), tide_station=tide.station,
                                clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
@@ -516,7 +536,7 @@ def bridge_table(legs) -> list[dict]:
             else:
                 try:
                     dat = tide_mod.datums(best["lat"], best["lon"], need=("MHW", "MLLW"))
-                    clear = low + dat["MHW"] - tide.height_ft - tide_mod.RESIDUAL_FT
+                    clear = low + dat["MHW"] - tide.height_ft - tide_mod.BRIDGE_MARGIN_FT
                     row.update(ref="MHW" if rec else "MHW (assumed)", ref_ft=dat["MHW"], ref_station=dat["station"],
                                tide_ft=round(tide.height_ft, 1), tide_station=tide.station,
                                clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
@@ -754,7 +774,7 @@ def wave_note(legs) -> list[str]:
             if s.wave <= 0 or s.mode == "motor":
                 continue
             calm = max(s.vmg / (1.0 - s.wave) + s.cur_along, MIN_SOG)   # the SOG without the waves' loss
-            extra += s.dt_h - s.dist_nm / calm * (1 + TIME_OVERHEAD)
+            extra += s.dt_h - s.turns * TURN_MIN / 60 - s.dist_nm / calm * (1 + TIME_OVERHEAD)
             if top is None or s.wave > top[0]:
                 top = (s.wave, l, s)
     if top is None or extra * 60 < 1:
@@ -762,6 +782,46 @@ def wave_note(legs) -> list[str]:
     w, l, s = top
     return [f"Waves slow the boat under sail by up to {w:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, "
             f"{s.tws:.0f} kn at {s.sail_twa:.0f}° true wind angle): about {round(extra * 60)} min in all."]
+
+
+def turn_count(legs) -> dict:
+    """{"tack": n, "gybe": m}: the turns the passage needs at TURN_LANE_NM boards, so not more than a skipper
+    would make. Stretches of one mode less than MIN_ZIG_NM apart are one (the wind angle hovering around
+    the beat angle makes many small ones); a stretch shorter than MIN_ZIG_NM has none (pinched or footed);
+    each stretch's turns rounded (a course almost laid needs none), at least one of a mode it sails at all."""
+    count = {"tack": 0, "gybe": 0}
+    runs = []                                   # [mode, nm, turns, nm since it ended]
+    for s in (s for l in legs for s in l.steps):
+        m = s.mode if s.mode in count else None
+        for r in runs:
+            if r[0] != m:
+                r[3] += s.dist_nm
+        if m is None:
+            continue
+        last = next((r for r in reversed(runs) if r[0] == m), None)
+        if last is not None and last[3] < MIN_ZIG_NM:
+            last[1] += s.dist_nm; last[2] += s.turns; last[3] = 0.0
+        else:
+            runs.append([m, s.dist_nm, s.turns, 0.0])
+    for m, nm, t, _ in runs:
+        if nm >= MIN_ZIG_NM:
+            count[m] += round(t)
+    for m in count:                             # tacking or gybing somewhere: at least one turn
+        if not count[m] and any(r[0] == m and r[1] >= MIN_ZIG_NM for r in runs):
+            count[m] = 1
+    return count
+
+
+def turn_note(legs) -> list[str]:
+    """One note: how many tacks and gybes the passage needs (turn_count), and the time they add at
+    TURN_MIN each."""
+    count = turn_count(legs)
+    n = count["tack"] + count["gybe"]
+    if not n:
+        return []
+    what = " and ".join(f"{k} {w}{'s' if k > 1 else ''}" for k, w in ((count["tack"], "tack"), (count["gybe"], "gybe")) if k)
+    return [f"About {what} (boards reaching {TURN_LANE_NM:g} nm either side of the rhumb line), "
+            f"{TURN_MIN:g} min each: about {round(n * TURN_MIN)} min."]
 
 
 def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM) -> list[str]:
@@ -779,8 +839,8 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail."
     mx = f"{b.max_true_wind_angle_deg:g}°"
     out = [speed,
-           f"Tacking at {beat} and gybing at {mx} true wind angle, {TACK_GYBE_LOSS:.0%} slower; "
-           f"timed by distance made good.",
+           f"Tacking at {beat}, gybing at {mx} true wind angle, {TURN_MIN:g} min a turn; "
+           "timed by distance made good.",
            "Waves slow the boat under sail: up to 35%, most into the waves (about 11% on a beat in 20 kn)."]
     if MOTOR_SOG:
         out.append(f"Motoring at {motor:g} kn where the speed over ground under sail falls below {MOTOR_SOG:g} kn.")
@@ -792,7 +852,9 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         out.append(f"Every stretch timed {TIME_OVERHEAD:.0%} longer, for an easy pace.")
     out += [f"Every course line keeps {b.min_depth_ft:g} ft at MLLW; pass lines keep "
             f"{b.draft_ft + b.pass_margin_ft:g} ft.",
-            f"Bridge clearance above MHW, at the tide when passing, less {tide_mod.RESIDUAL_FT:g} ft margin.",]
+            "Bridge clearance: the charted height, plus the room the tide leaves when passing, less "
+            f"{tide_mod.RESIDUAL_FT:g} ft for the water standing above the prediction and {tide_mod.SWELL_CHART_FT:g} ft "
+            "for swell and chart error.",]
     if shelter_nm:
         out.append(f"Shelter: reached at 5 kn, rated for a 12 h stay, {b.anchor_depth_ft:g} ft at the lowest tide.")
     if not night_ok:
@@ -1118,8 +1180,9 @@ def bridge_lines(rows: list[dict]) -> list[str]:
     ca = any(r.get("ref") == "HHWLT" for r in rows)
     ref = "MHW (HHWLT in Canadian waters)" if ca else "MHW"
     out = [f"**Bridge Height** (clearance at passage time = charted clearance, the lower of the chart's and the pilot's, "
-           f"+ {ref} − predicted tide − {tide_mod.RESIDUAL_FT:.0f} ft margin for water above the prediction; above the Ballard "
-           "Locks the lakes' level, no tide; a floating bridge as charted; gap = clearance − air draft):"]
+           f"+ {ref} − predicted tide − {tide_mod.BRIDGE_MARGIN_FT:.0f} ft margin ({tide_mod.RESIDUAL_FT:.0f} ft for water above the "
+           f"prediction, {tide_mod.SWELL_CHART_FT:.0f} ft for swell and chart error); above the Ballard "
+           f"Locks the lakes' level, no tide; a floating bridge as charted less {tide_mod.SWELL_CHART_FT:.0f} ft; gap = clearance − air draft):"]
     out += [f"| Bridge or cable | Passing | Charted | {'MHW/HHWLT' if ca else 'MHW'} | Tide | Margin | Clearance | Air draft | Gap |",
             "|---|---|---|---|---|---|---|---|---|"]
     f = lambda v, fmt="{:.1f} ft": fmt.format(v) if v is not None else "–"
@@ -1272,10 +1335,11 @@ def dark_tag(end, arrive) -> str:
     return f" ({n})" if n else ""
 
 
-BY_HAND_SPARE_FT = 10.0   # no tide here: a clearance charted this far above the air draft needs no warning. The worst
+BY_HAND_SPARE_FT = 13.0   # no tide here: a clearance charted this far above the air draft needs no warning. The worst
                           # water: the highest tide at Seattle, 3.8 ft above MHHW (4), + 3 ft for the largest measured
                           # water above the predicted one (tides.RESIDUAL_FT) = 7 ft above MHHW, rounded up to 10 (covers
-                          # MHHW above MHW, the charts' reference, about 1 ft)
+                          # MHHW above MHW, the charts' reference, about 1 ft), + 3 ft for swell and chart error
+                          # (tides.SWELL_CHART_FT)
 
 
 def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
@@ -1760,7 +1824,7 @@ def shown_bridges(rows: list[dict]) -> list[dict]:
         if r.get("gap_ft") is not None:
             return r["gap_ft"] <= BRIDGE_SHOW_GAP_FT
         # worked out by hand (no tide or datum here): left out only when even the worst water
-        # (BY_HAND_SPARE_FT above the charted clearance's datum) leaves more than BRIDGE_SHOW_GAP_FT
+        # (BY_HAND_SPARE_FT: 10 ft of water above the charted clearance's datum, 3 ft for swell and the chart) leaves more than BRIDGE_SHOW_GAP_FT
         return not (r.get("status") == "BY HAND" and r.get("charted_ft") is not None
                     and r["charted_ft"] - BY_HAND_SPARE_FT - r["air_ft"] > BRIDGE_SHOW_GAP_FT)
     return [r for r in rows if show(r)]
@@ -1952,6 +2016,7 @@ def main() -> None:
         notes.append(mt)
     notes += slow_motor_note(legs)
     notes += wave_note(legs)
+    notes += turn_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
     notes += sp_notes

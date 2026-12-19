@@ -23,9 +23,13 @@ from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
 
 # The largest recorded difference between the observed water level and the harmonic prediction in
 # the Salish Sea: +3 ft (observed above predicted: storm surge, low air pressure, river runoff). The
-# safety margin for bridges: the water can stand this much higher than predicted, so the clearance
-# under a bridge can be this much less.
+# water can stand this much higher than predicted, so the clearance under a bridge can be this much less.
 RESIDUAL_FT = 3.0
+# Under a bridge also: the boat lifting and pitching in swell or a wake, and the charted clearance's
+# own error (published to the foot). The user's rule, 2026-12-18.
+SWELL_CHART_FT = 3.0
+# The safety margin taken off every bridge and cable clearance: 6 ft.
+BRIDGE_MARGIN_FT = RESIDUAL_FT + SWELL_CHART_FT
 
 
 @dataclass

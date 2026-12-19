@@ -64,4 +64,4 @@ Your plans are kept in the *plans* folder inside the planner folder, on your com
 ## Good to know
 - US waters are covered best. In Canadian waters the depth check needs the Canadian chart service, which doesn't always answer: the plan says when a leg couldn't be checked, and then you check it on the Canadian chart.
 - The wind forecast reaches about 3 days ahead in fine detail, and up to 16 days in coarse detail. Plan again close to departure: the forecast gets better.
-- Curious how it works? Ask the assistant, or read *Design.md* in the planner folder (written for programmers).
+- Curious how it works? Ask the assistant, or read *Design.md* and the *design* folder in the planner folder (written for programmers).

@@ -826,8 +826,8 @@ UNCHARTED_SHUT = ("fixed bridge", "footbridge")   # chart CATBRG of a bridge wit
 def low_crossings(grid, log=print):
     """Cells under a fixed bridge or overhead cable the boat can't pass at any tide from MLLW up:
     its clearance (the chart's, or the pilot's in .cache/bridges.json where lower) + (MHW − 0 ft) − the
-    3 ft residual margin, the clearance route.py works out at mean lower low water, under the air
-    draft (above the locks the lakes' level: clearance − 3 ft; a floating bridge: its clearance).
+    6 ft bridge margin (tides.BRIDGE_MARGIN_FT), the clearance route.py works out at mean lower low water,
+    under the air draft (above the locks the lakes' level: clearance − 6 ft; a floating bridge: left open).
     Left open: a span that opens, or any crossing with a chart entry or pilot record within 300 m that
     opens or floats (Hood Canal Bridge's draw span), and a pontoon bridge or cable with no clearance
     charted; route.py's Bridge Height table and warnings deal with those. Closed whatever its clearance: a structure with no
@@ -880,7 +880,7 @@ def low_crossings(grid, log=print):
             items.append((name or f"a fixed {'footbridge' if 'foot' in cat else 'bridge'} at {cy:.4f}, {cx:.4f}",
                           "fixed, with no clearance charted", _geojson(f), cy, cx))
             continue
-        if clr is None or clr - tides.RESIDUAL_FT >= air or f["kind"] not in ("line", "polygon"):
+        if clr is None or clr - tides.BRIDGE_MARGIN_FT >= air or f["kind"] not in ("line", "polygon"):
             continue
         if key != "cable" and (_opens(cat) or any(_opens(r.get("kind")) or r.get("reference") == "floating"
                                                    or "pontoon" in (r.get("kind") or "") for r in recs)):
@@ -892,15 +892,15 @@ def low_crossings(grid, log=print):
         low = min([clr] + [r["closed_ft"] for r in recs if r.get("closed_ft") is not None])
         ref = recs[0].get("reference", "MHW") if recs else ("HHWLT" if f.get("scale") == "chs" else "MHW")
         if ref == "lake":
-            best = low - tides.RESIDUAL_FT
+            best = low - tides.BRIDGE_MARGIN_FT
         elif ref == "HHWLT":                         # Canadian: above HHWLT, the tide from chart datum up
             try:
-                best = low + tides.chs_datums(cy, cx)["HHWLT"] - tides.RESIDUAL_FT
+                best = low + tides.chs_datums(cy, cx)["HHWLT"] - tides.BRIDGE_MARGIN_FT
             except LookupError:
                 continue
         else:
             try:
-                best = low + tides.datums(cy, cx, need=("MHW", "MLLW"))["MHW"] - tides.RESIDUAL_FT
+                best = low + tides.datums(cy, cx, need=("MHW", "MLLW"))["MHW"] - tides.BRIDGE_MARGIN_FT
             except LookupError:
                 continue                               # no datum found: route.py says to work it out by hand
         if best >= air:

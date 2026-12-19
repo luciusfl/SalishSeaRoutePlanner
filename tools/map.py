@@ -792,19 +792,19 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}{(' (' + _e(r['charted_src']) + ')') if r.get('charted_src') else ''}</td><td>{refc(r)}</td>"
             f"<td>{ft(r.get('tide_ft'), True)}</td><td>{marg(r)}</td><td>{ft(r.get('clearance_ft'))}</td><td>{r['air_ft']:.0f} ft</td><td>{gap(r)}</td></tr>"
             for r in br)
-        margin = next((r.get("margin_ft") for r in br if r.get("margin_ft")), 3)
+        margin = max((r.get("margin_ft") or 0 for r in br), default=6) or 6
         refs = {r.get("ref") for r in br}
         br_html = ("<h2 style='margin-top:20px'>Bridge Height</h2><p class='small'>Clearance at passage time = charted "
                    "clearance (the lower of the chart's and the pilot's) + MHW − predicted tide − margin (MHW assumed as the "
                    "chart's reference where the pilot states none, which errs on the "
-                   f"safe side; the margin of {margin:.0f} ft is the largest recorded difference between the observed water "
-                   "level and the prediction in the Salish Sea). Gap = clearance − air draft. Tide and MHW from the nearest "
+                   f"safe side; the margin of {margin:.0f} ft: 3 ft for the largest recorded difference between the observed water "
+                   "level and the prediction in the Salish Sea, 3 ft for swell and chart error). Gap = clearance − air draft. Tide and MHW from the nearest "
                    "NOAA station by water"
                    + ("; in Canadian waters HHWLT, the Canadian charts' reference, and the tide from the nearest CHS "
                       "station by water" if ca else "") + "."
                    + (" Above the Ballard Locks clearances are above the lakes' mean level (21 ft above MLLW): no tide, the margin kept."
                       if "lake level" in refs else "")
-                   + (" A floating bridge has the same clearance at every tide." if "floating" in refs else "") + "</p>"
+                   + (" A floating bridge has the same clearance at every tide: only the 3 ft for swell and chart error is taken off." if "floating" in refs else "") + "</p>"
                    + (f"<div class='scroll'><table class='stack'><thead><tr><th>Bridge or cable</th><th>Passing</th>"
                       f"<th>Charted</th><th>{'MHW/HHWLT' if ca else 'MHW'}</th><th>Tide</th><th>Margin</th><th>Clearance</th><th>Air draft</th><th>Gap</th></tr></thead>"
                       f"<tbody>{brow}</tbody></table></div>" if brow else "<p>No bridges or overhead cables on the route.</p>")
