@@ -161,8 +161,10 @@ def hourly_samples(legs) -> list:
 
 def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     from concurrent.futures import ThreadPoolExecutor
-    samples = hourly_samples(legs)
-    if not samples:                            # no model wind at all (a no-wind plan): nothing to compare, no note
+    from .ecmarine import canadian
+    # the NWS forecasts US waters only: the hours in Canadian waters are not asked (nor counted as missing)
+    samples = [s for s in hourly_samples(legs) if not canadian(s.lat, s.lon)]
+    if not samples:                            # no model wind (a no-wind plan) or all in Canada: nothing to compare, no note
         return [], []
     centers, which = [], []                   # positions within NWS_SHARE_M share one forecast
     for s in samples:
