@@ -51,6 +51,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | boat.py, polar.py | Boat, Timing, Testing |
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |
+| notices.py | Report, Caching, Limitations, Testing |
 | common.py, services.py, prime.py | Caching, Performance, and the files of the tools that call them |
 
 ## Units
