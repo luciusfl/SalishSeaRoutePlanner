@@ -54,7 +54,6 @@ class Boat:
     air_draft_ft: float = 65.0
     polar_filename: Path | None = None     # spreadsheet with the polar table (see polar.py for its layout)
     polar_sheet_name: str = ""
-    polar_speed_factor: float = 0.9    # polar speeds are optimistic (race trim, clean bottom)
     avg_speed_under_sail_no_polar: float | None = None   # knots: when there is no polar (or it is not found)
     beat_angle_deg: float = 45.0       # fixed speed only; a polar has its own beat angles
     max_true_wind_angle_deg: float = 150.0   # deeper than this: gybe (never dead downwind)
@@ -84,7 +83,7 @@ class Boat:
         return self.draft_ft + self.pass_margin_ft
 
     def summary(self) -> str:
-        speed = (f"polar {self.polar_filename.name} ({self.polar_sheet_name}) × {self.polar_speed_factor:g}"
+        speed = (f"polar {self.polar_filename.name} ({self.polar_sheet_name})"
                  if self.polar_filename else f"fixed {self.avg_speed_under_sail_no_polar:g} kn, beat {self.beat_angle_deg:g}°"
                  + (f" (polar {self.polar_missing} not found)" if self.polar_missing else ""))
         return (f"{self.name}: draft {self.draft_ft:g} ft, air draft {self.air_draft_ft:g} ft; {speed}; "
@@ -94,6 +93,7 @@ class Boat:
 TEXT_FIELDS = {"vessel_name", "model", "polar_filename", "polar_sheet_name", "fuel_type"}
 FUEL_TYPES = ("diesel", "gasoline")
 OLD_NAMES = {"fixed_speed_kn": "avg_speed_under_sail_no_polar"}   # boat files written before the rename
+RETIRED = {"polar_speed_factor"}   # settings no longer used (the planner's own speed losses replaced it, 2026-12-18): ignored
 
 
 def _cells(line: str) -> list[str]:
@@ -117,6 +117,8 @@ def read(path: Path) -> Boat:
             continue
         k, v = c[0], (c[1] if len(c) > 1 else "")
         k = OLD_NAMES.get(k, k)
+        if k in RETIRED:
+            continue
         if k not in known:
             raise ValueError(f"{path.name}: unknown setting {k!r}; known: {', '.join(sorted(known))}")
         if v == "":

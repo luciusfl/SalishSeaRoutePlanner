@@ -7,7 +7,7 @@ TWA (angle in the first column, then a speed per wind speed).
 speed(twa, tws) interpolates linearly in TWA, then in TWS. Below the beat angle the boat cannot
 sail (it tacks); above the boat's max TWA (150 deg) it gybes, so TWA is clamped to that range.
 Below the lowest TWS column speeds are scaled down linearly toward 0; above the highest, its values
-are used. Speeds are raw polar values: the caller applies the boat's polar_speed_factor (e.g. 0.9).
+are used. Speeds are the polar's own values: route.py takes off its own losses (tacking and gybing, waves).
 
 Without a polar (or when its file is not found): the boat's avg_speed_under_sail_no_polar between beat_angle_deg and max_true_wind_angle_deg, scaled down
 linearly below light_air_kn.

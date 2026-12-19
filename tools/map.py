@@ -733,6 +733,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                             for (u, w, h), a in zip(still, alts))
                   + '</figure>') if still else ""
     js, css = leaflet_assets()
+    legend = ("Zig-zag on the track: tacking or gybing. Green arrows: tidal current on the track; black arrows: "
+              "wind, 1.2 nm either side of it; both for the time the boat passes there, pointing where the water "
+              "or the wind is going, in knots. Red marks: where the boat is at each full hour, local time "
+              f"({depart.astimezone(LOCAL_TZ).strftime('%Z')}).")
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
                     key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
 
@@ -754,6 +758,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                  "<th>Leg</th><th>Time</th><th>Straight nm</th><th>Heading</th><th>Wind</th><th>TWA</th><th>Boat kn</th>"
                  "<th>VMG</th><th>Current along</th><th>SOG</th></tr></thead>\n"
                  f"<tbody>{rows}</tbody></table></div>\n</section>") if show else ""
+    # the Assumptions section, at the very end: kept in the track by route.py (none in a track saved before)
+    assum = route.get("assumptions") or []
+    assum_html = ("<section class=\"band assum\">\n<h2>Assumptions</h2><ul>"
+                  + "".join(f"<li>{_e(x)}</li>" for x in assum) + "</ul>\n</section>") if assum else ""
     notes = "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
     notes += "".join(f"<li>{_md(n)}</li>" for n in route.get("extra_notes", []))
     warns = route.get("warnings", [])
@@ -916,7 +924,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .ctl{{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px max(4vw,16px);border-bottom:1px solid var(--rule)}}
 .ctl label{{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}}
 .ctl input{{width:20px;height:20px;accent-color:var(--accent)}}
-.key{{color:var(--soft);font-size:14px;align-self:center}}
+.legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}
 .vec{{position:relative;pointer-events:auto}}
 .vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
 .vec span{{position:absolute;left:7px;top:3px;font:700 12px/1 Archivo,system-ui,sans-serif;white-space:nowrap;
@@ -951,7 +959,7 @@ a{{color:inherit}}
   .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
   .src{{margin-top:4px}}
   /* page 1: ETA, warnings, NWS links, notes; then the map on its own page; then anchorages, bridge heights, leg details */
-  body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.rest{{order:3}}.legs{{order:4}}}}
+  body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.legend{{order:2;padding:0}}.rest{{order:3}}.legs{{order:4}}.assum{{order:5}}}}
 </style>
 <script>new MutationObserver(()=>{{for(const c of document.querySelectorAll('.stack td:not([data-l])')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}).observe(document,{{childList:true,subtree:true}})</script>
 </head><body>
@@ -974,10 +982,10 @@ a{{color:inherit}}
 <label><input type="checkbox" id="showTrack" checked> Track</label>
 <label><input type="checkbox" id="showCur" checked> Tidal current</label>
 <label><input type="checkbox" id="showWind" checked> Wind</label>
-<span class="key">Arrows point where water and wind are going, at the time the boat passes. Numbers in knots.</span>
 </div>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}
+<p class="small legend">{_e(legend)}</p>
 <section class="band rest">
 {win_html}
 {gt_html}
@@ -986,6 +994,7 @@ a{{color:inherit}}
 {br_html}
 </section>
 {legs_html}
+{assum_html}
 <script>{js}</script>
 <script type="application/json" id="data">{payload}</script>
 <script>
@@ -1052,7 +1061,7 @@ function arrow(lat, lon, deg, len, cls, color, label, tip) {{
     html: `<div class="vec ${{cls}}" style="--r:${{deg}}deg;--l:${{len}}px">${{svg}}<span>${{esc(label)}}</span></div>`}});
   return L.marker([lat, lon], {{icon, keyboard: false}}).bindTooltip(tip);
 }}
-const curAll = D.currents.map(c => arrow(c.lat, c.lon, c.dir, Math.max(10, Math.min(60, 10 + 16 * c.kn)), 'cur', '#0057c2',
+const curAll = D.currents.map(c => arrow(c.lat, c.lon, c.dir, Math.max(10, Math.min(60, 10 + 16 * c.kn)), 'cur', '{CUR}',
   c.kn.toFixed(1), `Current ${{c.kn.toFixed(1)}} kn toward ${{c.dir}}° at ${{esc(c.time)}}<br>${{esc(c.src)}}`));
 const windAll = D.winds.map(w => arrow(w.lat, w.lon, (w.from + 180) % 360, Math.max(12, Math.min(46, 8 + 1.8 * w.kn)), 'wind', '#111',
   w.kn + ' kn', `Wind ${{w.kn}} kn from ${{w.from}}°` + (w.gust != null ? `, gusts ${{w.gust}}` : '') + ` at ${{esc(w.time)}} (${{esc(w.model)}})`));

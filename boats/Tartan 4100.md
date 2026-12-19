@@ -17,7 +17,6 @@ Boat speed comes from a polar spreadsheet (polar_filename). Without one, leave p
 | air_draft_ft | 65 | Height of the mast top above the waterline, antennas included, in feet (20 m). Every bridge and overhead cable on the route must clear this. |
 | polar_filename | Tartan 4100 Polar.xlsx | The spreadsheet with the boat's speed table (polar diagram): the boat speed for each wind speed and wind angle. It sits in this folder. |
 | polar_sheet_name | No-Spin 130% Table | Which sheet of that spreadsheet to use. This one is for sailing without a spinnaker ("No-Spin"), with a 130% genoa: a headsail whose foot reaches back past the mast, 130% of the distance from the mast to the forestay. |
-| polar_speed_factor | 0.9 | The planner sails at this share of the polar's speeds: 0.9 means 10% slower. Polars are made for a clean boat in race trim; the 10% covers a cruising load, the time lost in tacks and gybes, and the polar's own inaccuracy. |
 | avg_speed_under_sail_no_polar | 5 | Without a polar: the average boat speed under sail in knots, the same on every point of sail. Ignored when the polar is there; used if its file is not found. |
 | beat_angle_deg | 45 | Without a polar: the closest angle to the true wind she sails upwind, in degrees. Closer to the wind she tacks. (A polar has its own beat angles.) |
 | light_air_kn | 6 | Without a polar: below this true wind speed in knots, the average speed is scaled down. |

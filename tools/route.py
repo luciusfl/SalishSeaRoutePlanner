@@ -5,7 +5,7 @@ are taken for the position and the time the boat gets there, then:
   - TWA inside the beat angle: tack at the beat angle (zig-zag formula below)
   - TWA beyond 150 deg: gybe at 150 deg
   - otherwise: sail the course at the polar speed
-  boat speed = polar x 0.9;  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
+  boat speed = polar (x 0.9 tacking or gybing, less the wave loss);  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
   SOG = VMG + current component along the course
 Three passes, so currents are looked up at the corrected passage times.
 
@@ -108,7 +108,7 @@ class Step:
     in_pass: str = ""            # the narrow pass the step lies in: motored there on the straight line
     slow: bool = False           # motored because under sail its SOG would fall below --motor-sog
     no_room: bool = False        # no room for the boards there (every lane crosses shallow water or land): motor
-    rough: bool = False          # tacking in more than SEA_TWS_KN of wind: timed SEA_OVERHEAD longer (sea state)
+    wave: float = 0.0            # share of the boat speed under sail lost to the waves (sailing_wave_speed_loss)
 
 
 @dataclass
@@ -136,26 +136,51 @@ class Leg:
 
 # ================================================================ boat model
 
-MOTOR_HEAD_STEP_KN = 10     # each full 10 kn of wind on the nose ...
-MOTOR_HEAD_LOSS_KN = 0.5    # ... takes 0.5 kn off the motoring speed (the user's rule, 2026-12-18)
-MOTOR_MIN_KN = 1.0
+def headwind_speed_loss_frac_under_motor(tws_kt: float, k: float = 3e-4, p: float = 2.40, cap: float = 6.0 / 7.0,
+                                         v_onset: float = 3.0, onset_pow: float = 1.0) -> float:
+    """Smooth fractional speed loss under motor for a headwind of tws_kt (the user's rule, 2026-12-18): slightly
+    more drag in light wind, and at most cap (6/7: about 1 kn left of 7 kn) in strong wind."""
+    v = max(0.0, tws_kt)
+    if v == 0.0:
+        return 0.0
+    onset = (v / (v + v_onset)) ** onset_pow
+    raw = k * (v ** p) * onset
+    return cap * (1.0 - math.exp(-raw / cap))
 
 
 def motor_kn(base: float, tws: float, twa: float) -> float:
-    """Speed under motor: the cruising speed less 0.5 kn for each full 10 kn of headwind (the wind's
-    component against the course, tws·cos TWA); a wind abeam or from behind changes nothing."""
+    """Speed under motor: the cruising speed less the share headwind_speed_loss_frac_under_motor gives for the
+    wind's component against the course (tws·cos TWA); a wind abeam or from behind changes nothing."""
     head = tws * math.cos(math.radians(twa)) if twa < 90 else 0.0
-    return max(base - MOTOR_HEAD_LOSS_KN * math.floor(head / MOTOR_HEAD_STEP_KN), MOTOR_MIN_KN)
+    return base * (1.0 - headwind_speed_loss_frac_under_motor(head))
+
+
+TACK_GYBE_LOSS = 0.10    # tacking or gybing: the boat speed this share lower (the turns; the user's rule, 2026-12-18)
+
+
+def sailing_wave_speed_loss(wind_speed_kt: float, twa_deg: float, k: float = 0.30, cap: float = 0.35) -> float:
+    """Fractional sailing speed loss due to waves (the user's rule, 2026-12-18), 0 to cap. Assumes a fixed
+    fetch of 5 nm, waves running with the wind, the loss setting in smoothly above 5 kn of wind; TWA 0 is
+    straight into the waves, 180 following waves; at most 35 %."""
+    U = max(0.0, wind_speed_kt) * 0.514444            # the full wind speed makes the waves, m/s
+    F = 5.0 * 1.852                                    # fixed fetch: 5 nm, in km
+    Ua = 0.71 * U ** 1.23                              # fetch-limited wave estimate
+    Hs = 0.01616 * Ua * math.sqrt(F)
+    activation = 1.0 - math.exp(-(max(0.0, wind_speed_kt - 5.0) / 5.0) ** 2)
+    direction_factor = 0.35 + 0.65 * (1.0 + math.cos(math.radians(twa_deg))) / 2.0
+    raw = k * Hs ** 1.5 * direction_factor * activation
+    return cap * (1.0 - math.exp(-raw / cap))
 
 
 def sail(polar, tws: float, twd: float, course: float, motor_below: float | None, motor_speed: float | None):
-    """(mode, sail_twa, factor, boat_kn, vmg) for one step."""
+    """(mode, sail_twa, factor, boat_kn, vmg) for one step; under sail the boat speed less the waves' share
+    (sailing_wave_speed_loss at the TWA sailed)."""
     twa = abs(angle_diff(twd, course))
     if motor_below is not None and motor_speed and tws < motor_below:
         ms = motor_kn(motor_speed, tws, twa)
         return "motor", twa, 1.0, ms, ms
     b = boat_mod.current()
-    max_twa, factor_p = b.max_true_wind_angle_deg, (b.polar_speed_factor if b.polar_filename else 1.0)
+    max_twa = b.max_true_wind_angle_deg
     beat = polar.beat_angle(tws)
     if twa < beat:
         o1, o2, mode, a = beat - twa, beat + twa, "tack", beat
@@ -163,11 +188,11 @@ def sail(polar, tws: float, twd: float, course: float, motor_below: float | None
         g, psi = 180 - max_twa, 180 - twa
         o1, o2, mode, a = g - psi, g + psi, "gybe", max_twa
     else:
-        bs = polar.speed(twa, tws) * factor_p
+        bs = polar.speed(twa, tws) * (1.0 - sailing_wave_speed_loss(tws, twa))
         return "sail", twa, 1.0, bs, bs
     r1, r2 = math.radians(o1), math.radians(o2)
     factor = (math.sin(r1) + math.sin(r2)) / math.sin(r1 + r2)
-    bs = polar.speed(a, tws) * factor_p
+    bs = polar.speed(a, tws) * (1.0 - TACK_GYBE_LOSS) * (1.0 - sailing_wave_speed_loss(tws, a))
     return mode, a, factor, bs, bs / factor
 
 
@@ -220,8 +245,6 @@ def _wind_key(lat, lon):
 
 TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer (0.1 = 10 %)
 MOTOR_SOG = 0.0           # --motor-sog: motor where the SOG under sail (current included) would fall below this
-SEA_TWS_KN = 15.0         # tacking in more wind than this (true wind) ...
-SEA_OVERHEAD = 0.10       # ... takes this share longer: the seas slow the boat on the wind (the user's rule)
 
 
 def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None,
@@ -261,8 +284,8 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
                     s.sog = max(s.vmg + s.cur_along, MIN_SOG)
-                s.rough = s.mode == "tack" and s.tws > SEA_TWS_KN
-                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD + (SEA_OVERHEAD if s.rough else 0.0))
+                s.wave = sailing_wave_speed_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
+                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD)
                 t += timedelta(hours=s.dt_h)
                 i += 1
         if p < PASSES - 1:
@@ -650,7 +673,7 @@ def line_legs(legs) -> dict:
 
 def _kn_range(kns: list[float]) -> str:
     """"6 kn", or "5.5–6 kn" where a headwind slowed the boat under motor (motor_kn)."""
-    lo, hi = min(kns), max(kns)
+    lo, hi = round(min(kns), 1), round(max(kns), 1)
     return f"{hi:g} kn" if lo == hi else f"{lo:g}–{hi:g} kn"
 
 
@@ -665,7 +688,10 @@ def sunset_motoring(wps, legs, depart, motor_below=None, motor_speed=None) -> di
     arrive, sunset}, or {possible: False, arrive, sunset} when even motoring wherever sailing is slower
     than motoring arrives after it; None when the plan already arrives before sunset."""
     end = legs[-1].end
-    _, sset = sun_times(wps[-1].lat, wps[-1].lon, end.astimezone(LOCAL_TZ).date())
+    day = end.astimezone(LOCAL_TZ).date()
+    srise, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
+    if end < srise:                             # after midnight, before dawn: the evening before is the sunset missed
+        _, sset = sun_times(wps[-1].lat, wps[-1].lon, day - timedelta(days=1))
     if end <= sset:
         return None
 
@@ -719,19 +745,59 @@ def slow_motor_note(legs) -> list[str]:
             f"the speed over ground, current included, would fall below {MOTOR_SOG:g} kn."]
 
 
-def rough_tack_note(legs) -> list[str]:
-    """One note for the steps tacking in more than SEA_TWS_KN of wind, timed SEA_OVERHEAD longer for the seas."""
-    ss = [s for l in legs for s in l.steps if s.rough]
-    if not ss:
+def wave_note(legs) -> list[str]:
+    """One note for the time the waves cost under sail (sailing_wave_speed_loss), when a minute or more: the
+    largest share lost, where and in what wind, and the minutes in all."""
+    extra, top = 0.0, None
+    for l in legs:
+        for s in l.steps:
+            if s.wave <= 0 or s.mode == "motor":
+                continue
+            calm = max(s.vmg / (1.0 - s.wave) + s.cur_along, MIN_SOG)   # the SOG without the waves' loss
+            extra += s.dt_h - s.dist_nm / calm * (1 + TIME_OVERHEAD)
+            if top is None or s.wave > top[0]:
+                top = (s.wave, l, s)
+    if top is None or extra * 60 < 1:
         return []
-    nm = sum(s.dist_nm for s in ss)
-    extra = sum(s.dt_h for s in ss) * SEA_OVERHEAD / (1 + TIME_OVERHEAD + SEA_OVERHEAD)
-    first = next(l for l in legs if any(s.rough for s in l.steps))
-    last = next(l for l in reversed(legs) if any(s.rough for s in l.steps))
-    where = (f"{first.a.name or 'start'} → {first.b.name or 'end'}" if first is last else
-             f"between {first.a.name or 'start'} and {last.b.name or 'end'}")
-    return [f"Tacking in more than {SEA_TWS_KN:g} kn of wind for {nm:.1f} nm ({where}): timed {SEA_OVERHEAD:.0%} "
-            f"slower there for the sea state, about {round(extra * 60)} min."]
+    w, l, s = top
+    return [f"Waves slow the boat under sail by up to {w:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, "
+            f"{s.tws:.0f} kn at {s.sail_twa:.0f}° true wind angle): about {round(extra * 60)} min in all."]
+
+
+def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM) -> list[str]:
+    """The plan's Assumptions section, at the very end: what the times and checks take for granted, with this
+    run's own settings (boat file, --motor-sog, --time-overhead, --motor-below) filled in; one line each."""
+    b = boat_mod.current()
+    pol = load_polar(b)
+    motor = motor_speed or b.motor_speed_kn
+    if b.polar_filename and not b.polar_missing:
+        beats = [pol.beat_angle(t) for t in range(6, 21, 2)]
+        beat = f"{min(beats):.0f}–{max(beats):.0f}°"
+        speed = "Boat speed from the polar, for the forecast wind where and when the boat passes."
+    else:
+        beat = f"{b.beat_angle_deg:g}°"
+        speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail."
+    mx = f"{b.max_true_wind_angle_deg:g}°"
+    out = [speed,
+           f"Tacking at {beat} and gybing at {mx} true wind angle, {TACK_GYBE_LOSS:.0%} slower; "
+           f"timed by distance made good.",
+           "Waves slow the boat under sail: up to 35%, most into the waves (about 11% on a beat in 20 kn)."]
+    if MOTOR_SOG:
+        out.append(f"Motoring at {motor:g} kn where the speed over ground under sail falls below {MOTOR_SOG:g} kn.")
+    if motor_below:
+        out.append(f"Motoring at {motor:g} kn in less than {motor_below:g} kn of wind.")
+    out += [f"Motoring at {motor:g} kn in narrow passes and where there is no room to tack; slower into a headwind.",
+            "Only the current along the course counts; the cross-current is taken up by steering."]
+    if TIME_OVERHEAD:
+        out.append(f"Every stretch timed {TIME_OVERHEAD:.0%} longer, for an easy pace.")
+    out += [f"Every course line keeps {b.min_depth_ft:g} ft at MLLW; pass lines keep "
+            f"{b.draft_ft + b.pass_margin_ft:g} ft.",
+            f"Bridge clearance above MHW, at the tide when passing, less {tide_mod.RESIDUAL_FT:g} ft margin.",]
+    if shelter_nm:
+        out.append(f"Shelter: reached at 5 kn, rated for a 12 h stay, {b.anchor_depth_ft:g} ft at the lowest tide.")
+    if not night_ok:
+        out.append("Depart after sunrise, arrive before sunset.")
+    return out
 
 
 def current_sides(legs, grid: str | None) -> list[dict]:
@@ -976,6 +1042,41 @@ def shallow_pass_warnings(legs) -> list[str]:
                    f"so a tide of at least {c['tide_need']:+.1f} ft; {now}. Too shallow on that day: {when}.")
     return out
 
+
+def shallow_pass_notes(legs) -> list[str]:
+    """A note for each shallow pass of shallow_pass_check that is deep enough at passing (the user's rule,
+    2026-12-18: little water under the keel there, a maintained depth that may have silted, so the margin is
+    worth knowing even when there is no warning): the tide and the water under the keel at passing, the
+    time that day with enough water around the passing, and the nearest high water."""
+    b = boat_mod.current()
+    out = []
+    for c in shallow_pass_check(legs):
+        if c["no_tide"] or not c["ok"] or c["at"] is None:
+            continue                            # no tide or too shallow: the warning says it
+        samples = _pass_tides[(c["name"], c["t0"].astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0))]
+        i = min(range(len(samples)), key=lambda k: abs(samples[k][0] - c["t0"]))
+        lo = hi = i                             # the stretch with enough water around the passing
+        while lo > 0 and samples[lo - 1][1] >= c["tide_need"]:
+            lo -= 1
+        while hi < len(samples) - 1 and samples[hi + 1][1] >= c["tide_need"]:
+            hi += 1
+        highs = [(t, h) for k, (t, h) in enumerate(samples[1:-1], 1)
+                 if h >= samples[k - 1][1] and h > samples[k + 1][1]]
+        hw = min(highs, key=lambda x: abs(x[0] - c["t0"]), default=None)
+        water = c["least"] + c["at"]
+        if lo == 0 and hi == len(samples) - 1:
+            span = "all day"
+        elif lo == 0:
+            span = f"until {clock(samples[hi][0])}"
+        elif hi == len(samples) - 1:
+            span = f"from {clock(samples[lo][0])}"
+        else:
+            span = clock_span(samples[lo][0], samples[hi][0])
+        out.append(f"{c['name']} (charted {c['least']:g} ft at {c['datum']}): passed {clock_span(c['t0'], c['t1'])}, the tide "
+                   f"at least {c['at']:+.1f} ft: {water:.1f} ft of water, {water - b.draft_ft:.1f} ft under the keel. Enough "
+                   f"water {span} (tide above {c['tide_need']:+.1f} ft)"
+                   + (f"; high water {clock(hw[0])}, {hw[1]:+.1f} ft." if hw else "."))
+    return out
 
 def minus_tide_note(wps, legs, depart: datetime) -> str | None:
     """One note on minus tides on the day(s) of the trip (local calendar days from departure to
@@ -1399,7 +1500,7 @@ def station_eta_text(se: dict | None, wps, night_ok: bool) -> tuple[list[str], l
 def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, extra_notes: list[str] | None = None,
            anchor: dict | None = None, se: dict | None = None, marine: list[dict] | None = None,
            bridges: list[dict] | None = None, gates: list[dict] | None = None, win: dict | None = None,
-           marinas: dict | None = None, show_legs: bool = False) -> str:
+           marinas: dict | None = None, show_legs: bool = False, assum: list[str] | None = None) -> str:
     arrive = legs[-1].end
     dur = arrive - depart
     h, m = divmod(round(dur.total_seconds() / 60), 60)
@@ -1412,7 +1513,10 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
                    f"{_dur(se['diff_min'])})")
     out.append("")
     rise, _ = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())
-    _, sset = sun_times(wps[-1].lat, wps[-1].lon, arrive.astimezone(LOCAL_TZ).date())
+    aday = arrive.astimezone(LOCAL_TZ).date()
+    arise, sset = sun_times(wps[-1].lat, wps[-1].lon, aday)
+    if arrive < arise:                          # in before dawn: the sunset that mattered was the evening before
+        _, sset = sun_times(wps[-1].lat, wps[-1].lon, aday - timedelta(days=1))
     if warns:
         out += ["**Warnings:**"] + [f"- ⚠ {w}" for w in warns] + [""]
     if marine:
@@ -1457,6 +1561,8 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
         out += [""] + bridge_lines(bridges)
     if show_legs:                                 # only when asked (--legs): too much detail for the usual plan
         out += table                              # the leg table comes last, as on the map page and PDF
+    if assum:                                     # at the very end: what the times and checks take for granted
+        out += ["", "**Assumptions:**"] + [f"- {x}" for x in assum]
     return "\n".join(out)
 
 
@@ -1831,6 +1937,7 @@ def main() -> None:
     ec_warns, ec_links, ec_notes = f_ec.result()
     warns = warnings(wps, legs, depart, a.night_ok, a.warn + ec_warns + se_warns + cc_warns, bridges)
     warns += f_sp.result() if f_sp else []
+    sp_notes = shallow_pass_notes(legs) if f_sp else []   # deep enough there: the margin, as a note
     if bridges is not None:                    # the table shows only the crossings worth a look
         bridges = shown_bridges(bridges)
     notes = a.note + ec_notes + se_notes + cc_notes
@@ -1844,9 +1951,10 @@ def main() -> None:
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
     notes += slow_motor_note(legs)
-    notes += rough_tack_note(legs)
+    notes += wave_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
+    notes += sp_notes
     notes += current_side_notes(f_cs.result())
     if (bt := boat_mod.current()).polar_missing:
         notes.insert(len(a.note), f"The polar file {bt.polar_missing} was not found: the times assume "
@@ -1867,13 +1975,15 @@ def main() -> None:
     notes += [n for n in common.STALE_NOTES if n not in notes]   # cached families due for a refresh by hand
     warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
     warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
+    assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter)
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, se, marine, bridges, gates, win, mar,
-                 show_legs=a.legs))
+                 show_legs=a.legs, assum=assum))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses
     retrieved = common.forecast_retrieved() or started
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, se, retrieved)
     data["marine_weather"] = marine
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too
+    data["assumptions"] = assum                 # the Assumptions section, at the very end
     data["gates"] = gates
     data["window"] = window_json(win)
     if bridges is not None:
