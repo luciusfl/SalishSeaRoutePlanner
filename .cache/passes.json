@@ -5432,7 +5432,42 @@
    "gate": {
     "station": "63aefc7784e5432cd3b6eb1e",
     "radius_nm": 0.6
-   }
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Low-powered vessels, vessels with tows, small craft, and mariners without local knowledge are strongly advised to navigate Seymour Narrows at or near slack water, maintaining a mid-channel course.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 19,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Here, tidal streams, which at some stages of the tide attain 16 kn, make it advisable for low-powered vessels and small craft to wait for slack water.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 17,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Violent tide rips extend about 0.4 mile south of Maud Island.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 21,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    }
+   ]
   },
   {
    "name": "The Gorge (Victoria)",
