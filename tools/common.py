@@ -64,7 +64,8 @@ def register(svc: Service) -> Service:
 
 # A slow mode for long unattended runs (the user's request, 2026-12-18): with the environment variable
 # PLANNER_SLOWDOWN set to a factor F > 1, every server takes one request at a time, at least F seconds
-# apart (or F times its own spacing, if longer), and the allowances of its windows are divided by F.
+# apart (or F times its own spacing, if longer), and the allowances of its windows shorter than a day are
+# divided by F; a day's allowance stays as published (it caps the day's use, not the pace).
 # Unset (or 1), every server keeps the limits of datasources.md.
 try:
     SLOWDOWN = max(1.0, float(os.environ.get("PLANNER_SLOWDOWN") or 1))
@@ -76,7 +77,7 @@ def _slow_down(svcs) -> None:
     for s in svcs:
         s.at_once = 1
         s.interval_s = max(s.interval_s * SLOWDOWN, SLOWDOWN)
-        s.windows = tuple((max(1.0, n / SLOWDOWN), w) for n, w in s.windows)
+        s.windows = tuple((max(1.0, n / SLOWDOWN) if w < 86400 else n, w) for n, w in s.windows)
 
 
 def service(host_or_url: str) -> Service:

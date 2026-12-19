@@ -237,8 +237,9 @@ class NwsPoint(Service):
     _lock = threading.Lock()
 
     def start(self) -> None:
-        """A crosscheck begins: its time allowance starts now."""
-        self.deadline = time.monotonic() + self.BUDGET_S
+        """A crosscheck begins: its time allowance starts now (longer in slow mode, PLANNER_SLOWDOWN)."""
+        from .common import SLOWDOWN
+        self.deadline = time.monotonic() + self.BUDGET_S * SLOWDOWN
 
     def available(self) -> bool:
         return self.fails < self.MAX_FAILS and (self.deadline is None or time.monotonic() <= self.deadline)
@@ -246,6 +247,10 @@ class NwsPoint(Service):
     def failed(self) -> None:
         with self._lock:
             self.fails += 1
+
+    def gave_up(self) -> bool:
+        """The site failed or ran out of time in this crosscheck (its answers missing for that, not for range)."""
+        return not self.available()
 
 
 class Overpass(Service):

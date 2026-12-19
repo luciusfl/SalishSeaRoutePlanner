@@ -177,6 +177,8 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     rows = [(s, fc[k].get(s.t.replace(minute=0, second=0, microsecond=0))) for s, k in zip(samples, which)]
     have = [(s, n) for s, n in rows if n]
     if not have:
+        if NWS.gave_up():
+            return [], ["NWS point forecast did not answer in time: the model wind could not be compared with it."]
         return [], ["NWS point forecast not available for the passage (US waters only, about 7 days ahead): "
                     "the model wind could not be compared with it."]
     missing = [] if len(have) == len(rows) or not any(not p for p in fc) else [
