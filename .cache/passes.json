@@ -5661,29 +5661,116 @@
     [
      [
       [
-       -123.3135,
-       48.4072
+       -123.328641,
+       48.401058
       ],
       [
-       -123.302,
-       48.4072
+       -123.327891,
+       48.401156
       ],
       [
-       -123.302,
-       48.4098
+       -123.316748,
+       48.401119
       ],
       [
-       -123.3135,
-       48.4098
+       -123.30697,
+       48.407498
       ],
       [
-       -123.3135,
-       48.4072
+       -123.305381,
+       48.407438
+      ],
+      [
+       -123.304751,
+       48.407526
+      ],
+      [
+       -123.29701,
+       48.407526
+      ],
+      [
+       -123.29633,
+       48.407436
+      ],
+      [
+       -123.295224,
+       48.407416
+      ],
+      [
+       -123.294414,
+       48.407056
+      ],
+      [
+       -123.29299,
+       48.407038
+      ],
+      [
+       -123.288937,
+       48.404412
+      ],
+      [
+       -123.290083,
+       48.403648
+      ],
+      [
+       -123.29361,
+       48.406042
+      ],
+      [
+       -123.294886,
+       48.406024
+      ],
+      [
+       -123.295696,
+       48.406384
+      ],
+      [
+       -123.29649,
+       48.406364
+      ],
+      [
+       -123.29717,
+       48.406454
+      ],
+      [
+       -123.304589,
+       48.406454
+      ],
+      [
+       -123.305299,
+       48.406362
+      ],
+      [
+       -123.30643,
+       48.406482
+      ],
+      [
+       -123.316132,
+       48.400121
+      ],
+      [
+       -123.327729,
+       48.400084
+      ],
+      [
+       -123.328319,
+       48.400002
+      ],
+      [
+       -123.328641,
+       48.401058
       ]
      ]
     ]
    ],
    "cautions": [
+    {
+     "when": "always",
+     "quote": "Local knowledge strongly recommended.",
+     "source": {
+      "doc": "local"
+     }
+    },
     {
      "when": "always",
      "quote": "Local knowledge is advised before attempting this channel. The fairway is tortuous and less than 0.1 mile wide in its narrowest part. Tidal streams run at 3 kn and there is a considerable amount of kelp.",
@@ -5695,7 +5782,61 @@
       "edition": "2026/11"
      }
     }
-   ]
+   ],
+   "least_depth_ft": 6.5,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no depth (¶128: the fairway is tortuous and less than 0.1 mile wide in its narrowest part). CHS charts: a depth area of 2–5 m where the line rounds the north end of Trial Islands, 5 m or more elsewhere; NONNA on the line at least 10.9 ft, within 25 m 7.4 ft. The least depth is the chart area's 2 m (6.5 ft; the safer value). The area is a corridor 60 m either side of the line.",
+   "line": [
+    [
+     48.40053,
+     -123.32848
+    ],
+    [
+     48.40062,
+     -123.32781
+    ],
+    [
+     48.40062,
+     -123.31644
+    ],
+    [
+     48.40699,
+     -123.3067
+    ],
+    [
+     48.4069,
+     -123.30534
+    ],
+    [
+     48.40699,
+     -123.30467
+    ],
+    [
+     48.40699,
+     -123.29709
+    ],
+    [
+     48.4069,
+     -123.29641
+    ],
+    [
+     48.4069,
+     -123.29546
+    ],
+    [
+     48.40654,
+     -123.29465
+    ],
+    [
+     48.40654,
+     -123.2933
+    ],
+    [
+     48.40403,
+     -123.28951
+    ]
+   ],
+   "line_source": "Drawn 2026-12-19 on NONNA, the CHS depth grid (one 12.7 m raster of the channel), as the line search found none: on 10 m cells, the way through whose shallowest cell is deepest, 10 m from charted rocks shallower than 5 m, with the chart's depth areas where NONNA has no value, then straightened within 8 m. 1.8 nm, 12 points, from off Gonzales Point east round the north end of Trial Islands and out of the east entrance, south of Mouat Reef (¶128); both ends in water where a 20 ft leg passes (off Clover Point and in Haro Strait). Checked by tools/depth.py at 10 ft, 10 m buffer: every leg PASS except one of 101 m at the north end of Trial Islands (NONNA 7.4 ft within 25 m, in the chart's 2–5 m band). Opened for every boat as a shallow pass, its tide checked at passing."
   },
   {
    "name": "Newcastle Island Passage",
