@@ -37,7 +37,7 @@ from .common import ENC_CACHE, http_bytes
 
 CATALOG_URL = "https://charts.noaa.gov/ENCs/ENCProdCat.xml"
 STATE_FILE = ENC_CACHE / "updates.json"
-REGION = (46.9, -125.4, 50.5, -122.0)   # s, w, n, e: the path finder's region (cells reaching into it are kept)
+REGION = (46.9, -125.4, 50.5, -122.0)   # s, w, n, e: the NOAA charts' part of the path finder's region (cells reaching into it are kept; west of 125.4 W and north of 50.5 N there are no NOAA charts of the routes, only Washington's outer coast)
 CATALOG_EVERY_DAYS = 7                  # the catalogue is read once a week (the user's choice; NOAA rewrites it nightly)
 COUNTS_EVERY_DAYS = 7                   # ENC Direct's counts: once a week too (the user's choice)
 LAG_DAYS = 7                            # ENC Direct: "updated weekly"

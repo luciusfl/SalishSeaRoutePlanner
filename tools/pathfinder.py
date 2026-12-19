@@ -81,9 +81,20 @@ class Result:
 # One lattice of cells for the whole Salish Sea, US and Canadian (to Desolation Sound), cut into
 # square tiles of TILE cells. A tile is painted once (per cell size; it holds depths, so it serves every
 # boat) and kept in GRID_CACHE until its charts change; a route takes the window it needs from the tiles.
-LAT_N, LAT_S, LON_W, LON_E = 50.5, 46.9, -125.4, -122.0
-LAT_REF = 48.7             # cells are cell_m east-west at this latitude (±4 % at 46.9 and 50.5 N)
+LAT_REF = 48.7             # cells are cell_m east-west at this latitude (±5 % at 46.9 and 51.2 N)
 TILE = 1024                # cells per tile side: 77 km at 75 m
+# The lattice's north-west corner. It was at 50.5 N, 125.4 W (to Desolation Sound); widened by whole
+# 75 m tiles (1 north, 3 west: to 51.19 N past Cape Caution, 128.54 W past Cape Scott) for the Discovery
+# Islands, Johnstone and Queen Charlotte Straits and the west coast of Vancouver Island, so every cell
+# kept its place and a tile painted before only took new numbers (row + 1, column + 3 at 75 m).
+_N0, _W0, _GROW_N, _GROW_W = 50.5, -125.4, 1, 3
+LAT_N = _N0 + _GROW_N * TILE * 75 / 111_320.0
+LON_W = _W0 - _GROW_W * TILE * 75 / (111_320.0 * math.cos(math.radians(LAT_REF)))
+LAT_S, LON_E = 46.9, -122.0
+# The part painted ahead by --build and python -m tools.prime: the region planned and tested, to
+# Desolation Sound (the tiles of the lattice before it was widened). Beyond it a tile is painted the
+# first time a route needs it.
+BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
@@ -212,9 +223,11 @@ def tile_grid(ti: int, tj: int, cell_m: float = CELL_M) -> Grid:
 
 
 def all_tiles(cell_m: float = CELL_M) -> list[tuple[int, int]]:
-    """Every tile of the region's lattice."""
-    _, _, nr, nc = lattice(cell_m)
-    return [(ti, tj) for ti in range(math.ceil(nr / TILE)) for tj in range(math.ceil(nc / TILE))]
+    """Every tile painted ahead (--build, prime): those of the lattice south and east of BUILT_N, BUILT_W."""
+    dlat, dlon, nr, nc = lattice(cell_m)
+    ti0 = round((LAT_N - BUILT_N) / dlat) // TILE
+    tj0 = round((BUILT_W - LON_W) / dlon) // TILE
+    return [(ti, tj) for ti in range(ti0, math.ceil(nr / TILE)) for tj in range(tj0, math.ceil(nc / TILE))]
 
 
 def chart_depths(grid: Grid) -> dict:
@@ -471,23 +484,22 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
 
 
 def build_tiles(cell_m: float = CELL_M, log=print) -> tuple[int, int, list]:
-    """Paints every tile of the region that is due (tile_due), so no plan waits for painting.
+    """Paints every tile of the region painted ahead (BUILT_N, BUILT_W) that is due (tile_due), so no
+    plan there waits for painting.
     Returns (painted, current, partial tiles as "ti,tj")."""
     import time
-    _, _, nr, nc = lattice(cell_m)
     painted, current, partial = 0, 0, []
-    for ti in range(math.ceil(nr / TILE)):
-        for tj in range(math.ceil(nc / TILE)):
-            if not tile_due(ti, tj, cell_m):
-                current += 1
-                continue
-            t0 = time.time()
-            tile(ti, tj, cell_m, log)
-            if tile_due(ti, tj, cell_m):          # not kept: its Canadian part could not be read
-                partial.append(f"{ti},{tj}")
-            else:
-                painted += 1
-            log(f"  tile {ti},{tj}: {time.time() - t0:.0f} s")
+    for ti, tj in all_tiles(cell_m):           # tiles north and west of BUILT_N, BUILT_W: painted when a route needs them
+        if not tile_due(ti, tj, cell_m):
+            current += 1
+            continue
+        t0 = time.time()
+        tile(ti, tj, cell_m, log)
+        if tile_due(ti, tj, cell_m):              # not kept: its Canadian part could not be read
+            partial.append(f"{ti},{tj}")
+        else:
+            painted += 1
+        log(f"  tile {ti},{tj}: {time.time() - t0:.0f} s")
     return painted, current, partial
 
 

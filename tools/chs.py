@@ -33,7 +33,11 @@ MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartSe
 LAYER_FEATURES = 1          # "Natural and man-made features, port features": LNDARE
 LAYER_INFO = 10             # "Additional chart information": M_COVR
 
-REGION = (48.2, -125.4, 50.5, -122.7)   # south, west, north, east: Juan de Fuca to Desolation Sound and Bute Inlet
+# south, west, north, east: Juan de Fuca and the Strait of Georgia to Desolation Sound, the Discovery
+# Islands, Johnstone and Queen Charlotte Straits and the west coast of Vancouver Island (tile column 0 is
+# at 128.55 W: the region was widened west from 125.4 W by 21 whole tiles, and north from 50.5 N, so the
+# tiles kept before only moved 21 columns)
+REGION = (48.2, -128.55, 51.3, -122.7)
 TILE_LAT, TILE_LON = 0.1, 0.15          # about 11 x 11 km
 TILE_PX = 450                           # cells per tile side: about 25 m
 DISPLAY_PX = 4000                       # the display size the service draws a tile at (about 1:10,000)
