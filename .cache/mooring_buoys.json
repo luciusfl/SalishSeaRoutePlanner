@@ -1,6 +1,6 @@
 {
  "about": "Public mooring buoys in parks of the Salish Sea, for the anchorages for shelter (tools/anchorages.py). One record per park (Washington: per buoy area of the State Parks' list): owner, number of buoys, each buoy's position where the owner publishes it, the pilot anchorage it belongs to ('anchorage', the id in anchorages.json, within 0.5 nm; none: rated on its own by the fetch and grid depth at the buoys), the limits ('limits': boats up to max_length_ft in winds under below_kn; none: any), the rules and the sources, quoted. Washington State Parks: fetched from their buoy list by python -m tools.anchorages --build (or --buoys), yearly. Canadian parks (BC Parks, Parks Canada): written by hand from their pages (anchorage_set_by_hand); a park with no position ('not_placed') is not used. Public buoys only: no private or marina buoys. url: the park's own page (Washington State Parks: from the site's sitemap, parks.wa.gov/sitemap.xml; Stretch Island has none), linked from the owner's name in the plan.",
- "built": "2026-12-18T17:39:56-08:00",
+ "built": "2026-12-18T18:05:33-08:00",
  "parks": [
   {
    "id": "wa-blake",

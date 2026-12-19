@@ -1011,6 +1011,122 @@
    ]
   },
   {
+   "name": "Pleasant Harbor entrance",
+   "least_depth_ft": 6.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 8, ¶342: \"Owing to the narrowness of the entrance, boats should keep in midchannel until clear of the 6-foot shoal.\" NOAA ENC, harbour scale: the entrance in a 0–6 ft depth area; NCEI along the line: least 6.1 ft. The Coast Pilot's 6 ft is used. No dredged area is charted: the area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.903542,
+       47.665464
+      ],
+      [
+       -122.906754,
+       47.665107
+      ],
+      [
+       -122.908803,
+       47.664756
+      ],
+      [
+       -122.910551,
+       47.6641
+      ],
+      [
+       -122.911203,
+       47.663823
+      ],
+      [
+       -122.912502,
+       47.662951
+      ],
+      [
+       -122.914841,
+       47.662561
+      ],
+      [
+       -122.915159,
+       47.663439
+      ],
+      [
+       -122.913178,
+       47.663769
+      ],
+      [
+       -122.912037,
+       47.664537
+      ],
+      [
+       -122.911229,
+       47.66488
+      ],
+      [
+       -122.909297,
+       47.665604
+      ],
+      [
+       -122.907026,
+       47.665993
+      ],
+      [
+       -122.903758,
+       47.666356
+      ],
+      [
+       -122.903542,
+       47.665464
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     47.66591,
+     -122.90365
+    ],
+    [
+     47.66555,
+     -122.90689
+    ],
+    [
+     47.66518,
+     -122.90905
+    ],
+    [
+     47.66449,
+     -122.91089
+    ],
+    [
+     47.66418,
+     -122.91162
+    ],
+    [
+     47.66336,
+     -122.91284
+    ],
+    [
+     47.663,
+     -122.915
+    ]
+   ],
+   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart, from Hood Canal off the harbour down the middle of the marked entrance channel and through the gap between the drying banks into the basin, 0.50 nm, 7 waypoints; every leg checked at 5 ft with a 15 m buffer, all PASS (the entrance leg decided by NCEI, least 6.1 ft). The path finder at 25 m cells finds no way even at 4 ft, the gap being too narrow for its buffer. Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Owing to the narrowness of the entrance, boats should keep in midchannel until clear of the 6-foot shoal.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 342,
+      "page": 23,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
    "name": "Deception Pass",
    "gate": {
     "station": "PUG1701",
@@ -4777,6 +4893,37 @@
    ],
    "line_depth_ft": 17.7,
    "line_source": "From Port Orchard past Point Herron to the Port Washington Narrows line below the Manette Bridge, which it joins (2026-12-18): the path finder's waypoints, every leg checked by tools/depth.py at 16 ft (draft + pass margin), 30 m from soundings, rocks, wrecks and obstructions: all PASS, least charted band 5.4 m (17.7 ft). East to north."
+  },
+  {
+   "name": "Phinney Bay entrance",
+   "line": [
+    [
+     47.5936,
+     -122.6607
+    ],
+    [
+     47.59228,
+     -122.65886
+    ],
+    [
+     47.59032,
+     -122.65834
+    ],
+    [
+     47.5885,
+     -122.6608
+    ],
+    [
+     47.586,
+     -122.6612
+    ],
+    [
+     47.5855,
+     -122.6612
+    ]
+   ],
+   "line_depth_ft": 20.0,
+   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart, from the Port Washington Narrows line off Rocky Point east of the shoal tongue with the 15 and 18 ft soundings, then into Phinney Bay over the 39–83 ft hole to the 32–41 ft basin, 0.56 nm, 6 waypoints; every leg checked at 20 ft with a 30 m buffer, all PASS. The 75 m grid closes the mouth (the soundings on both sides within 100 m)."
   },
   {
    "name": "Sechelt Rapids",

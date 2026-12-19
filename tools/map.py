@@ -1,7 +1,8 @@
 """Route map: one self-contained HTML page (works offline and as an artifact page).
 
 Base: NOAA ENC chart image (Maritime Chart Service) for the route area, embedded as PNG.
-On top: sailed track (with the tack/gybe boards), rhumb line (on the page only, off until ticked), waypoints with passing times,
+On top: the track along the rhumb line, drawn as a small zig-zag with a "tacking" or "gybing" label where the
+boat tacks or gybes (the boards themselves are not drawn: no skipper sails them as planned), waypoints with passing times,
 hourly time marks, tidal current arrows along the route and wind arrows at
 nearby points, each at the time the boat passes (not departure time). Leaflet is inlined from its
 npm package (cached in .cache/).
@@ -35,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import wind as wind_mod
-from .common import (CACHE_DIR, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, osm_link,
+from .common import (CACHE_DIR, bearing_deg, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, osm_link,
                      utf8_console)
 from .services import NOAA_CHARTS, blank_image
 
@@ -61,7 +62,9 @@ LEADER_PX = 55             # a waypoint label sits this far from its point, towa
 TRACK = "#1f5fd6"            # sailed track and waypoints: the ETA blue (charts draw many lines in magenta)
 ACCENT = "#1f5fd6"           # ETA and the PDF button: readable on white (5.7:1) and on the dark theme (3.3:1, large text)
 RATING_COLOR = {"great": "#0b5d2a", "good": "#2e9e4f", "acceptable": "#c77700", "unknown": "#5b6670"}   # shelter anchorages
-RHUMB = "#e53935"            # rhumb line (dashed)
+ZZ_AMP_PX = 4                # tacking/gybing stretches: a zig-zag this far either side of the line, on screen
+ZZ_HALF_PX = 6               # ...turning every this many px along it
+ZZ_LABEL_GAP_NM = 2.0        # ...and labelled "tacking"/"gybing" once within this distance
 CUR = "#00695c"              # tidal current arrows: dark teal, apart from the blue track (6.6:1 on white)
 
 
@@ -287,15 +290,36 @@ def map_data(route: dict) -> dict:
         ticks.append({"lat": a["lat"] + (b["lat"] - a["lat"]) * f, "lon": a["lon"] + (b["lon"] - a["lon"]) * f,
                       "label": h.strftime("%H:%M")})
         h += timedelta(hours=1)
-    # sailed track: rhumb line with each tack/gybe stretch replaced by its boards (from route.py)
-    track_pts, zigs = [], []
+    # the track: the rhumb line; each tack/gybe stretch (route.py's pieces of boards, joined) becomes a
+    # segment drawn as a zig-zag on screen, labelled once. A piece with no room for boards (motored) is straight.
+    track_pts, zz, zz_labels = [], [], []
     for l in legs:
-        track_pts.append([l["from"]["lat"], l["from"]["lon"]])
+        a, b = l["from"], l["to"]
+        crs, dist = bearing_deg(a["lat"], a["lon"], b["lat"], b["lon"]), l.get("dist_nm") or 0.0
+        at = lambda nm: ([b["lat"], b["lon"]] if nm >= dist - 1e-6 else list(destination(a["lat"], a["lon"], crs, nm * M_PER_NM)))
+        runs = []
         for z in l.get("zigzag", []):
-            track_pts += z["path"]
-            zigs.append({"path": z["path"], "label": z["label"], "clear": z.get("clear"),
-                         "blocked": z.get("blocked", []), "mid": z["path"][len(z["path"]) // 2]})
-    track_pts.append([legs[-1]["to"]["lat"], legs[-1]["to"]["lon"]])
+            if z.get("clear") is False:
+                continue
+            s, e = z["run_nm"]
+            what = "tacking" if "tack" in z.get("label", "") else "gybing"
+            if runs and abs(runs[-1][1] - s) < 1e-3 and runs[-1][2] == what:
+                runs[-1][1] = e
+            else:
+                runs.append([s, e, what])
+        track_pts.append([a["lat"], a["lon"]])
+        for s, e, what in runs:
+            if s > 1e-6:
+                track_pts.append(at(s))
+            zz.append({"i": len(track_pts) - 1, "what": what})
+            track_pts.append(at(e))
+            mid = at((s + e) / 2)
+            # one label for stretches of the same kind close together (short reaches between gybes)
+            near = [z for z in zz_labels if z["text"] == what and distance_m(z["lat"], z["lon"], *mid) < ZZ_LABEL_GAP_NM * M_PER_NM]
+            if not near:
+                zz_labels.append({"lat": mid[0], "lon": mid[1], "text": what})
+        if track_pts[-1] != [b["lat"], b["lon"]]:
+            track_pts.append([b["lat"], b["lon"]])
 
 
     anchors = [{"n": x["n"], "lat": x["lat"], "lon": x["lon"], "name": x["name"], "rating": x["rating"],
@@ -329,7 +353,8 @@ def map_data(route: dict) -> dict:
                        "label": shown[i], **({"bearings": label_bearings(w["lat"], w["lon"])} if shown[i] else {})}
                       for i, (w, t) in enumerate(zip(wps, times))],
         "route": [[w["lat"], w["lon"]] for w in wps],
-        "track": track_pts, "zigs": zigs, "currents": currents, "winds": winds,
+        "track": track_pts, "zz": zz, "currents": currents, "winds": winds,
+        "zz_labels": [{**z, "bearings": label_bearings(z["lat"], z["lon"])} for z in zz_labels],
         "ticks": ticks, "box": box, "anchors": anchors,
         # the destination marina's VHF channel, in a small white box placed toward the land
         "vhf_label": _vhf_label(route, len(wps)),
@@ -413,8 +438,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
         label(x + 8, y + 6, text, font, color)
 
     small, wp_font = _font(15), _font(15, bold=False)
-    track = [xy(*p) for p in data["track"]]
-    # no rhumb line in the picture (print and PDF): the sailed track says where the boat goes
+    track = _zz_track([xy(*p) for p in data["track"]], {z["i"] for z in data.get("zz", [])})
     d.line(track, fill="white", width=9, joint="curve")
     d.line(track, fill=TRACK, width=4, joint="curve")
     wps = data["waypoints"]
@@ -423,9 +447,6 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             x, y = xy(wps[i]["lat"], wps[i]["lon"])     # no circle: the track shows the turn
             label(x + 16, y, f"{wps[i]['name']} · {wps[i]['time']}", wp_font, "#101418", TRACK)
         return
-    for z in data["zigs"]:
-        for i in z["blocked"]:
-            d.line([xy(*z["path"][i]), xy(*z["path"][i + 1])], fill="#7a8288", width=6)
     on = lambda it: inside(*xy(it["lat"], it["lon"]))
     for w in _thin([w for w in data["winds"] if on(w)], lambda w: xy(w["lat"], w["lon"]), 110):
         x, y = xy(w["lat"], w["lon"])
@@ -445,12 +466,12 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             d.ellipse((x - 12, y - 12, x + 12, y + 12), fill=col, outline="white", width=3)
             d.text((x, y), str(a["n"]), font=small, fill="white", anchor="mm")
     boxes, k = [], 0
-    for i, w in enumerate(wps):
+    # the waypoint labels, then one "tacking" / "gybing" per stretch, placed the same way
+    items = [(w, f"{w['name']} · {w['time']}") for w in wps if w.get("label", True)] + \
+            [(z, z["text"]) for z in data.get("zz_labels", [])]
+    for w, text in items:
         x, y = xy(w["lat"], w["lon"])
         if inside(x, y):                           # no circle: it would hide the chart; the track shows the turn
-            if not w.get("label", True):
-                continue
-            text = f"{w['name']} · {w['time']}"
 
             def place(deg, k, x=x, y=y, text=text):   # the box's corner nearest the point, k × LEADER_PX toward deg
                 b = math.radians(deg)
@@ -487,6 +508,23 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             label(cx, cy, v["text"], small, "#101418", "#101418", anchor="mm")
     if page_no:
         label(12, 18, page_no, _font(17), "#101418", "#101418")
+
+
+def _zz_track(px: list, zz: set) -> list:
+    """The track's points in px, with the segments that start at an index in zz drawn as a zig-zag:
+    ZZ_AMP_PX either side of the line, turning every ZZ_HALF_PX, starting and ending on the line."""
+    out = [px[0]] if px else []
+    for i in range(len(px) - 1):
+        (x0, y0), (x1, y1) = px[i], px[i + 1]
+        if i in zz:
+            L = math.hypot(x1 - x0, y1 - y0)
+            n = max(2, round(L / ZZ_HALF_PX))
+            nx, ny = (-(y1 - y0) / L, (x1 - x0) / L) if L else (0, 0)
+            for k in range(1, n):
+                f, s = k / n, ZZ_AMP_PX * (1 if k % 2 else -1)
+                out.append((x0 + (x1 - x0) * f + nx * s, y0 + (y1 - y0) * f + ny * s))
+        out.append((x1, y1))
+    return out
 
 
 def _cover(img, box) -> float:
@@ -685,7 +723,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                      f'({"+" if d > 0 else "−"}{f"{hh} h {mm:02d} min" if hh else f"{mm} min"}, see warnings)</p>')
     tiles = chart_tiles(*data["box"])
     still = static_image(data, tiles)
-    alt = "Static chart of the route with sailed track, waypoints and passing times, current and wind arrows"
+    alt = "Static chart of the route with its track, waypoints and passing times, current and wind arrows"
     atlas = bool(still) and getattr(static_image, "atlas", False)
     alts = ([("Overview of the route with the numbered outline of each map page" if i == 0 else
               f"{alt}, map {i} of {len(still) - 1}") for i in range(len(still))] if atlas else
@@ -933,8 +971,7 @@ a{{color:inherit}}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
 </header>
 <div class="ctl">
-<label><input type="checkbox" id="showTrack" checked> Sailed track</label>
-<label><input type="checkbox" id="showRhumb"> Rhumb line</label>
+<label><input type="checkbox" id="showTrack" checked> Track</label>
 <label><input type="checkbox" id="showCur" checked> Tidal current</label>
 <label><input type="checkbox" id="showWind" checked> Wind</label>
 <span class="key">Arrows point where water and wind are going, at the time the boat passes. Numbers in knots.</span>
@@ -981,10 +1018,29 @@ map.attributionControl.setPrefix('').addAttribution('{"Charts: NOAA ENC, CHS ENC
 
 const halo = (pts, o) => [L.polyline(pts, {{color: '#fff', weight: o.weight + 4, opacity: 0.9, dashArray: o.dashArray}}),
                          L.polyline(pts, o)];
-const rhumb = L.layerGroup(halo(D.route, {{color: '{RHUMB}', weight: 2.5, dashArray: '9 8'}}));   // off until its box is ticked
-const track = L.layerGroup([...halo(D.track, {{color: '{TRACK}', weight: 4}}),
-  ...D.zigs.flatMap(z => z.blocked.map(i => L.polyline([z.path[i], z.path[i + 1]], {{color: '#7a8288', weight: 6}})
-     .bindTooltip('Board crosses water under ' + D.min_depth_ft + ' ft')))]).addTo(map);
+// the track along the rhumb line; where the boat tacks or gybes a small zig-zag, the same size on screen
+// at every zoom (drawn again after each zoom)
+const zzAt = new Set((D.zz || []).map(z => z.i));
+function trackPts() {{
+  const out = [D.track[0]];
+  for (let i = 0; i + 1 < D.track.length; i++) {{
+    if (zzAt.has(i)) {{
+      const p = map.latLngToLayerPoint(D.track[i]), q = map.latLngToLayerPoint(D.track[i + 1]);
+      const L_ = p.distanceTo(q), n = Math.max(2, Math.round(L_ / {ZZ_HALF_PX}));
+      const nx = L_ ? -(q.y - p.y) / L_ : 0, ny = L_ ? (q.x - p.x) / L_ : 0;
+      for (let k = 1; k < n; k++) {{
+        const f = k / n, s = {ZZ_AMP_PX} * (k % 2 ? 1 : -1);
+        out.push(map.layerPointToLatLng([p.x + (q.x - p.x) * f + nx * s, p.y + (q.y - p.y) * f + ny * s]));
+      }}
+    }}
+    out.push(D.track[i + 1]);
+  }}
+  return out;
+}}
+const trackLines = halo(D.track, {{color: '{TRACK}', weight: 3}});
+const track = L.layerGroup(trackLines).addTo(map);
+const redraw = () => {{ const pts = trackPts(); trackLines.forEach(l => l.setLatLngs(pts)); }};
+map.on('zoomend', redraw); redraw();
 
 function arrow(lat, lon, deg, len, cls, color, label, tip) {{
   const h = Math.min(9, len * 0.45);
@@ -1024,6 +1080,14 @@ D.waypoints.forEach(w => {{ if (w.label === false) return;
     html: `<svg class="lead" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
         + `<span class="wpl" style="transform:translate(${{tx}}, ${{ty}})">${{esc(w.name)}} · ${{esc(w.time)}}</span>`}})}}).addTo(map); }});
 
+// one label per tacking / gybing stretch, placed like the waypoint labels
+(D.zz_labels || []).forEach(z => {{
+  const r = ((z.bearings || [45])[0]) * Math.PI / 180, dx = Math.round({LEADER_PX} * Math.sin(r)), dy = Math.round(-{LEADER_PX} * Math.cos(r));
+  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
+  L.marker([z.lat, z.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<svg class="lead" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
+        + `<span class="wpl" style="transform:translate(${{tx}}, ${{ty}})">${{esc(z.text)}}</span>`}})}}).addTo(map); }});
+
 const anch = L.layerGroup(D.anchors.map(a => L.marker([a.lat, a.lon], {{keyboard: false, icon: L.divIcon({{className: '', iconSize: [24, 24],
   html: `<span class="an" style="background:${{({json.dumps(RATING_COLOR)})[a.rating] || '#5b6670'}}">${{a.n}}</span>`}})}})
   .bindTooltip(esc(a.tip)))).addTo(map);
@@ -1034,7 +1098,7 @@ if (D.vhf_label) {{
   L.marker([v.lat, v.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
     html: `<span class="vhf" style="transform:translate(calc(-50% + ${{dx}}px), calc(-50% + ${{dy}}px))">${{esc(v.text)}}</span>`}})}}).addTo(map);
 }}
-toggle('showTrack', track); toggle('showRhumb', rhumb); toggle('showCur', curLayer); toggle('showWind', windLayer);
+toggle('showTrack', track); toggle('showCur', curLayer); toggle('showWind', windLayer);
 }}
 </script>
 </body></html>"""

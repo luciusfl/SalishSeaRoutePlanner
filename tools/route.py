@@ -61,8 +61,14 @@ WIND_ROUND = 0.02          # deg; wind models are ~3 km, so nearby steps share o
 MIN_SOG = 0.2              # kn; below this the boat makes no real progress
 STRONG_WIND_KN = 20.0      # top of the polar table; above it the 20 kn values are used
 GUST_WARN_KN = 25.0
-LANE_NM = 0.3             # sailed track: boards cross the rhumb line, up to this far either side
-MIN_ZIG_NM = 0.3          # shorter tack/gybe stretches are drawn straight
+LANE_NM = 0.5             # sailed track: boards cross the rhumb line, up to this far either side
+LANE_FALLBACKS_NM = (0.3, 0.15)   # narrower lanes tried where the boards of a wider one are blocked
+SHORE_NM = 0.15           # a lane leaning away from a near shore reaches this far toward it
+LANE_OVER = 0.25          # boards may reach this share past the lane's edge before another cycle of boards is added
+MIN_ZIG_NM = 0.5          # shorter tack/gybe stretches are drawn straight
+SIDE_NM = 0.5             # the current either side of a tack/gybe stretch: this far off the rhumb line
+SIDE_SAMPLE_NM = 1.0      # one comparison every this far along the stretch
+SIDE_KN = 0.3             # a side whose current is this much better on average gets a note
 SHELTER_NM = 5.0          # anchorages for shelter: this far off the track
 MARINA_NM = 3.0           # marinas along the way: this far off the track by water
 SHELTER_HOURS = 12        # wind over the stay is checked for this long from arrival
@@ -297,58 +303,88 @@ def _runs(leg: Leg) -> list[tuple[float, float, list[Step]]]:
     return [r for r in merged if r[1] - r[0] >= MIN_ZIG_NM]
 
 
-def _zig_path(p0, run_nm: float, h1, h2, o1, o2, lane_nm: float, p1) -> tuple[list[list[float]], int]:
-    """Boards alternating h1/h2, crossing the rhumb line p0 -> p1 and staying within lane_nm of it.
+def _zig_path(p0, run_nm: float, hf, hs, of, os_, ef: float, es: float, p1) -> tuple[list[list[float]], int]:
+    """Boards alternating hf/hs from p0 to p1, the first on hf: they cross the rhumb line and reach ef nm
+    to hf's side of it and es nm to hs's side (a lane that leans to one side when ef != es).
     Total length on each heading is that of the two-board pattern, so the sailed distance is the same.
     Returns the points and the number of tacks/gybes."""
-    b1 = run_nm * math.sin(o2) / math.sin(o1 + o2)
-    b2 = run_nm * math.sin(o1) / math.sin(o1 + o2)
-    k = max(1, round(b1 * math.sin(o1) / (2 * lane_nm)))
-    seq = [(h1, b1 / (2 * k))] + [(h2, b2 / k), (h1, b1 / k)] * (k - 1) + [(h2, b2 / k), (h1, b1 / (2 * k))]
+    bf = run_nm * math.sin(os_) / math.sin(of + os_)
+    bs = run_nm * math.sin(of) / math.sin(of + os_)
+    cross = bf * math.sin(of)                   # how far hf's boards take the boat across, in all
+    m = max(1, math.ceil(cross / (ef + es) - LANE_OVER))
+    k = cross / (m * (ef + es))                 # at most 1 + LANE_OVER: the boards reach the lane's edge or a little past
+    span = (ef + es) * k
+    seq = ([(hf, ef * k / math.sin(of))] + [(hs, span / math.sin(os_)), (hf, span / math.sin(of))] * (m - 1)
+           + [(hs, span / math.sin(os_)), (hf, es * k / math.sin(of))])
+    assert abs(sum(d for _, d in seq[::2]) - bf) < 1e-6 and abs(sum(d for _, d in seq[1::2]) - bs) < 1e-6
     pts, (la, lo) = [list(p0)], p0
     for h, d in seq:
         la, lo = destination(la, lo, h, d * M_PER_NM)
         pts.append([la, lo])
-    pts[-1] = list(p1)          # rounding of the path ends exactly at the end of the stretch
+    pts[-1] = list(p1)          # rounding of the path ends exactly at the end of the piece
     return pts, len(seq) - 1
 
 
+def _lanes() -> list[tuple[float, float]]:
+    """The lanes tried for a piece, widest first: (extent on h1's side, on h2's side) in nm. Each width
+    centred, then leaning to either side (the other side SHORE_NM), where the shore is near on one side."""
+    out = []
+    for w in sorted({LANE_NM, *(x for x in LANE_FALLBACKS_NM if x < LANE_NM)}, reverse=True):
+        out.append((w, w))
+        if w > SHORE_NM:
+            out += [(w, SHORE_NM), (SHORE_NM, w)]
+    return out
+
+
 def zigzag(leg: Leg, grid: str | None) -> None:
-    """Sailed track for each tack/gybe stretch; depth-checks every board unless grid is None.
-    Tries h1 first, then h2 first, then both again in half the lane; keeps the first clear one."""
+    """Sailed track for each tack/gybe stretch, in pieces of one cycle of boards in the widest lane (out to
+    one side, across to the other, back to the rhumb line: 2 LANE_NM x (cot o1 + cot o2) along the course),
+    so the boards of a piece run their full length and those of the next carry on in line. Each piece gets
+    the first lane of _lanes() whose boards all pass the depth check (h1 first, then h2 first), so a tight
+    spot narrows its own piece only. Without grid the widest lane, unchecked. A piece with no clear lane is
+    kept blocked (plan() motors it)."""
+    mid, cum = {}, 0.0
+    for s in leg.steps:
+        mid[id(s)] = cum + s.dist_nm / 2
+        cum += s.dist_nm
     for start, end, steps in _runs(leg):
-        hd = _headings(steps, leg.course)
-        if not hd:
+        hd_all = _headings(steps, leg.course)
+        if not hd_all:
             continue
-        h1, h2, o1, o2 = hd
-        p0 = destination(leg.a.lat, leg.a.lon, leg.course, start * M_PER_NM)
-        p1 = destination(leg.a.lat, leg.a.lon, leg.course, end * M_PER_NM) if end < leg.dist_nm - 1e-6 \
-            else (leg.b.lat, leg.b.lon)
         what = "tack" if any(s.mode == "tack" for s in steps) else "gybe"
-        tries = [(h1, h2, o1, o2, LANE_NM), (h2, h1, o2, o1, LANE_NM),
-                 (h1, h2, o1, o2, LANE_NM / 2), (h2, h1, o2, o1, LANE_NM / 2)]
-        first = None
-        for a1, a2, q1, q2, lane in tries if grid else tries[:1]:
-            path, turns = _zig_path(p0, end - start, a1, a2, q1, q2, lane, p1)
-            blocked, why = [], []
-            if grid:
-                for i, (pa, pb) in enumerate(zip(path, path[1:])):
-                    r = depth_mod.check_leg(pa[0], pa[1], pb[0], pb[1], grid=grid)
-                    if r.status in ("FAIL", "UNDECIDED"):
-                        blocked.append(i)
-                        link = osm_link(pa[0], pa[1], "Board start")
-                        why.append(f"board {i + 1} ([start]({link})): {r.summary()}")
-            # only how many: the board headings depend on shifts no forecast can place
-            label = f"{turns} {what}{'s' if turns != 1 else ''}"
-            z = {"path": path, "label": label, "turns": turns, "lane_nm": lane, "first": round(a1) % 360,
-                 "run_nm": [round(start, 4), round(end, 4)],
-                 "checked": bool(grid), "clear": not blocked if grid else None, "blocked": blocked, "why": why}
-            first = first or z
-            if not blocked:
-                break
-        z = z if not z["blocked"] else first
-        leg.zigzag.append(z)
-        # no note: the map and the leg table show the track; a stretch with no room for boards is motored (plan())
+        cycle = 2 * LANE_NM * (1 / math.tan(hd_all[2]) + 1 / math.tan(hd_all[3]))
+        n = max(1, round((end - start) / cycle))
+        for k in range(n):
+            ps, pe = start + (end - start) * k / n, start + (end - start) * (k + 1) / n
+            own = [s for s in steps if ps - 1e-6 <= mid[id(s)] <= pe + 1e-6]
+            h1, h2, o1, o2 = (own and _headings(own, leg.course)) or hd_all
+            p0 = destination(leg.a.lat, leg.a.lon, leg.course, ps * M_PER_NM)
+            p1 = destination(leg.a.lat, leg.a.lon, leg.course, pe * M_PER_NM) if pe < leg.dist_nm - 1e-6 \
+                else (leg.b.lat, leg.b.lon)
+            tries = [t for e1, e2 in _lanes() for t in ((h1, h2, o1, o2, e1, e2), (h2, h1, o2, o1, e2, e1))]
+            first = z = None
+            for a1, a2, q1, q2, e1, e2 in tries if grid else tries[:1]:
+                path, turns = _zig_path(p0, pe - ps, a1, a2, q1, q2, e1, e2, p1)
+                blocked, why = [], []
+                if grid:
+                    for i, (pa, pb) in enumerate(zip(path, path[1:])):
+                        r = depth_mod.check_leg(pa[0], pa[1], pb[0], pb[1], grid=grid)
+                        if r.status in ("FAIL", "UNDECIDED"):
+                            blocked.append(i)
+                            link = osm_link(pa[0], pa[1], "Board start")
+                            why.append(f"board {i + 1} ([start]({link})): {r.summary()}")
+                            break               # this lane is out: no need to check the rest of its boards
+                # only how many: the board headings depend on shifts no forecast can place
+                label = f"{turns} {what}{'s' if turns != 1 else ''}"
+                z = {"path": path, "label": label, "turns": turns, "lane_nm": max(e1, e2),
+                     "lane": [e1, e2], "first": round(a1) % 360,
+                     "run_nm": [round(ps, 4), round(pe, 4)], "stretch": [round(start, 4), round(end, 4)],
+                     "checked": bool(grid), "clear": not blocked if grid else None, "blocked": blocked, "why": why}
+                first = first or z
+                if not blocked:
+                    break
+            leg.zigzag.append(z if not z["blocked"] else first)
+        # no note: the map and the leg table show the track; a piece with no room for boards is motored (plan())
 
 
 def check(leg: Leg, grid: str) -> None:
@@ -677,6 +713,74 @@ def slow_motor_note(legs) -> list[str]:
              f"between {first.a.name or 'start'} and {last.b.name or 'end'}")
     return [f"Motored {nm:.1f} nm ({h:.1f} h, {where}) at {_kn_range([s.boat_kn for s in ss])}, where under sail "
             f"the speed over ground, current included, would fall below {MOTOR_SOG:g} kn."]
+
+
+def current_sides(legs, grid: str | None) -> list[dict]:
+    """Per tack/gybe stretch with boards: the SSCOFS current SIDE_NM either side of the rhumb line (SIDE_NM/2
+    where that is too shallow), at the time the boat is abreast, against the current on the line.
+    A side counts where it is deep enough (the depth check from the line, or water.py's land without one)
+    at more than half of the comparisons. Returns the stretches where one side is SIDE_KN or more better."""
+    out = []
+    for leg in legs:
+        for a, b in dict.fromkeys(tuple(z.get("stretch", z["run_nm"])) for z in leg.zigzag):   # whole stretches
+            cum, sts = 0.0, []
+            for s in leg.steps:
+                if a - 1e-6 <= cum + s.dist_nm / 2 <= b + 1e-6 and s.mode in ("tack", "gybe"):
+                    sts.append(s)
+                cum += s.dist_nm
+            sts = [s for s in sts if (s.cur_source or "").startswith("SSCOFS")]
+            if not sts:
+                continue
+            n = max(1, round((b - a) / SIDE_SAMPLE_NM))
+            picks = [sts[i] for i in sorted({min(len(sts) - 1, int((k + 0.5) * len(sts) / n)) for k in range(n)})]
+            q, meta = [], []
+            for i, s in enumerate(picks):
+                t = s.t + timedelta(hours=s.dt_h / 2)
+                for side, turn in (("left", -90), ("right", 90)):
+                    for d in (SIDE_NM, SIDE_NM / 2):
+                        p = destination(s.lat, s.lon, (leg.course + turn) % 360, d * M_PER_NM)
+                        ok = (depth_mod.check_leg(s.lat, s.lon, *p, grid=grid).status == "PASS" if grid
+                              else water.is_land(*p) is False)
+                        if ok:
+                            q.append((*p, t))
+                            meta.append((i, side, d))
+                            break
+            got = cur_mod.currents_at(q) if q else []
+            best = None
+            for side, turn in (("left", -90), ("right", 90)):
+                rows = [(picks[i], c, d) for (i, sd, d), c in zip(meta, got)
+                        if sd == side and c and c.source.startswith("SSCOFS")]
+                if len(rows) * 2 <= len(picks):
+                    continue
+                there = [cur_mod.along_course(c, leg.course) for _, c, _ in rows]
+                on = [s.cur_along for s, _, _ in rows]
+                gain = (sum(there) - sum(on)) / len(rows)
+                if gain >= SIDE_KN and (best is None or gain > best["gain"]):
+                    best = {"leg": leg, "what": "tacking" if any(s.mode == "tack" for s in sts) else "gybing",
+                            "side": _side_name((leg.course + turn) % 360), "gain": gain,
+                            "there": sum(there) / len(rows), "on": sum(on) / len(rows),
+                            "off_nm": max(d for _, _, d in rows), "t0": sts[0].t,
+                            "t1": sts[-1].t + timedelta(hours=sts[-1].dt_h)}
+            if best:
+                out.append(best)
+    return out
+
+
+def _side_name(deg: float) -> str:
+    return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][round(deg / 45) % 8]
+
+
+def _along_words(kn: float) -> str:
+    return "slack" if abs(kn) < 0.1 else f"{abs(kn):.1f} kn {'fair' if kn > 0 else 'foul'}"
+
+
+def current_side_notes(found: list[dict]) -> list[str]:
+    """One note per tack/gybe stretch where one side of the rhumb line has the better current."""
+    return [f"{r['leg'].a.name or 'start'} → {r['leg'].b.name or 'end'} ({clock_span(r['t0'], r['t1'])}, "
+            f"{r['what']}): the current is better on the {r['side']} side, {r['off_nm']:g} nm off the rhumb line: "
+            f"{_along_words(r['there'])} there against {_along_words(r['on'])} on the line (SSCOFS): boards on that "
+            f"side gain about {r['gain']:.1f} kn."
+            for r in found]
 
 
 def line_notes(legs) -> list[str]:
@@ -1699,6 +1803,8 @@ def main() -> None:
         f_mr = ex.submit(marinas_on_route, given, legs, a.marinas) if a.marinas > 0 else None
         # after sunset: how much motoring in light air would bring the boat in before it
         f_sm = None if a.night_ok else ex.submit(sunset_motoring, wps, legs, depart, a.motor_below, a.motor_speed)
+        # on the tack and gybe stretches: which side of the rhumb line has the better current
+        f_cs = ex.submit(current_sides, legs, None if a.no_depth else a.grid)
     se = f_se.result()
     se_warns, se_notes = station_eta_text(se, wps, a.night_ok)
     cc_warns, cc_notes = f_cc.result() if f_cc else ([], [])
@@ -1721,6 +1827,7 @@ def main() -> None:
     notes += slow_motor_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
+    notes += current_side_notes(f_cs.result())
     if (bt := boat_mod.current()).polar_missing:
         notes.insert(len(a.note), f"The polar file {bt.polar_missing} was not found: the times assume "
                                   f"{bt.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail.")
