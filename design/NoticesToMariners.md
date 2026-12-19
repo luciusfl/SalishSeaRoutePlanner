@@ -18,7 +18,7 @@ Both are official and machine-readable; neither publishes a request limit (datas
 2. **In force when the boat passes:** at the time the boat is nearest to it, between its begin and end dates (a NAVWARN's `valid_until`).
 3. **A kind that changes the passage.** Left out:
    - permanent and proposed changes, advance notices (they become chart corrections), corrections (an aid back in order), space operations, and the families with no notices for the region (`US_SKIP`);
-   - aids reported working again, relit, repaired, renamed, or a light's new tower with the same character (`RESTORED`: on Echo Bay → Desolation Sound, Lund and Major Islet lights);
+   - aids reported working again, relit, repaired or renamed (`RESTORED`: on Echo Bay → Desolation Sound, Lund and Major Islet lights), and a lasting change of a light or its structure, "Light changed from …" or "Light changed to …" (`CHANGED`), unless the text says the light is out (`OUT`: unlit, extinguished, inoperative, out of service, off station, missing): on Hoskyn Channel → Calm Channel (2026-12-19) the Whiterock Passage range lights' "Light changed to square tower", which had come through when the test matched only "changed from" at the start of the text;
    - scientific equipment and subsurface moorings;
    - regattas (the user's decision: three Shilshole Bay regatta notices on Shilshole → Port Townsend);
    - notices for large ships, such as Quiet Sound's voluntary slowdown for whales in Admiralty Inlet (`SKIP_TEXT`).
