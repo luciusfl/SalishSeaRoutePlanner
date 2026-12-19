@@ -781,6 +781,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     assum_html = ("<section class=\"band assum\">\n<h2>Assumptions</h2><ul>"
                   + "".join(f"<li>{_e(x)}</li>" for x in assum) + "</ul>\n</section>") if assum else ""
     notes = "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
+    ntm = route.get("notices") or {}             # Notices to Mariners on the track: only when there is one
+    ntm_items = (ntm.get("lines") or []) + (ntm.get("failed") or [])
+    ntm_html = ("<section class='notes'><h2>Notices to Mariners</h2><ul>"
+                + "".join(f"<li>{_md(x)}</li>" for x in ntm_items) + "</ul></section>") if ntm_items else ""
     notes += "".join(f"<li>{_md(n)}</li>" for n in route.get("extra_notes", []))
     warns = route.get("warnings", [])
     warn_html = ("<section class='warn' role='alert'><h2>Warnings</h2><ul>"
@@ -992,6 +996,7 @@ a{{color:inherit}}
 {warn_html}
 {marine_html}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
+{ntm_html}
 </header>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}

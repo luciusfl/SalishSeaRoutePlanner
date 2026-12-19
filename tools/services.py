@@ -289,6 +289,25 @@ class EnvironmentCanada(Service):
     tries = 2          # slow to accept a connection at times; the second try got through (2026-12-17)
 
 
+class NavCen(Service):
+    """navcen.uscg.gov, the US Coast Guard Navigation Center: the Local Notice to Mariners data as
+    GeoJSON files (MSI page), about 40 files and 8 MB, read once and kept 3 hours (notices.py). No
+    limit published; one at a time, 1 s apart."""
+    hosts = ("www.navcen.uscg.gov", "navcen.uscg.gov")
+    name = "US Coast Guard Navigation Center"
+    at_once = 1
+    interval_s = 1.0
+
+
+class CcgEnav(Service):
+    """e-nav.ccg-gcc.gc.ca, the Canadian Coast Guard's e-Navigation WFS: the navigational warnings
+    in force, one request for the track's box, kept 3 hours (notices.py). No limit published."""
+    hosts = ("e-nav.ccg-gcc.gc.ca",)
+    name = "Canadian Coast Guard e-Navigation"
+    at_once = 1
+    interval_s = 2.0
+
+
 OPEN_METEO = register(OpenMeteo())
 register(OpenMeteoHistorical())
 NOAA_CHARTS = register(NoaaChartServer())
@@ -298,6 +317,8 @@ IWLS = register(Iwls())
 CHS_CHART = register(ChsChart())
 NONNA = register(Nonna())
 NWS_POINT = register(NwsPoint())
+register(NavCen())
+register(CcgEnav())
 OVERPASS = register(Overpass())
 register(Ncei())
 register(EnvironmentCanada())

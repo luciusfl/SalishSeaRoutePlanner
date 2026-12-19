@@ -30,6 +30,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   wind against tide, wind shifts; on by default, findings go to warnings and notes)
   --fresh (fetch every forecast again; else wind, NWS and SSCOFS catalog answers younger than 30 min are reused)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
+  --no-notices (leave out the Notices to Mariners on the track: on by default for now)
   --no-wind (ask no wind forecast: the whole passage timed at the boat's average speed under sail, as a plan
   beyond the forecasts; for tests, and plans far ahead)
 """
@@ -1643,7 +1644,8 @@ def station_eta_text(se: dict | None, wps, night_ok: bool) -> tuple[list[str], l
 def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, extra_notes: list[str] | None = None,
            anchor: dict | None = None, se: dict | None = None, marine: list[dict] | None = None,
            bridges: list[dict] | None = None, gates: list[dict] | None = None, win: dict | None = None,
-           marinas: dict | None = None, show_legs: bool = False, assum: list[str] | None = None) -> str:
+           marinas: dict | None = None, show_legs: bool = False, assum: list[str] | None = None,
+           ntm: dict | None = None) -> str:
     arrive = legs[-1].end
     dur = arrive - depart
     h, m = divmod(round(dur.total_seconds() / 60), 60)
@@ -1670,6 +1672,8 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
     notes += [f"- {n}" for n in extra_notes or []]
     if notes:
         out += ["**Notes:**"] + notes + [""]
+    if ntm and (ntm["lines"] or ntm["failed"]):   # only when there is a notice to show, or a source was down
+        out += ["**Notices to Mariners:**"] + [f"- {x}" for x in ntm["lines"] + ntm["failed"]] + [""]
     out.append(f"Sunrise {local_str(rise)}, sunset {local_str(sset)}.")
     rows = [leg_summary(l) for l in legs]
     table = ["", "**Leg Details:**", "", "| Leg | Time | Straight nm | Sailed nm | Heading | Wind | Wind model | TWA | Boat kn | VMG | Current along | Current source | SOG |",
@@ -1707,6 +1711,17 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
     if assum:                                     # at the very end: what the times and checks take for granted
         out += ["", "**Assumptions:**"] + [f"- {x}" for x in assum]
     return "\n".join(out)
+
+
+def notices_on_route(legs) -> dict:
+    """The Notices to Mariners on the track at passing time (tools.notices): {"lines", "failed"}.
+    A source that can't be read gives a line in failed; the plan never stops for it."""
+    from . import notices
+    try:
+        lines, failed = notices.along_route([(s.lat, s.lon, s.t) for l in legs for s in l.steps])
+    except Exception as ex:
+        lines, failed = [], [f"Notices to Mariners could not be read ({str(ex)[:80]}): check them before leaving."]
+    return {"lines": lines, "failed": failed}
 
 
 def marina_lines(m: dict) -> list[str]:
@@ -2010,6 +2025,8 @@ def main() -> None:
                     help="add the Leg Details table at the end (leg by leg: time, distance, heading, wind, current)")
     ap.add_argument("--no-window", action="store_true",
                     help="skip the Best departure window (hourly departures of the day, simulated again)")
+    ap.add_argument("--no-notices", action="store_true",
+                    help="leave out the Notices to Mariners section (US Coast Guard, Canadian Coast Guard)")
     ap.add_argument("--no-wind", action="store_true",
                     help="ask no wind forecast: time the whole passage at the boat's average speed under sail")
     ap.add_argument("--no-crosscheck", action="store_true",
@@ -2074,6 +2091,8 @@ def main() -> None:
         f_sm = None if a.night_ok else ex.submit(sunset_motoring, wps, legs, depart, a.motor_below, a.motor_speed)
         # on the tack and gybe stretches: which side of the rhumb line has the better current
         f_cs = ex.submit(current_sides, legs, None if a.no_depth else a.grid)
+        # Notices to Mariners on the track at passing time (on by default for now: the user watches how many come)
+        f_nm = None if a.no_notices else ex.submit(notices_on_route, legs)
     se = f_se.result()
     se_warns, se_notes = station_eta_text(se, wps, a.night_ok)
     cc_warns, cc_notes = f_cc.result() if f_cc else ([], [])
@@ -2125,8 +2144,9 @@ def main() -> None:
     warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
     assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter,
                         no_wind=_no_wind_extent(legs))
+    ntm = f_nm.result() if f_nm else None
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, se, marine, bridges, gates, win, mar,
-                 show_legs=a.legs, assum=assum))
+                 show_legs=a.legs, assum=assum, ntm=ntm))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses
     retrieved = common.forecast_retrieved() or started
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, se, retrieved)
@@ -2134,6 +2154,8 @@ def main() -> None:
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too
     data["assumptions"] = assum                 # the Assumptions section, at the very end
     data["gates"] = gates
+    if ntm and (ntm["lines"] or ntm["failed"]):
+        data["notices"] = ntm
     data["window"] = window_json(win)
     if bridges is not None:
         data["bridges"] = bridges_json(bridges)

@@ -49,7 +49,7 @@
   },
   "chs_metadata/": {
    "oldest": "2026-12-17T16:52:13+00:00",
-   "newest": "2026-12-19T06:51:46+00:00",
+   "newest": "2026-12-19T18:42:51+00:00",
    "refresh_days": 90,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
