@@ -108,6 +108,7 @@ class Step:
     in_pass: str = ""            # the narrow pass the step lies in: motored there on the straight line
     slow: bool = False           # motored because under sail its SOG would fall below --motor-sog
     no_room: bool = False        # no room for the boards there (every lane crosses shallow water or land): motor
+    rough: bool = False          # tacking in more than SEA_TWS_KN of wind: timed SEA_OVERHEAD longer (sea state)
 
 
 @dataclass
@@ -219,6 +220,8 @@ def _wind_key(lat, lon):
 
 TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer (0.1 = 10 %)
 MOTOR_SOG = 0.0           # --motor-sog: motor where the SOG under sail (current included) would fall below this
+SEA_TWS_KN = 15.0         # tacking in more wind than this (true wind) ...
+SEA_OVERHEAD = 0.10       # ... takes this share longer: the seas slow the boat on the wind (the user's rule)
 
 
 def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None,
@@ -258,7 +261,8 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
                     s.sog = max(s.vmg + s.cur_along, MIN_SOG)
-                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD)
+                s.rough = s.mode == "tack" and s.tws > SEA_TWS_KN
+                s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD + (SEA_OVERHEAD if s.rough else 0.0))
                 t += timedelta(hours=s.dt_h)
                 i += 1
         if p < PASSES - 1:
@@ -713,6 +717,21 @@ def slow_motor_note(legs) -> list[str]:
              f"between {first.a.name or 'start'} and {last.b.name or 'end'}")
     return [f"Motored {nm:.1f} nm ({h:.1f} h, {where}) at {_kn_range([s.boat_kn for s in ss])}, where under sail "
             f"the speed over ground, current included, would fall below {MOTOR_SOG:g} kn."]
+
+
+def rough_tack_note(legs) -> list[str]:
+    """One note for the steps tacking in more than SEA_TWS_KN of wind, timed SEA_OVERHEAD longer for the seas."""
+    ss = [s for l in legs for s in l.steps if s.rough]
+    if not ss:
+        return []
+    nm = sum(s.dist_nm for s in ss)
+    extra = sum(s.dt_h for s in ss) * SEA_OVERHEAD / (1 + TIME_OVERHEAD + SEA_OVERHEAD)
+    first = next(l for l in legs if any(s.rough for s in l.steps))
+    last = next(l for l in reversed(legs) if any(s.rough for s in l.steps))
+    where = (f"{first.a.name or 'start'} → {first.b.name or 'end'}" if first is last else
+             f"between {first.a.name or 'start'} and {last.b.name or 'end'}")
+    return [f"Tacking in more than {SEA_TWS_KN:g} kn of wind for {nm:.1f} nm ({where}): timed {SEA_OVERHEAD:.0%} "
+            f"slower there for the sea state, about {round(extra * 60)} min."]
 
 
 def current_sides(legs, grid: str | None) -> list[dict]:
@@ -1825,6 +1844,7 @@ def main() -> None:
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
     notes += slow_motor_note(legs)
+    notes += rough_tack_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
     notes += current_side_notes(f_cs.result())
