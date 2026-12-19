@@ -21,6 +21,7 @@ The numbered sections follow a plan from start to end: 1 in Routing, 2–5 in Ti
 | [design/TidesAndCurrents.md](design/TidesAndCurrents.md) | Choosing the source per point and hour, SSCOFS, SSCOFS against the station predictions, tides and datums, stations by water |
 | [design/Weather.md](design/Weather.md) | 8. The crosschecks, and the Environment Canada marine forecasts |
 | [design/Report.md](design/Report.md) | 7. The per-leg table, 9. the warnings, and the route map (map page, PDF, legend, assumptions) |
+| [design/NoticesToMariners.md](design/NoticesToMariners.md) | The Notices to Mariners section: the US and Canadian Coast Guard sources, the filter, the line, caching and outages |
 | [design/Boat.md](design/Boat.md) | The boat file |
 | [design/AnchoragesAndMarinas.md](design/AnchoragesAndMarinas.md) | Anchorages for shelter, park buoys, marinas, the crawler |
 | [design/Caching.md](design/Caching.md) | Caches, chart updates, servers and request limits, data due when its server is down, priming |
@@ -34,7 +35,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 
 | Tool | Design files |
 |---|---|
-| route.py | Timing, Checks, Report, Routing, Weather, TidesAndCurrents, AnchoragesAndMarinas, Charts, Caching, Performance, Limitations, Testing |
+| route.py | Timing, Checks, Report, Routing, Weather, TidesAndCurrents, AnchoragesAndMarinas, Charts, NoticesToMariners, Caching, Performance, Limitations, Testing |
 | pathfinder.py | Routing, Caching, Performance, Limitations, Testing |
 | depth.py | Charts, Routing, Checks, Caching, Testing |
 | chs.py | Charts, Routing, Caching, Checks, Performance, Report, Testing |
@@ -51,7 +52,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | boat.py, polar.py | Boat, Timing, Testing |
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |
-| notices.py | Report, Caching, Limitations, Testing |
+| notices.py | NoticesToMariners, Report, Caching, Limitations, Testing |
 | common.py, services.py, prime.py | Caching, Performance, and the files of the tools that call them |
 
 ## Units
