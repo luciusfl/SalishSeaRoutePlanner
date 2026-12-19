@@ -22,6 +22,10 @@ from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, forecast_j
                      prediction_json, register, stored_json, stored_old, utf8_console)
 
 
+_WIND_DOWN = ("No plan: Open-Meteo, the wind forecast service and the planner's only source of wind, did not "
+              "answer ({why}). Without the wind the passage can't be timed. Plan again once it answers.")
+
+
 class OpenMeteo(Service):
     """Open-Meteo, the wind models (HRRR, RRFS, GFS). Its free allowance is per minute, hour and day,
     in calls: each point of a request counts as one, a forecast of more than 2 weeks as more (16
@@ -41,15 +45,18 @@ class OpenMeteo(Service):
     def forecast(self, url: str, params: dict):
         """The forecast answer (kept 30 min, common.forecast_json). Refused (429) after its own
         tries: a minute's allowance clears in 60 s, so wait once; refused again, or the count shows
-        the allowance used up, the run stops with a plain message."""
+        the allowance used up, the run stops with a plain message. Not answering (down, an error page):
+        the run stops with a plain message too, as it is the planner's only wind source."""
         try:
             return forecast_json(url, params)
         except QuotaUsed as ex:
-            raise RuntimeError("Open-Meteo, the wind forecast service: this computer's free allowance of requests "
-                               f"is used up for now. Plan again after {ex.free_at}.") from ex
+            raise SystemExit("Open-Meteo, the wind forecast service: this computer's free allowance of requests "
+                             f"is used up for now. Plan again after {ex.free_at}.") from ex
         except urllib.error.HTTPError as ex:
             if ex.code != 429:
-                raise
+                raise SystemExit(_WIND_DOWN.format(why=f"HTTP {ex.code}")) from ex
+        except (RuntimeError, OSError, ValueError) as ex:
+            raise SystemExit(_WIND_DOWN.format(why=str(ex).split(":")[-1].strip() or type(ex).__name__)) from ex
         import sys
         print("Open-Meteo: too many requests; waiting 60 s once", file=sys.stderr)
         time.sleep(60)
@@ -57,8 +64,8 @@ class OpenMeteo(Service):
             return forecast_json(url, params, retries=1)      # its own last try, after the minute's wait
         except urllib.error.HTTPError as ex2:
             if ex2.code != 429:
-                raise
-            raise RuntimeError("Open-Meteo, the wind forecast service, refuses more requests from this "
+                raise SystemExit(_WIND_DOWN.format(why=f"HTTP {ex2.code}")) from ex2
+            raise SystemExit("Open-Meteo, the wind forecast service, refuses more requests from this "
                                "computer today (its free allowance: 5,000 calls an hour, 10,000 a day). "
                                "Plan again in an hour, or tomorrow.") from ex2
 

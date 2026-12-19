@@ -1,6 +1,6 @@
 # Salish Sea Route Planner
 
-A new way of planning a passage. Instead of filling in forms and comparing tide tables, forecasts and charts, you talk to the planner in plain words. An AI assistant (an LLM, such as Claude) ties together everything that goes into a passage plan: your boat, the route, the wind, the tidal currents, the tidal gates, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never will complain. You ask for what you want, and you can steer it in any direction. For example:
+A new way of planning a passage. Instead of filling in forms and comparing tide tables, forecasts and charts, you talk to the planner in plain words. An AI assistant (an LLM, such as Claude) ties together everything that goes into a passage plan: your boat, the route, the wind, the tidal currents, the tidal gates, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never will complain. The intended audience are cruisers, not racers. You ask for what you want, and you can steer it in any direction. For example:
 
 > Plan a trip from Sidney to Nanaimo for tomorrow. Recommend best departure time.
 

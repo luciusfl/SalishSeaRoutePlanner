@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from .common import (utf8_console, CACHE_DIR, KN_PER_MS, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
+from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, KN_PER_MS, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
                      local_str, nearest, now_utc, parse_time, prediction_json)
 
 THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
@@ -295,10 +295,13 @@ def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Curren
     """SSCOFS surface current for many (lat, lon, time) at once. None where SSCOFS has no data."""
     try:
         cycles = _cycles_newest_first()
+        if not cycles:
+            raise RuntimeError("its list of forecast runs did not answer")
         grid()
     except Exception as ex:                    # no SSCOFS at all: every point takes the stations
+        if "mesh" not in SSCOFS_FAILED:        # once per run
+            print(f"SSCOFS not reached ({str(ex)[:100]}): the current station predictions are used", file=sys.stderr)
         SSCOFS_FAILED.add("mesh")
-        print(f"SSCOFS not reached ({str(ex)[:100]}): the current station predictions are used", file=sys.stderr)
         return [None] * len(queries)
     plan = []                                   # per query: (elem, [(url, weight)], cycle) or None
     wanted: dict[str, set[int]] = {}
@@ -399,9 +402,13 @@ def _noaa_series(sid: str, block: int) -> list[tuple[datetime, float, float, flo
     key = (sid, block)
     if key not in _station_cache:
         start = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
-        d = prediction_json(NOAA_DATA, {"station": sid, "product": "currents_predictions", "time_zone": "gmt",
-                                  "units": "english", "format": "json", "interval": "30",
-                                  "begin_date": start.strftime("%Y%m%d 00:00"), "range": str(24 * BLOCK_DAYS + 1)})
+        try:
+            d = prediction_json(NOAA_DATA, {"station": sid, "product": "currents_predictions", "time_zone": "gmt",
+                                      "units": "english", "format": "json", "interval": "30",
+                                      "begin_date": start.strftime("%Y%m%d 00:00"), "range": str(24 * BLOCK_DAYS + 1)})
+        except SERVER_DOWN:                    # the server down: no prediction there (SSCOFS kept, or no current)
+            data_missing("the tidal current predictions of the NOAA stations", NOAA_DATA)
+            d = {}
         rows = []
         cp = (d.get("current_predictions") or {}).get("cp", [])
         # some stations publish no table, only a remark (e.g. PUG1504 "Currents are weak and variable")
@@ -422,8 +429,12 @@ def _chs_series(sid: str, block: int) -> list[tuple[datetime, float, float]]:
         start = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
         rng = {"from": start.strftime("%Y-%m-%dT00:00:00Z"),
                "to": (start + timedelta(hours=24 * BLOCK_DAYS + 1)).strftime("%Y-%m-%dT%H:00:00Z")}
-        spd = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcsp1", **rng})
-        drc = {r["eventDate"]: r["value"] for r in prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcdp1", **rng})}
+        try:
+            spd = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcsp1", **rng})
+            drc = {r["eventDate"]: r["value"] for r in prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wcdp1", **rng})}
+        except SERVER_DOWN:
+            data_missing("the tidal current predictions of the CHS stations", CHS_API)
+            spd, drc = [], {}
         rows = []
         for r in spd:
             if r["eventDate"] in drc:

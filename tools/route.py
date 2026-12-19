@@ -1866,6 +1866,7 @@ def main() -> None:
         notes.append(mn)
     notes += [n for n in common.STALE_NOTES if n not in notes]   # cached families due for a refresh by hand
     warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
+    warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, se, marine, bridges, gates, win, mar,
                  show_legs=a.legs))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses

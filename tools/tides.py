@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .common import (utf8_console, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
+from .common import (utf8_console, SERVER_DOWN, data_missing, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
 from .services import COOPS
 from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
@@ -67,16 +67,26 @@ _hilo: dict[tuple[str, str], list[tuple[datetime, float]]] = {}
 
 def _noaa(sid: str, day: datetime, interval: str) -> list[tuple[datetime, float]]:
     """Predictions in ft above MLLW for 48 h (asked again on a spurious "No Predictions": services.CoopsApi)."""
-    d = COOPS.predictions(NOAA_DATA, {"station": sid, "product": "predictions", "datum": "MLLW", "time_zone": "gmt",
-                                      "units": "english", "format": "json", "interval": interval,
-                                      "begin_date": day.strftime("%Y%m%d %H:%M"), "range": "48"}, f"NOAA station {sid}")
+    try:
+        d = COOPS.predictions(NOAA_DATA, {"station": sid, "product": "predictions", "datum": "MLLW", "time_zone": "gmt",
+                                          "units": "english", "format": "json", "interval": interval,
+                                          "begin_date": day.strftime("%Y%m%d %H:%M"), "range": "48"}, f"NOAA station {sid}")
+    except LookupError:
+        raise
+    except SERVER_DOWN as ex:              # the server down: this station skipped (tide_at), and a warning
+        data_missing("the tide predictions of the NOAA stations", NOAA_DATA)
+        raise LookupError(str(ex)) from ex
     return [(datetime.strptime(r["t"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC), float(r["v"])) for r in d["predictions"]]
 
 
 def _chs(sid: str, day: datetime, code: str) -> list[tuple[datetime, float]]:
-    rows = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": code,
-                                                "from": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                                "to": (day + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    try:
+        rows = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": code,
+                                                    "from": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                    "to": (day + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    except SERVER_DOWN as ex:
+        data_missing("the tide predictions of the CHS stations", CHS_API)
+        raise LookupError(str(ex)) from ex
     return [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), float(r["value"]) * FT_PER_M) for r in rows]
 
 

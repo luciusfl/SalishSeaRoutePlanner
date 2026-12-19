@@ -546,6 +546,28 @@ def stale_used(what: str, fetched: float | None, server: str) -> None:
               file=sys.stderr)
 
 
+_missing: dict[str, str] = {}   # what -> server: data a server did not give, the plan made without it
+SERVER_DOWN = (RuntimeError, OSError, ValueError)   # a request that got no usable answer (urllib errors are OSError)
+
+
+def data_missing(what: str, url: str) -> None:
+    """A server did not answer for data the plan can go on without (station predictions): one warning
+    per kind (missing_warnings), one console line."""
+    server = service(urllib.parse.urlsplit(url).hostname or "").name.split(" (")[0]
+    with _cycle_lock:
+        first = what not in _missing
+        _missing.setdefault(what, server)
+    if first:
+        print(f"{server} did not answer: {what} left out of this plan", file=sys.stderr)
+
+
+def missing_warnings() -> list[str]:
+    """For the plan's warnings: each kind of data left out because its server did not answer."""
+    return [f"Data missing: {what} could not be fetched, as the {server} did not answer, so this plan was made "
+            f"without them and what depends on them is left out or less exact. Plan again once it answers."
+            for what, server in sorted(_missing.items())]
+
+
 def stale_warnings() -> list[str]:
     """For the plan's warnings: each kind of kept data used past its refresh, with when it was fetched."""
     out = []
