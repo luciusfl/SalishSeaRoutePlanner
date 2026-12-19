@@ -37,7 +37,9 @@ US_SKIP = {"lightList", "buoys", "change", "changeProp", "changeAdvNot", "discFe
            "tmpChangeCor", "spaceOps", "tessAdv"}
 SKIP_TEXT = re.compile(r"Regatta|\(Race\)|Voluntary Slowdown|Quiet Sound|scientific|subsurface (mooring|instrument)", re.I)
 RESTORED = re.compile(r"operating properly|restored|re-established|returned to (its )?(advertised|charted) position|"
-                      r"has been fitted|new name|renamed|relit|repaired|^\s*Light changed from", re.I)
+                      r"has been fitted|new name|renamed|relit|repaired", re.I)
+CHANGED = re.compile(r"\bLight changed (from|to)\b", re.I)      # a lasting change of the light or its structure
+OUT = re.compile(r"unlit|extinguished|inoperative|out of service|not operating|off station|missing", re.I)   # ... unless it is out
 CA_SKIP_CAT = re.compile(r"Scientific", re.I)
 LIGHT_FAULT = re.compile(r"EXT|UNLIT|TRLB|\bOUT\b|DIM|Light Unlit|unlit|extinguished", re.I)
 NOT_LIGHT_ONLY = re.compile(r"MISSING|OFF STA|DMGD|STRUCT|off position|missing|damaged", re.I)
@@ -218,7 +220,7 @@ def along_route(points: list[tuple[float, float, datetime]], us: bool = True, ca
         if (it["begin"] and it["begin"] > t) or (it["end"] and it["end"] < t):
             continue
         text = f"{it['title']} {it['what']} {it['desc'][:300]}"
-        if SKIP_TEXT.search(text) or RESTORED.search(f"{it['what']} {it['desc'][:300]}") or CA_SKIP_CAT.search(it.get("cat", "")):
+        if SKIP_TEXT.search(text) or RESTORED.search(f"{it['what']} {it['desc'][:300]}") or (CHANGED.search(it['desc'][:300]) and not OUT.search(it['desc'][:300])) or CA_SKIP_CAT.search(it.get("cat", "")):
             continue
         light_only = LIGHT_FAULT.search(it["what"]) and not NOT_LIGHT_ONLY.search(it["what"])
         if light_only and not _dark(pt[0], pt[1], t):
