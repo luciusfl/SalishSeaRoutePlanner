@@ -42,7 +42,7 @@
   },
   "chs_land/": {
    "oldest": "2026-12-17T05:45:24+00:00",
-   "newest": "2026-12-17T06:48:05+00:00",
+   "newest": "2026-12-19T20:17:32+00:00",
    "refresh_days": 365,
    "refresh": "fetched again together by python -m tools.chs --build (about 8 min); a plan notes when it is due",
    "source": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): land and chart coverage of the Canadian charts"
