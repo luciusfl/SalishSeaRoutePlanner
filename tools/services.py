@@ -232,6 +232,7 @@ class NwsPoint(Service):
     tries = 1          # the NWS asks for retries a minute apart, longer than a plan waits
     MAX_FAILS = 3
     BUDGET_S = 60.0
+    watched = True     # a failure is logged in SERVICE_LOG with its reason, to tell a timeout from a refusal
     fails = 0
     deadline: float | None = None
     _lock = threading.Lock()

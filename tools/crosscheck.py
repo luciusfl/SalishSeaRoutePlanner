@@ -33,7 +33,7 @@ import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
-from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes
+from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes, SLOWDOWN
 from .services import NWS_POINT as NWS
 
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"
@@ -104,7 +104,7 @@ def nws_point(lat: float, lon: float) -> dict[datetime, tuple]:
         return out                             # the site is down or slow: not asked again (not stored)
     try:
         r = ET.fromstring(forecast_bytes(NWS_POINT, {"lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "FcstType": "digitalDWML"},
-                                         timeout=NWS_TIMEOUT_S, ok=_is_dwml))
+                                         timeout=NWS_TIMEOUT_S * SLOWDOWN, ok=_is_dwml))
         times = [datetime.fromisoformat(x.text).astimezone(UTC) for x in r.find(".//time-layout").findall("start-valid-time")]
 
         def vals(path):
