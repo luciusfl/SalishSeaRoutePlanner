@@ -21,8 +21,8 @@
    "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
   },
   "bridges.json": {
-   "oldest": "2026-12-19T18:14:08+00:00",
-   "newest": "2026-12-19T18:14:08+00:00",
+   "oldest": "2026-12-19T20:05:01+00:00",
+   "newest": "2026-12-19T20:05:01+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
    "refresh_days": 365
@@ -135,8 +135,8 @@
    "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
   },
   "passes.json": {
-   "oldest": "2026-12-19T18:14:08+00:00",
-   "newest": "2026-12-19T18:14:08+00:00",
+   "oldest": "2026-12-19T20:05:01+00:00",
+   "newest": "2026-12-19T20:05:01+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
    "refresh_days": 365
@@ -147,6 +147,13 @@
    "refresh": "checked yearly against the CHS listing (a new edition has a new address); read again when it changed",
    "refresh_days": 365,
    "source": "CHS Sailing Directions PAC 201, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"
+  },
+  "sailingdirections_pac202.json": {
+   "oldest": "2026-12-19T20:04:37+00:00",
+   "newest": "2026-12-19T20:04:44+00:00",
+   "refresh_days": 365,
+   "refresh": "checked yearly against the CHS listing (a new edition has a new address); read again when it changed",
+   "source": "CHS Sailing Directions PAC 202, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"
   },
   "sscofs_grid.npz": {
    "oldest": "2026-12-15T23:37:08+00:00",

@@ -1,14 +1,15 @@
 """Anchorages from the US Coast Pilot and the Canadian Sailing Directions, with shelter by wind
 direction, for the trip plan.
 
-Sources: US Coast Pilot 10, chapters 7 and 8 (US waters), and CHS Sailing Directions PAC 201,
-Juan de Fuca Strait and Strait of Georgia (Canadian waters, Juan de Fuca to Desolation Sound). The
-PDFs are downloaded from NOAA and the CHS into .cache/pilots/ (local only, not in git) and read into
-numbered paragraphs, cached in .cache/coastpilot/<chapter>.json and .cache/sailingdirections_pac201.json
-(in git). The text is checked against the source monthly (Coast Pilot: each chapter's size and date on
-NOAA's server; NOAA posts updates weekly) and yearly (PAC 201: the address on the CHS listing, which
-changes with each edition); a PDF is downloaded only when its text has to be read again. Chapter ids:
-"7", "8", "PAC201-1" ... "PAC201-10".
+Sources: US Coast Pilot 10, chapters 7 and 8 (US waters), and the CHS Sailing Directions PAC 201,
+Juan de Fuca Strait and Strait of Georgia (Canadian waters, Juan de Fuca to Desolation Sound), and
+PAC 202, Discovery Passage to Queen Charlotte Strait and West Coast of Vancouver Island. The PDFs are
+downloaded from NOAA and the CHS into .cache/pilots/ (local only, not in git) and read into numbered
+paragraphs, cached in .cache/coastpilot/<chapter>.json and .cache/sailingdirections_pac201.json and
+_pac202.json (in git). The text is checked against the source monthly (Coast Pilot: each chapter's
+size and date on NOAA's server; NOAA posts updates weekly) and yearly (the Sailing Directions: the
+address on the CHS listing, which changes with each edition); a PDF is downloaded only when its text
+has to be read again. Chapter ids: "7", "8", "PAC201-1" ... "PAC201-10", "PAC202-1" ...
 
 Data: .cache/anchorages.json (kept in git; anchorages rarely change, refresh about once a year or
 with a new Coast Pilot or Sailing Directions edition).
@@ -79,7 +80,20 @@ CP_CHAPTERS = ("7", "8")
 CP_URL = "https://nauticalcharts.noaa.gov/publications/coast-pilot/files/cp10/CPB10_C{0:0>2}_WEB.pdf"
 # CHS Sailing Directions: the listing links the current PDF of each volume; a new edition, a new address
 SD_LIST = "https://charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"
-SD_LINK = r"https://waves-vagues\.dfo-mpo\.gc\.ca/library-bibliotheque/chs-shc-PAC201-eng-\d{6}-\d+\.pdf"
+SD_LINK = r"https://waves-vagues\.dfo-mpo\.gc\.ca/library-bibliotheque/chs-shc-{vol}-eng-\d{{6}}-\d+\.pdf"
+# the volumes read, with the title of their running header: PAC 201 to Desolation Sound, PAC 202 from
+# Discovery Passage on (the Discovery Islands, Johnstone and Queen Charlotte Straits, the west coast)
+SD_VOLUMES = {"PAC201": "Juan de Fuca Strait and Strait of Georgia",
+              "PAC202": "Discovery Passage to Queen Charlotte Strait and West Coast of Vancouver Island"}
+
+
+def sd_name(vol: str) -> str:
+    """ "PAC201" -> "PAC 201", as the book is cited."""
+    return f"{vol[:3]} {vol[3:]}"
+
+
+def sd_family(vol: str) -> str:
+    return f"sailingdirections_{vol.lower()}.json"
 CHECK_SOURCES = False   # --build: check the text against NOAA and the CHS now, whatever its age
 _checked: set[str] = set()
 KEYWORDS = r"anchor|shelter|protect(ed|ion) from|refuge"
@@ -193,35 +207,36 @@ def coast_pilot(chapter: str) -> dict:
     return d
 
 
-def sailing_directions() -> dict:
-    """{"edition", "url", "chapters": {"1": [{"n", "page", "text"}], ...}} of the CHS Sailing
-    Directions PAC 201, cached in .cache/sailingdirections_pac201.json (in git). Checked against the
-    CHS listing when the text is more than a year old or with --build: a new edition has a new address,
-    and is then downloaded (about 90 MB, into .cache/pilots/) and read. If the CHS can't be reached,
-    the text kept is used."""
+def sailing_directions(vol: str = "PAC201") -> dict:
+    """{"edition", "url", "chapters": {"1": [{"n", "page", "text"}], ...}} of a volume of the CHS
+    Sailing Directions (SD_VOLUMES: PAC 201, PAC 202), cached in .cache/sailingdirections_<vol>.json
+    (in git). Checked against the CHS listing when the text is more than a year old or with --build:
+    a new edition has a new address, and is then downloaded (PAC 201 about 90 MB, PAC 202 about 34 MB,
+    into .cache/pilots/) and read. If the CHS can't be reached, the text kept is used."""
     from .common import _now_iso, family_due, http_bytes, record_family
-    cache = CACHE_DIR / "sailingdirections_pac201.json"
+    fam, name = sd_family(vol), sd_name(vol)
+    cache = CACHE_DIR / fam
     d = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else None
-    if d and not ((CHECK_SOURCES or family_due("sailingdirections_pac201.json")) and "sd" not in _checked):
+    if d and not ((CHECK_SOURCES or family_due(fam)) and "sd" + vol not in _checked):
         return d
-    _checked.add("sd")
+    _checked.add("sd" + vol)
     started = _now_iso()
     try:
         page = http_bytes(SD_LIST, timeout=60).decode("utf-8", "replace")
-        m = re.search(SD_LINK, page)
+        m = re.search(SD_LINK.format(vol=vol), page)
         if not m:
-            raise RuntimeError(f"no PAC 201 link on {SD_LIST}")
+            raise RuntimeError(f"no {name} link on {SD_LIST}")
         url = m.group(0)
         if d and d.get("url") == url:
-            record_family("sailingdirections_pac201.json", started)
+            record_family(fam, started)
             return d
         pdf = _download(url)
-        for old in PILOTS.glob("chs-shc-PAC201-*.pdf"):     # a former edition: its text is replaced now
+        for old in PILOTS.glob(f"chs-shc-{vol}-*.pdf"):     # a former edition: its text is replaced now
             if old != pdf:
                 old.unlink()
     except Exception as ex:
         if d:
-            print(f"Sailing Directions PAC 201 not checked ({str(ex)[:80]}): the text kept is used", file=sys.stderr)
+            print(f"Sailing Directions {name} not checked ({str(ex)[:80]}): the text kept is used", file=sys.stderr)
             return d
         raise
     key = url
@@ -240,7 +255,7 @@ def sailing_directions() -> dict:
 
     reader = PdfReader(str(pdf))
     edition = (re.search(r"\b(20\d\d/\d\d)\b", reader.pages[0].extract_text() or "") or [None, None])[1]
-    title = "PAC 201: Juan de Fuca Strait and Strait of Georgia"
+    title = f"{name}: {SD_VOLUMES[vol]}"
     head = re.compile(rf"^(?:(\d+)-(\d+)\s+)?{title}(?:\s+(\d+)-(\d+))?\s*$")
     texts: dict[str, list[tuple[str, str]]] = {}         # chapter -> [(page label, text of the page)]
     for page in reader.pages:
@@ -291,32 +306,33 @@ def sailing_directions() -> dict:
         chapters[ch] = paras
     d = {"key": key, "edition": edition, "pdf": pdf.name, "url": url, "chapters": chapters}
     cache.write_text(json.dumps(d, ensure_ascii=False, indent=0), encoding="utf-8")
-    record_family("sailingdirections_pac201.json", started)
+    record_family(fam, started)
     return d
 
 
 def chapter_ids() -> list[str]:
-    """Every chapter the anchorage records can quote: "7", "8" (US Coast Pilot 10) and "PAC201-1" …
-    "PAC201-10" (CHS Sailing Directions)."""
-    return list(CP_CHAPTERS) + [f"PAC201-{c}" for c in sailing_directions()["chapters"]]
+    """Every chapter the anchorage records can quote: "7", "8" (US Coast Pilot 10), "PAC201-1" …
+    "PAC201-10" and "PAC202-1" … (CHS Sailing Directions)."""
+    return list(CP_CHAPTERS) + [f"{v}-{c}" for v in SD_VOLUMES for c in sailing_directions(v)["chapters"]]
 
 
 def paragraphs(chapter: str) -> tuple[list[dict], str | None]:
     """(paragraphs, edition) of one chapter id (see chapter_ids)."""
-    if chapter.startswith("PAC201-"):
-        sd = sailing_directions()
-        return sd["chapters"].get(chapter.split("-", 1)[1], []), sd["edition"]
+    if chapter.startswith("PAC"):
+        vol, c = chapter.split("-", 1)
+        sd = sailing_directions(vol)
+        return sd["chapters"].get(c, []), sd["edition"]
     cp = coast_pilot(chapter)
     return cp["paragraphs"], cp["edition"]
 
 
 def source_label(src: dict, page=None) -> str:
     """How a record's source is cited in the plan: "Coast Pilot ch 7 (58), p. 12" or
-    "PAC 201 ch 6 (718), p. 6-66"."""
+    "PAC 201 ch 6 (718), p. 6-66" (PAC 202 likewise)."""
     ch = src.get("chapter")
     if not ch:                                     # a park's buoys: its owner's list
         return src.get("doc", "")
-    doc = "PAC 201 ch " + ch.split("-", 1)[1] if ch.startswith("PAC201-") else f"Coast Pilot ch {ch}"
+    doc = f"{sd_name(ch.split('-', 1)[0])} ch {ch.split('-', 1)[1]}" if ch.startswith("PAC") else f"Coast Pilot ch {ch}"
     return f"{doc} ({src['para']})" + (f", p. {page}" if page else "")
 
 
@@ -329,7 +345,7 @@ def _doc(r: dict) -> str:
 
 
 def find_paragraphs(pattern: str = KEYWORDS, which: str = "all") -> list[dict]:
-    """Paragraphs matching pattern; which = "all", "us" (Coast Pilot) or "ca" (PAC 201)."""
+    """Paragraphs matching pattern; which = "all", "us" (Coast Pilot) or "ca" (the Sailing Directions)."""
     out = []
     for ch in chapter_ids():
         if which == "us" and ch.startswith("PAC") or which == "ca" and not ch.startswith("PAC"):
@@ -1114,8 +1130,8 @@ def _pilot_note() -> None:
     """A note for the plan when the Coast Pilot or Sailing Directions text is due for its check
     (monthly, yearly): the anchorages were taken from it as it is."""
     from .common import STALE_NOTES, family_due, fetched_at
-    for fam, what, f in (("coastpilot/", "Coast Pilot", CACHE_DIR / "coastpilot" / "7.json"),
-                         ("sailingdirections_pac201.json", "Sailing Directions PAC 201", CACHE_DIR / "sailingdirections_pac201.json")):
+    for fam, what, f in [("coastpilot/", "Coast Pilot", CACHE_DIR / "coastpilot" / "7.json")] + [
+            (sd_family(v), f"Sailing Directions {sd_name(v)}", CACHE_DIR / sd_family(v)) for v in SD_VOLUMES]:
         if family_due(fam):
             t = fetched_at(f)
             when = datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "long ago"
@@ -1232,7 +1248,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--extract", action="store_true", help="print Coast Pilot and Sailing Directions paragraphs about anchoring")
     ap.add_argument("--grep", default=KEYWORDS, help="regular expression for --extract")
-    ap.add_argument("--which", choices=("all", "us", "ca"), default="all", help="--extract: Coast Pilot (us), PAC 201 (ca) or both")
+    ap.add_argument("--which", choices=("all", "us", "ca"), default="all", help="--extract: Coast Pilot (us), the Sailing Directions (ca) or both")
     ap.add_argument("--build", action="store_true", help="check records, add chart cross-check, depth and fetch")
     ap.add_argument("--check-sources", action="store_true",
                     help="check the Coast Pilot and Sailing Directions text against NOAA and the CHS now; "
@@ -1252,8 +1268,8 @@ def main() -> None:
     if a.check_sources:
         for ch in chapter_ids():
             ps, ed = paragraphs(ch)
-            if not ch.startswith("PAC201-") or ch == "PAC201-1":
-                print(f"{'PAC 201' if ch.startswith('PAC201') else 'Coast Pilot ch ' + ch}: edition {ed}")
+            if not ch.startswith("PAC") or ch.endswith("-1"):
+                print(f"{sd_name(ch.split('-')[0]) if ch.startswith('PAC') else 'Coast Pilot ch ' + ch}: edition {ed}")
     if a.extract:
         for p in find_paragraphs(a.grep, a.which):
             print(f"[{source_label({'chapter': p['chapter'], 'para': p['n']}, p['page'])}] {p['text']}\n")

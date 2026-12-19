@@ -656,7 +656,7 @@ def opening_remark(r: dict, rec: dict | None) -> str:
     if rec.get("note"):
         sentences.append(rec["note"])
     s = rec["sources"][0]
-    where = (f"PAC 201, chapter {s['chapter'].split('-')[-1]}, paragraph {s['para']}" if s["doc"].startswith("PAC")
+    where = (f"{s['doc']}, chapter {s['chapter'].split('-')[-1]}, paragraph {s['para']}" if s["doc"].startswith("PAC")
              else f"Coast Pilot 7, chapter {s['chapter']}, paragraph {s['para']}")
     return f"{label}, {r['leg']}: " + " ".join(x[0].upper() + x[1:] + "." for x in sentences) + f" ({where})"
 
@@ -1050,7 +1050,7 @@ def _quotes(cautions: list[dict]) -> str:
     for (doc, ch), ns in refs.items():
         ns = sorted(set(ns))
         num = f"¶{ns[0]}" if len(ns) == 1 else f"¶{ns[0]}–{ns[-1]}" if ns[-1] - ns[0] == len(ns) - 1 else "¶" + ", ".join(map(str, ns))
-        where.append(f"{'PAC 201' if doc.startswith('PAC') else 'Coast Pilot 7'}, chapter {ch.split('-')[-1]}, {num}")
+        where.append(f"{doc if doc.startswith('PAC') else 'Coast Pilot 7'}, chapter {ch.split('-')[-1]}, {num}")
     return (own + " " if own else "") + f"{text} ({'; '.join(where)})"
 
 
