@@ -56,8 +56,11 @@ STATIC_W = 1200             # static picture: width in px (the page width when p
 STATIC_MAX_H = 4 * STATIC_W  # ...and at most this high (a long north-south route)
 STATIC_SLICE_H = 1450        # printed in slices of this height: one letter page each at full width (+ caption)
 STATIC_PAD_NM = 0.8          # static picture: margin around the track and arrows
-DETAIL_M_PER_PX = 25         # atlas detail pages: ground m per px (a page about 16 x 20 nm, labels readable)
-ATLAS_FROM = 1.25            # one picture while the route fits at up to this times DETAIL_M_PER_PX, else an atlas
+DETAIL_M_PER_PX = 25         # atlas map pages: at most this many ground m per px (a page about 16 x 19 nm)
+ATLAS_PAGES = 4              # a shorter route's atlas: zoomed in as far as covers its track in this many map pages
+MIN_M_PER_PX = 5             # ...but no closer than this (a page about 3.2 x 3.9 nm)
+ONE_PICTURE_NM = 10          # start to end closer than this in a straight line: one picture, no atlas
+ATLAS_FROM = 1.25            # ...while the route fits at up to this times DETAIL_M_PER_PX
 LEADER_PX = 55             # a waypoint label sits this far from its point, toward land, with a line to it
 TRACK = "#1f5fd6"            # sailed track and waypoints: the ETA blue (charts draw many lines in magenta)
 ACCENT = "#1f5fd6"           # ETA and the PDF button: readable on white (5.7:1) and on the dark theme (3.3:1, large text)
@@ -547,9 +550,23 @@ def _jpeg(img) -> tuple[str, int, int]:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), img.width, img.height
 
 
-def _atlas_pages(data: dict) -> list[tuple[float, float, float, float]]:
-    """Detail pages along the sailed track, in passage order: Web Mercator boxes of STATIC_W x
-    STATIC_SLICE_H px at DETAIL_M_PER_PX. Each takes as much of the track as fits inside its
+def _atlas_scale(data: dict) -> float:
+    """Ground m per px of the atlas map pages: the closest zoom (down to MIN_M_PER_PX) at which the
+    track takes no more than ATLAS_PAGES pages; a longer route keeps DETAIL_M_PER_PX, with more pages."""
+    if len(_atlas_pages(data, DETAIL_M_PER_PX)) > ATLAS_PAGES:
+        return DETAIL_M_PER_PX
+    lo, hi = MIN_M_PER_PX, DETAIL_M_PER_PX           # pages(hi) <= ATLAS_PAGES; find the smallest such scale
+    if len(_atlas_pages(data, lo)) <= ATLAS_PAGES:
+        return lo
+    for _ in range(12):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if len(_atlas_pages(data, mid)) <= ATLAS_PAGES else (mid, hi)
+    return hi
+
+
+def _atlas_pages(data: dict, m_per_px: float = DETAIL_M_PER_PX) -> list[tuple[float, float, float, float]]:
+    """Map pages along the sailed track, in passage order: Web Mercator boxes of STATIC_W x
+    STATIC_SLICE_H px at m_per_px ground m per px. Each takes as much of the track as fits inside its
     margin, centred on that stretch; the next starts where it ends, so the pages overlap there."""
     pts = []
     tr = data["track"]
@@ -562,7 +579,7 @@ def _atlas_pages(data: dict) -> list[tuple[float, float, float, float]]:
     pages, i = [], 0
     while True:
         k = 1 / math.cos(math.radians(pts[i][0]))           # ground m -> Mercator m at this latitude
-        pw, ph = STATIC_W * DETAIL_M_PER_PX * k, STATIC_SLICE_H * DETAIL_M_PER_PX * k
+        pw, ph = STATIC_W * m_per_px * k, STATIC_SLICE_H * m_per_px * k
         uw, uh = pw - 2 * pad * k, ph - 2 * pad * k
         x0 = x1 = xy[i][0]
         y0 = y1 = xy[i][1]
@@ -583,10 +600,12 @@ def _atlas_pages(data: dict) -> list[tuple[float, float, float, float]]:
 def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | None:
     """The map as JPEG pictures [(data URI, width, height)], one printed page each: chart, sailed
     track, waypoints with times, hourly marks, current and wind arrows (thinned to stay readable).
-    A route that fits at about DETAIL_M_PER_PX gets one picture STATIC_W wide (cut into
-    STATIC_SLICE_H slices when tall). A longer one gets an atlas: an overview page with the
-    outline and number of every detail page, then the detail pages along the track in passage
-    order, each at DETAIL_M_PER_PX with its own chart image. None without Pillow."""
+    A route whose start and end are less than ONE_PICTURE_NM apart and that fits at about
+    DETAIL_M_PER_PX gets one picture STATIC_W wide (cut into STATIC_SLICE_H slices when tall).
+    Any other gets an atlas: an overview page with the outline and number of every map page, then
+    the map pages along the track in passage order, each with its own chart image, at the closest
+    zoom that covers the track in ATLAS_PAGES pages (_atlas_scale; a long route at DETAIL_M_PER_PX,
+    in more pages). None without Pillow."""
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -618,7 +637,8 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
            min(W, round((cx1 - X0) / res)), min(H, round((Y1 - cy0) / res)))
     cos = math.cos(math.radians((lat0 + lat1) / 2))
     ground_px = max((cx1 - cx0) / STATIC_W, (cy1 - cy0) / STATIC_MAX_H) * cos   # ground m per px, one picture
-    atlas = ground_px > DETAIL_M_PER_PX * ATLAS_FROM
+    (sa, so), (ea, eo) = data["track"][0], data["track"][-1]
+    atlas = ground_px > DETAIL_M_PER_PX * ATLAS_FROM or distance_m(sa, so, ea, eo) >= ONE_PICTURE_NM * M_PER_NM
     static_image.atlas = atlas
 
     img = chart.crop(box)
@@ -637,7 +657,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
                 for i in range(n)]
 
     # overview: the route's box widened to the page's shape, so it fills one printed page
-    pages = _atlas_pages(data)
+    pages = _atlas_pages(data, _atlas_scale(data))
     ox0, oy0 = min([cx0] + [p[0] for p in pages]), min([cy0] + [p[1] for p in pages])
     ox1, oy1 = max([cx1] + [p[2] for p in pages]), max([cy1] + [p[3] for p in pages])
     pad = 0.02 * max(ox1 - ox0, oy1 - oy0)
