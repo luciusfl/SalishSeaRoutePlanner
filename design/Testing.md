@@ -247,3 +247,7 @@ python -m tools.route --find --depart "<tomorrow> 08:00" "48.0625,-123.0408,John
 ```
 
 When a tool changes, re-run its checks and update this section.
+
+**Shelter distance by rating, near the destination kept**, 2026-12-19: Shilshole → Fort Worden (Sun 20 Dec) and Fort Worden → Echo Bay (Mon 21 Dec, `--motor-sog 2`) planned again with great 4 nm, good 3 nm, acceptable 2 nm by water (route.py `SHELTER_MAX_NM`) and without the "closer than the rest of the route" rule. Day 1: Appletree Cove and Port Townsend off the town (1.7 nm off Point Hudson, Fort Worden 1.3 nm on) offered, both acceptable; Fort Flagler buoys (acceptable, 2.2 nm) and Fort Townsend buoys (good, 3.7 nm) listed as not offered for distance; Port Madison (great, 3.9 nm off, 3.4 nm back to Shilshole) left out by the departure rule; Fort Worden itself (within 0.3 nm of the end, `AT_END_NM`) not listed. Day 2: 13 offered, from Aleck Bay to the Sucia buoys round Echo Bay; Echo Bay itself not listed; Ship Harbor (good, 3.6 nm) not offered for distance.
+
+**Cross-current timed** (`over_ground`), 2026-12-19: SOG = √(VMG² − cross²) + along, checked on single values (6 kn with 1 kn across 5.92 kn, 2 kn 5.66, 5 kn with 3 kn across 4.0, 4 kn with 4 kn across the 0.2 kn floor; along only 7.0 and 3.0 for 5 ± 2) and on saved routes timed both ways on the same forecast: Shilshole → Port Townsend (the sample route, Sun 20 Dec, at most 1.1 kn across) 349.6 → 350.2 min, +0.6 min; Fort Worden → Echo Bay (Mon 21 Dec, `--motor-sog 2`, at most 0.8 kn across) +1.0 min, all of it in Rosario Strait.

@@ -1150,21 +1150,25 @@ def _pilot_note() -> None:
                 STALE_NOTES.append(note)
 
 
+AT_END_NM = 0.3   # an anchorage this near the destination is the destination itself: not listed
+
+
 def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 5, hours: int = 12,
                 speed_kn: float = 5.0, include_shallow: bool = False) -> list[dict]:
     """Anchorages within radius_nm of the track by water (land in between is gone around, see
-    water_distance), and closer by water than both the rest of the route to the destination and
-    the way back along the track to the departure point, from where the boat would turn off (else
-    carrying on, or going back, is shorter: so none near either end is offered). Arrival = time at
-    the turn-off + distance by water at speed_kn; rated for the hours after arrival. points: the
-    track in order, the first one the departure point, the last one the destination."""
+    water_distance), and closer by water than the way back along the track to the departure point,
+    from where the boat would turn off (else going back is shorter: so none near the start is
+    offered). Those near the destination are kept, as choices for the night (the user's rule,
+    2026-12-19); the destination itself (within AT_END_NM of the last point) is not listed.
+    Arrival = time at the turn-off + distance by water at speed_kn; rated for the hours after
+    arrival. points: the track in order, the first one the departure point, the last one the
+    destination."""
     _pilot_note()
     data = load()
-    # distance along the track still to go from each point to the destination, and back to the start
-    togo = [0.0] * len(points)
-    for i in range(len(points) - 2, -1, -1):
-        togo[i] = togo[i + 1] + distance_m(*points[i][:2], *points[i + 1][:2]) / M_PER_NM
-    back = [togo[0] - x for x in togo]
+    # distance along the track back to the start from each point
+    back = [0.0] * len(points)
+    for i in range(1, len(points)):
+        back[i] = back[i - 1] + distance_m(*points[i - 1][:2], *points[i][:2]) / M_PER_NM
     # public mooring buoys: tied to a pilot anchorage, or a shelter of their own
     parks = [p for p in buoy_parks() if p.get("lat") is not None and not p.get("day_use_only")]
     # each park a choice of its own, next to the pilot's anchorage: there with its shelter, depth
@@ -1179,7 +1183,8 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
         if r.get("dries") and not include_shallow:
             continue
         straight = min(distance_m(la, lo, r["lat"], r["lon"]) for la, lo, _ in points) / M_PER_NM
-        if straight <= radius_nm:
+        at_end = distance_m(*points[-1][:2], r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM
+        if straight <= radius_nm and not at_end:
             cand.append(r)
 
     land = None
@@ -1217,8 +1222,8 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
         if w is None:
             continue                               # not reachable by water within radius_nm
         off, i = w
-        if len(points) > 1 and (off >= togo[i] or off >= back[i]):
-            continue                               # the destination, or going back, is closer
+        if len(points) > 1 and off >= back[i]:
+            continue                               # going back to the start is closer
         found.append((i, off, points[i][2], r))
     found.sort(key=lambda x: x[0])
 

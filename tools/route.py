@@ -6,7 +6,7 @@ are taken for the position and the time the boat gets there, then:
   - TWA beyond 150 deg: gybe at 150 deg
   - otherwise: sail the course at the polar speed
   boat speed = polar, less the wave loss; 1 min per tack or gybe;  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
-  SOG = VMG + current component along the course
+  SOG = sqrt(VMG² − cross-current²) + current component along the course
 Three passes, so currents are looked up at the corrected passage times.
 
 Then per leg: depth check (tools.depth) of the leg and, where it tacks or gybes, of every board of
@@ -23,7 +23,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   --warn TEXT (repeatable; official advisories, crosscheck findings: listed first, above the table),
   --note TEXT (repeatable; extra notes after the leg notes),
   --zone PZZnnn (repeatable; link to that NWS marine zone forecast in the "Marine Weather" section under the warnings; the Environment Canada areas crossed are added there, with their warnings),
-  --shelter NM (anchorages for shelter within NM of the track by water, default 5; 0 = none)
+  --shelter NM (anchorages for shelter at most NM off the track by water, default 4; 0 = none)
   --marinas NM (marinas within NM of the track by water, with the departure and destination marinas; default 2; 0 = none)
   --find (find the route first with tools.pathfinder: the points given are start, via points, end)
   --no-crosscheck (skip tools.crosscheck: model vs NWS point forecast, SSCOFS vs stations,
@@ -73,7 +73,7 @@ MIN_ZIG_NM = 0.5          # shorter tack/gybe stretches are drawn straight
 SIDE_NM = 0.5             # the current either side of a tack/gybe stretch: this far off the rhumb line
 SIDE_SAMPLE_NM = 1.0      # one comparison every this far along the stretch
 SIDE_KN = 0.3             # a side whose current is this much better on average gets a note
-SHELTER_NM = 5.0          # anchorages for shelter: this far off the track
+SHELTER_NM = 4.0          # anchorages for shelter: at most this far off the track (see SHELTER_MAX_NM)
 MARINA_NM = 3.0           # marinas along the way: this far off the track by water
 SHELTER_HOURS = 12        # wind over the stay is checked for this long from arrival
 KIND = {"small_craft": "small craft", "temporary": "temporary", "tug": "tugs, temporary", "indifferent": "indifferent",
@@ -283,6 +283,27 @@ TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer 
 MOTOR_SOG = 0.0           # --motor-sog: motor where the SOG under sail (current included) would fall below this
 
 
+def over_ground(vmg: float, c, course: float) -> float:
+    """Speed over ground along the course: the boat points up into the cross-current to hold the
+    line, so only sqrt(vmg² − cross²) of its speed goes along it, plus the current along the course
+    (the user's rule, 2026-12-19). A cross-current as strong as the boat or stronger: it can't hold
+    the line, MIN_SOG (flagged as the current stronger than the boat)."""
+    if not c:
+        return max(vmg, MIN_SOG)
+    rel = math.radians(c.set_deg - course)
+    cross = abs(c.speed_kn * math.sin(rel))
+    if cross >= vmg:
+        return MIN_SOG
+    return max(math.sqrt(vmg * vmg - cross * cross) + c.speed_kn * math.cos(rel), MIN_SOG)
+
+
+def _step_current(s):
+    """The current a step was timed with, for over_ground (None if none)."""
+    if s.cur_speed is None:
+        return None
+    return cur_mod.Current(time=s.t, speed_kn=s.cur_speed, set_deg=s.cur_set, source=s.cur_source)
+
+
 def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None,
              motor_sog: float | None = None) -> None:
     """current_fn([(lat, lon, time)]) -> currents; default SSCOFS, else stations (cur_mod.currents_at).
@@ -317,12 +338,12 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                 s.cur_along = cur_mod.along_course(c, leg.course) if c else 0.0
                 s.cur_speed, s.cur_set = (c.speed_kn, c.set_deg) if c else (None, None)
                 s.cur_source = c.source if c else ("pending" if p == 0 else "none")
-                s.sog = max(s.vmg + s.cur_along, MIN_SOG)
+                s.sog = over_ground(s.vmg, c, leg.course)
                 s.slow = False
                 if sog_floor and s.mode != "motor" and s.sog < sog_floor:   # too slow under sail: motor
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
-                    s.sog = max(s.vmg + s.cur_along, MIN_SOG)
+                    s.sog = over_ground(s.vmg, c, leg.course)
                 s.wave = sailing_wave_speed_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
                 s.turns = turns_per_nm(s.mode, s.twa, s.sail_twa) * s.dist_nm
                 s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD) + s.turns * TURN_MIN / 60
@@ -797,7 +818,7 @@ def wave_note(legs) -> list[str]:
         for s in l.steps:
             if s.wave <= 0 or s.mode == "motor" or s.t > soon:
                 continue
-            calm = max(s.vmg / (1.0 - s.wave) + s.cur_along, MIN_SOG)   # the SOG without the waves' loss
+            calm = over_ground(s.vmg / (1.0 - s.wave), _step_current(s), l.course)   # the SOG without the waves' loss
             extra += s.dt_h - s.turns * TURN_MIN / 60 - s.dist_nm / calm * (1 + TIME_OVERHEAD)
             if top is None or s.wave > top[0]:
                 top = (s.wave, l, s)
@@ -876,7 +897,7 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
     if motor_below:
         out.append(f"Motoring at {motor:g} kn in less than {motor_below:g} kn of wind.")
     out += [f"Motoring at {motor:g} kn in narrow passes and where there is no room to tack; slower into a headwind.",
-            "Only the current along the course counts; the cross-current is taken up by steering."]
+            "Current along the course adds or takes off; across it, the boat points up into it, at some loss."]
     if TIME_OVERHEAD:
         out.append(f"Every stretch timed {TIME_OVERHEAD:.0%} longer, for an easy pace.")
     out += [f"Every course line keeps {b.min_depth_ft:g} ft at MLLW; pass lines keep "
@@ -1473,21 +1494,25 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     return out
 
 
-ACCEPTABLE_MAX_NM = 3.0   # an anchorage rated only acceptable is offered no farther than this by water
+# how far off the track by water an anchorage is offered, by its rating (the user's rule, 2026-12-19):
+# a better shelter is worth a longer way off the route; unknown (no wind forecast) as good
+SHELTER_MAX_NM = {"great": 4.0, "good": 3.0, "acceptable": 2.0, "unknown": 3.0}
 
 
 def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> dict:
     """Anchorages within radius_nm of the track, rated for the forecast wind over `hours` from
-    arrival (tools.anchorages). Offered: great, good, acceptable, or unknown (no wind forecast).
-    Not offered: not advised and unusable, and acceptable farther than ACCEPTABLE_MAX_NM by water,
-    listed so the reader knows why a nearby bay is missing."""
+    arrival (tools.anchorages). Offered: great, good, acceptable, or unknown (no wind forecast),
+    each within its SHELTER_MAX_NM by water (and radius_nm). Not offered: not advised and unusable,
+    and those farther than their rating's limit, listed so the reader knows why a nearby bay is missing."""
     from . import anchorages as anch_mod
     pts = [(s.lat, s.lon, s.t) for l in legs for s in l.steps] + [(legs[-1].b.lat, legs[-1].b.lon, legs[-1].end)]
     found = anch_mod.along_route(pts, radius_nm, hours, include_shallow=True)
-    for x in found:                            # acceptable only, and far: not worth the way there
-        if x["rating"] == "acceptable" and x["off_nm"] > ACCEPTABLE_MAX_NM:
+    for x in found:                            # too far for its rating: not worth the way there
+        lim = min(SHELTER_MAX_NM.get(x["rating"], radius_nm), radius_nm)
+        if x["rating"] in SHELTER_MAX_NM and x["off_nm"] > lim:
             x["far"] = True
-            x["reason"] = f"{x['off_nm']} nm away, too far for an acceptable shelter; {x['reason']}"
+            art = "an" if x["rating"][0] in "aeiou" else "a"
+            x["reason"] = f"{x['off_nm']} nm away, over {lim:g} nm for {art} {x['rating']} shelter; {x['reason']}"
     ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "unknown") and not x.get("far")]
     for i, x in enumerate(ok):
         x["n"] = i + 1
@@ -2033,7 +2058,7 @@ def main() -> None:
                     help="skip the automatic crosschecks (tools.crosscheck: NWS point forecast, current stations, "
                          "wind against tide, wind shifts)")
     ap.add_argument("--shelter", type=float, default=SHELTER_NM, metavar="NM",
-                    help=f"list anchorages for shelter within NM of the track by water (default {SHELTER_NM:g}; 0 = none)")
+                    help=f"list anchorages for shelter at most NM off the track by water (default {SHELTER_NM:g}: great 4, good 3, acceptable 2 nm; 0 = none)")
     ap.add_argument("--marinas", type=float, default=MARINA_NM, metavar="NM",
                     help=f"list the marinas within NM of the track by water, with the departure and destination "
                          f"marinas (default {MARINA_NM:g}; 0 = none)")

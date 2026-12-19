@@ -10,13 +10,13 @@ Or, for a longer trip:
 
 Or, a multi-day trip:
 
->Create a 3-day plan from Shilshole Bay to Echo Bay. I like to arrive before sunset at an anchorage that provides good shelter. Route through Swinomish Channel. Departure date is tomorrow.
+> Create a plan from Shilshole Bay to Echo Bay. Spread over 2 days. ETA 2 days from now.
 
 Once the first plan is done, you can change it as you like: "Leave an hour later", "Go west of Vashon Island", "What if I motor when the wind drops below 5 knots?", "Stop at Port Ludlow for lunch." For more complicated questions, it may write code behind the scenes to implement your custom plan request. That gives it the ultimate flexibility. The planner is aimed at people who already use tools like Claude Code, and perhaps VS Code (free), but that isn't a requirement.
 
 It covers the whole Salish Sea: Puget Sound, Hood Canal, the San Juan and Gulf Islands, the Strait of Juan de Fuca and the Strait of Georgia.
 
-Sample plans, made from the three prompts above, are in the [SamplePlans](SamplePlans) folder: [Sidney to Nanaimo](SamplePlans/Sidney-Nanaimo-SamplePlan.pdf), [Shilshole to Port Townsend](SamplePlans/Shilshole-Port-Townsend-SamplePlan.pdf) and [Shilshole to Echo Bay in three days](SamplePlans/Shilshole-Echo-Bay-SamplePlan.pdf).
+Sample plans, made from the three prompts above, are in the [SamplePlans](SamplePlans) folder: [Sidney to Nanaimo](SamplePlans/Sidney-Nanaimo-SamplePlan.pdf), [Shilshole to Port Townsend](SamplePlans/Shilshole-Port-Townsend-SamplePlan.pdf) and [Shilshole to Echo Bay in two days](SamplePlans/Shilshole-Echo-Bay-SamplePlan.pdf).
 
 **Not for navigation.** The plan uses forecasts and models, and they can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
 
