@@ -128,6 +128,7 @@ The clock starts at departure and runs through all steps in order. For each step
 5. **SOG and time:**
    - SOG = VMG + current along, but at least 0.2 kn. That floor keeps the clock moving where current beats the boat; such legs are flagged.
    - The step takes dist / SOG hours, and the clock advances by that much. With `--time-overhead PCT` (an easy pace) it takes PCT % longer: dist / SOG × (1 + PCT / 100). As the boat then meets each stretch later, with another current there, the passage as a whole grows by a little more or less than PCT % (10 % on a 2 h Puget Sound test: 2 h 04 min → 2 h 14 min, +8 %). Every timing follows it: the second ETA, the departure window, the gates and the anchorage turn-offs; a note in the plan says so.
+   - **Sea state on the wind** (`Step.rough`, `SEA_TWS_KN`, `SEA_OVERHEAD`, `rough_tack_note`; the user's rule, 2026-12-18): a step that tacks in more than 15 kn of true wind takes 10 % longer, added to `--time-overhead` (10 % + 10 % = 20 % there), as the seas stop the boat on every wave when beating; the polar is for flat water. Gybing and reaching are left as they are, and so is a motored step. One note gives the distance and the time it adds: "Tacking in more than 15 kn of wind for 3.1 nm (Off Shilshole Bay Marina → Off Point No Point): timed 10% slower there for the sea state, about 4 min." (Shilshole → Port Townsend, Sun 20 Dec 2026, ETA 14:30.) It is in every timing, so the second ETA and the departure window follow it.
 
 ### 4. Three passes
 Passage times depend on the current, and the current depends on the passage times. So the whole simulation runs three times:
@@ -302,7 +303,7 @@ The plan speaks one set of units, whatever each source uses: depths, heights and
 | CHS tide predictions and station heights (HHWLT) | metres above chart datum | to feet, still above chart datum |
 | SSCOFS | m/s (u, v) | knots |
 | NOAA current predictions | knots | none |
-| CHS current predictions | not stated in the feed; assumed knots (see Known limitations) | none |
+| CHS current predictions | knots (the IWLS phenomenon "wcs" declares `"unit": "kn"`; checked against the CHS tables, see Testing) | none |
 | Open-Meteo wind and gusts | asked in knots (`wind_speed_unit=kn`) | none |
 | NWS point forecast | knots | none |
 | US Coast Pilot | feet, nautical miles | the anchorage records keep feet |
@@ -523,7 +524,6 @@ This computer is old and slow, so the run time of a plan matters; Sequim Bay →
   - The DFO and CHS servers stop answering this computer for hours after a few hundred requests in a minute or two (the chart service on 2026-12-16, NONNA on 2026-12-17). Requests to them are spaced (see the rate limiter), but a first plan through new Canadian water asks many tiles.
   - NONNA, the CHS depth grid, has gaps (see Testing): where it has no value a leg the chart leaves undecided stays UNDECIDED.
   - The Environment Canada area limits are approximate, and a warning's period is not compared with the passing time.
-  - CHS current speed units are assumed to be knots; not confirmed.
 - **UW WRF** is a map-only crosscheck; its forecast lengths come from older documents.
 - **Wind has one source:** Open-Meteo, a third party that republishes NOAA's HRRR, RRFS and GFS, not NOAA itself (the project prefers official sources, see AGENTS.md "Data sources"; reading NOAA's model files directly would need GRIB files and a new library). If it is down, the wind fetch fails and no plan can be timed.
 - **Map in Canadian waters:** the CHS chart image is drawn at the display scale of the map, so in an atlas page (25 m per px) it shows fewer soundings than the NOAA chart beside it.
@@ -675,6 +675,8 @@ There is no automated test suite yet. Everything was tested by hand against the 
 
 **ecmarine.py**, 2026-12-17: all seven areas read, issued 04:00 PST 17 Dec; gale warnings in effect for the three Juan de Fuca areas and both Strait of Georgia areas, none for Haro Strait and Howe Sound. On Shilshole → Desolation Sound (depart 18 Dec 08:00) the track crosses Haro Strait and both Strait of Georgia areas, and the two gale warnings head the warnings with their wind text, the three areas linked under the NWS zone. The east entrance of Juan de Fuca, first matched by its box on the US side north of Port Townsend, dropped out with the boundary test. The boundary test: points either side in Juan de Fuca, Haro Strait and Boundary Pass on the right side.
 
+**CHS current speed units**, 2026-12-18: the IWLS describes the series `wcsp1` by its phenomenon (`/api/v1/phenomena/5d690f3d38604ef9646f03fb`: "Water currents speed", `"unit": "kn"`). Against the CHS's own table for Active Pass (tides.gc.ca, station 07527, currents view, "Speed (kn)") on 19 Dec 2026, the API's events (`wcp1-events`) give the same maxima to the tenth: ebb 1.897 at 11:14 UTC (table −1.9 kn), flood 1.792 at 16:48 (1.8), ebb 4.183 at 23:14 (−4.2), flood 3.678 at 06:08 on the 20th (3.7). The table's times were an hour ahead of PST, being shown at UTC−7 (its "PT"); the planner reads the API in UTC. So the CHS speeds are knots, as used.
+
 **NONNA** (the CHS 10 m depth grid), 2026-12-17:
 - Service: WCS 2.0.1 GetCoverage on nonna-geoserver.data.chs-shc.ca, Web Mercator, 19.1 m cells there (about 12.5 m on the ground at 49 N), GeoTIFF of 100–220 KB for a 2 km box in 0.2–1.0 s. Licence: free, for non-navigational use only (CHS's open data licence and NONNA licence).
 - Coverage, the share of charted water (chs.py land tiles) with a value in a 2 km box: 96–100 % in the open Strait of Georgia (off Sand Heads, mid-strait, off Ballenas, Malaspina Strait, off Grief Point), Desolation Sound, Saanich Inlet, Haro Strait off Sidney, Nanaimo Harbour, Trincomali Channel, Porlier Pass (97 %), Dodd Narrows (97 %), Malaspina Inlet and Lund; 85–91 % in Active Pass, Ganges and Montague Harbours, Sooke Basin, Burrard Inlet, Howe Sound; 63–75 % in Baynes Sound, Swanson Channel, Sechelt Inlet; under 50 % off Savary Island (48 %), Jervis Inlet entrance (38 %), western Juan de Fuca off Sooke (23 %), and off the north end of Texada Island (0.4 %).
@@ -720,7 +722,6 @@ There is no automated test suite yet. Everything was tested by hand against the 
 
 ### Not tested yet
 - NONNA against the CHS chart in Bedwell Harbour, Howe Sound and Desolation Sound: NONNA refused this computer before those areas were reached (see "NONNA against the CHS chart").
-- CHS current speed units against the CHS tables.
 - `--grid bluetopo` / `--grid both` within a full route (BlueTopo was tested in depth.py only).
 - `--motor-below` / `--motor-speed` on their own (`--motor-sog` and the headwind rule were tested on Shilshole → Echo Bay, 19–21 Dec 2026, see Results).
 - A bridge with a charted clearance (the clearance-at-passage-time calculation has only run on a bridge without one).
