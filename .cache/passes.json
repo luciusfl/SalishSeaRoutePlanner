@@ -812,6 +812,205 @@
    ]
   },
   {
+   "name": "Gig Harbor entrance",
+   "least_depth_ft": 8.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 8, ¶447: \"A narrow 10-foot channel in the middle has currents of considerable velocity.\" NOAA ENC, harbour scale: 8 ft soundings within 25 m of the channel line in the entrance (two legs fail the check at 8 ft, all pass at 7 ft). The lower, the chart's 8 ft, is used. No dredged area is charted: the area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.572341,
+       47.324342
+      ],
+      [
+       -122.574318,
+       47.325153
+      ],
+      [
+       -122.575147,
+       47.325433
+      ],
+      [
+       -122.576084,
+       47.325908
+      ],
+      [
+       -122.576199,
+       47.326785
+      ],
+      [
+       -122.576029,
+       47.327359
+      ],
+      [
+       -122.576303,
+       47.328101
+      ],
+      [
+       -122.577059,
+       47.328678
+      ],
+      [
+       -122.577708,
+       47.329629
+      ],
+      [
+       -122.578261,
+       47.330561
+      ],
+      [
+       -122.581164,
+       47.332477
+      ],
+      [
+       -122.583947,
+       47.334366
+      ],
+      [
+       -122.586025,
+       47.335553
+      ],
+      [
+       -122.585175,
+       47.336247
+      ],
+      [
+       -122.583053,
+       47.335034
+      ],
+      [
+       -122.580236,
+       47.333123
+      ],
+      [
+       -122.577139,
+       47.331079
+      ],
+      [
+       -122.576492,
+       47.329991
+      ],
+      [
+       -122.575941,
+       47.329182
+      ],
+      [
+       -122.575097,
+       47.328539
+      ],
+      [
+       -122.574671,
+       47.327381
+      ],
+      [
+       -122.574861,
+       47.326735
+      ],
+      [
+       -122.574816,
+       47.326392
+      ],
+      [
+       -122.574453,
+       47.326207
+      ],
+      [
+       -122.573682,
+       47.325947
+      ],
+      [
+       -122.571659,
+       47.325118
+      ],
+      [
+       -122.572341,
+       47.324342
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     47.32473,
+     -122.572
+    ],
+    [
+     47.32555,
+     -122.574
+    ],
+    [
+     47.32582,
+     -122.5748
+    ],
+    [
+     47.32615,
+     -122.57545
+    ],
+    [
+     47.32676,
+     -122.57553
+    ],
+    [
+     47.32737,
+     -122.57535
+    ],
+    [
+     47.32832,
+     -122.5757
+    ],
+    [
+     47.32893,
+     -122.5765
+    ],
+    [
+     47.32981,
+     -122.5771
+    ],
+    [
+     47.33082,
+     -122.5777
+    ],
+    [
+     47.3328,
+     -122.5807
+    ],
+    [
+     47.3347,
+     -122.5835
+    ],
+    [
+     47.3359,
+     -122.5856
+    ]
+   ],
+   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart after the Coast Pilot's directions (¶449), from Colvos Passage off the sandspit light through the entrance (less than 100 yd wide) and past the short spit from the west shore, just south of midchannel into the basin, 0.91 nm, 13 waypoints; every leg checked at 7 ft with a 25 m buffer, all PASS (the path finder at 25 m cells finds no way, the entrance being narrower than its 30 m buffer). Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "A narrow 10-foot channel in the middle has currents of considerable velocity.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 447,
+      "page": 29,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "On entering Gig Harbor, hold midway between the spit on the east side and the west shore until just inside the entrance. Then swing right toward the east shore until past the short spit extending from the west shore, and steer a course just south of midchannel into the harbor.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 449,
+      "page": 29,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
    "name": "Deception Pass",
    "gate": {
     "station": "PUG1701",
@@ -5420,6 +5619,170 @@
      }
     }
    ]
+  },
+  {
+   "name": "Eagle Harbor entrance (Bainbridge Island)",
+   "line": [
+    [
+     47.616,
+     -122.48
+    ],
+    [
+     47.6132,
+     -122.479
+    ],
+    [
+     47.6069,
+     -122.4844
+    ],
+    [
+     47.6069,
+     -122.4885
+    ],
+    [
+     47.61,
+     -122.4936
+    ],
+    [
+     47.619,
+     -122.4956
+    ],
+    [
+     47.6201,
+     -122.4973
+    ],
+    [
+     47.6217,
+     -122.5038
+    ],
+    [
+     47.621,
+     -122.5082
+    ],
+    [
+     47.619,
+     -122.5127
+    ],
+    [
+     47.62,
+     -122.515
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 2.5 nm, 11 points, from Puget Sound off the R \"2\" buoy south of Wing Point, north up the marked entrance with the green marks to port, then west into Eagle Harbor off Winslow: the way to Winslow, closed at 75 m cells by the reef off Wing Point and the shoals along the channel. Checked on the NOAA chart."
+  },
+  {
+   "name": "Port Gamble Bay entrance",
+   "line": [
+    [
+     47.865,
+     -122.58
+    ],
+    [
+     47.864,
+     -122.5783
+    ],
+    [
+     47.8633,
+     -122.5783
+    ],
+    [
+     47.8629,
+     -122.5776
+    ],
+    [
+     47.8571,
+     -122.5776
+    ],
+    [
+     47.8568,
+     -122.578
+    ],
+    [
+     47.8519,
+     -122.578
+    ],
+    [
+     47.83,
+     -122.575
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 2.2 nm, 8 points, from Hood Canal off the entrance, south up the dredged entrance channel between its lights and buoys past Point Julia into Port Gamble Bay: closed at 75 m cells by the shoals either side of the narrow channel. Checked on the NOAA chart."
+  },
+  {
+   "name": "Drayton Harbor entrance (Blaine)",
+   "line": [
+    [
+     48.995,
+     -122.78
+    ],
+    [
+     48.9925,
+     -122.7764
+    ],
+    [
+     48.9925,
+     -122.7733
+    ],
+    [
+     48.9921,
+     -122.7726
+    ],
+    [
+     48.9921,
+     -122.7716
+    ],
+    [
+     48.9918,
+     -122.7713
+    ],
+    [
+     48.9918,
+     -122.7696
+    ],
+    [
+     48.9907,
+     -122.7668
+    ],
+    [
+     48.982,
+     -122.7597
+    ]
+   ],
+   "line_depth_ft": 16,
+   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 16 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 1.2 nm, 9 points, from Semiahmoo Bay off Semiahmoo Spit, south-east past the end of the spit with red \"6\" to starboard, into Drayton Harbor's 20–65 ft water: closed at 75 m cells by the spit and the shoals off it. Checked on the NOAA chart."
+  },
+  {
+   "name": "Cornet Bay entrance",
+   "line": [
+    [
+     48.407,
+     -122.628
+    ],
+    [
+     48.4055,
+     -122.6246
+    ],
+    [
+     48.4055,
+     -122.6226
+    ],
+    [
+     48.4032,
+     -122.6226
+    ],
+    [
+     48.4028,
+     -122.6232
+    ],
+    [
+     48.4026,
+     -122.6232
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 0.4 nm, 6 points, from off Strawberry Island east of Deception Pass, south-east into Cornet Bay to its 25 ft water, short of the shoal in front of the marina: closed at 75 m cells by the shoals off Ben Ure Island. Checked on the NOAA chart."
   }
  ]
 }

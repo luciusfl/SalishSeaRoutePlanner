@@ -312,7 +312,17 @@ def map_data(route: dict) -> dict:
     said = " ".join(route.get("warnings", []) + route.get("extra_notes", [])
                     + [l["summary"]["leg"] for l in route.get("legs", []) if l.get("notes")])
     named = lambda n: bool(n) and re.search(re.escape(n) + r"(?![\w ]*\d)(?!\w)", said) is not None
-    shown = [i in (0, len(times) - 1) or named(w.get("name")) for i, w in enumerate(wps)]
+    # a name shared by several waypoints (the points of a stored pass line, "Swinomish Channel") is one place:
+    # labelled once, at its first point, where the boat enters the pass
+    seen: set[str] = set()
+
+    def first_named(n):
+        if not named(n) or n in seen:
+            return False
+        seen.add(n)
+        return True
+
+    shown = [i in (0, len(times) - 1) or first_named(w.get("name")) for i, w in enumerate(wps)]
     from .marinas import label_bearings          # the directions toward land, most land first
     return {
         "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": _hm(_t(t)),
@@ -761,17 +771,21 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         has_g = any(r["gates"] for r in win["rows"])
         names = list(dict.fromkeys(n for r in win["rows"] for n in (r.get("passes") or {})))
         dark = win.get("dark")
+        straight = sum(l["dist_nm"] for l in legs)
+        def wsog(r):                           # average speed over ground; worked out here for an older track
+            kn = r.get("sog") or (straight / (r["minutes"] / 60) if r.get("minutes") else None)
+            return "–" if kn is None else f"{kn:.1f} kn"
         def wrow(r):
             tag = ", ".join(x for x, on in (("planned", r["planned"]), ("fastest", r["fastest"])) if on)
             cls = " class='win-best'" if r["fastest"] else ""
             g = f"{r['gust']:.0f} kn" if r.get("gust") is not None else "–"
             gates = "".join(f"<td>{_e('; '.join(r['gates']))}</td>" for _ in [0] if has_g)
             return (f"<tr{cls}><td>{_e(_hmz(_t(r['depart'])))}{f' <small>({tag})</small>' if tag else ''}</td>"
-                    f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td>"
+                    f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td><td>{_e(wsog(r))}</td>"
                     + (f"<td>{_e(_dur_min(r.get('after_sunset') or 0))}</td>" if dark else "")
                     + f"<td>{_e(r['wind'])}</td><td>{g}</td>{gates}"
                     + "".join(f"<td>{_e((r.get('passes') or {}).get(n, '–'))}</td>" for n in names) + "</tr>")
-        wbody = ("<div class='scroll'><table class='stack'><thead><tr><th>Depart</th><th>ETA</th><th>Underway</th>"
+        wbody = ("<div class='scroll'><table class='stack'><thead><tr><th>Depart</th><th>ETA</th><th>Underway</th><th>Avg SOG</th>"
                  + ("<th>After sunset</th>" if dark else "") + "<th>Wind</th><th>Gusts</th>" + ("<th>Tidal gates</th>" if has_g else "")
                  + "".join(f"<th>{_e(n)}</th>" for n in names) + "</tr></thead><tbody>"
                  + "".join(wrow(r) for r in win["rows"]) + "</tbody></table></div>")

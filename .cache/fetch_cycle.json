@@ -9,8 +9,8 @@
    "source": "written by hand from the US Coast Pilot, PAC 201 and 33 CFR 161.12 (ecfr.gov)"
   },
   "anchorages.json": {
-   "oldest": "2026-12-17T19:56:54+00:00",
-   "newest": "2026-12-17T19:56:54+00:00",
+   "oldest": "2026-12-19T01:41:22+00:00",
+   "newest": "2026-12-19T01:41:22+00:00",
    "refresh": "written by hand; checked by python -m tools.anchorages --build after an edit or a new edition",
    "source": "written by hand from the US Coast Pilot and PAC 201"
   },
@@ -21,8 +21,8 @@
    "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
   },
   "bridges.json": {
-   "oldest": "2026-12-18T22:09:45+00:00",
-   "newest": "2026-12-18T22:09:45+00:00",
+   "oldest": "2026-12-19T01:41:22+00:00",
+   "newest": "2026-12-19T01:41:22+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
    "refresh_days": 365
@@ -49,7 +49,7 @@
   },
   "chs_metadata/": {
    "oldest": "2026-12-17T16:52:13+00:00",
-   "newest": "2026-12-18T22:17:31+00:00",
+   "newest": "2026-12-19T01:28:21+00:00",
    "refresh_days": 90,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
@@ -60,15 +60,15 @@
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region"
   },
   "coastpilot/": {
-   "oldest": "2026-12-17T19:59:03+00:00",
-   "newest": "2026-12-17T19:59:04+00:00",
+   "oldest": "2026-12-19T01:39:56+00:00",
+   "newest": "2026-12-19T01:39:56+00:00",
    "refresh": "checked monthly against NOAA's PDF of each chapter (size and date); read again when it changed",
    "refresh_days": 30,
    "source": "NOAA US Coast Pilot 10, chapters 7 and 8 (nauticalcharts.noaa.gov/publications/coast-pilot/files/cp10/)"
   },
   "datums/": {
    "oldest": "2026-12-15T23:38:02+00:00",
-   "newest": "2026-12-18T14:53:08+00:00",
+   "newest": "2026-12-19T01:29:43+00:00",
    "refresh_days": 90,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): datums of each tide station"
   },
@@ -110,8 +110,8 @@
    "source": "built by marinas.py from osm_marinas.json, the Coast Pilot and PAC 201 text and the marinas' own web sites"
   },
   "mooring_buoys.json": {
-   "oldest": "2026-12-18T00:46:17+00:00",
-   "newest": "2026-12-18T00:46:17+00:00",
+   "oldest": "2026-12-19T01:39:56+00:00",
+   "newest": "2026-12-19T01:39:56+00:00",
    "refresh_days": 365,
    "refresh": "fetched again yearly by python -m tools.anchorages --build (the Washington State Parks list; a plan reminds when due); the Canadian parks written by hand from the BC Parks and Parks Canada pages",
    "source": "Washington State Parks buoy list (services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys) and moorage rules (parks.wa.gov); BC Parks (bcparks.ca) and Parks Canada (parks.canada.ca) park pages, written by hand"
@@ -135,15 +135,15 @@
    "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
   },
   "passes.json": {
-   "oldest": "2026-12-18T22:09:45+00:00",
-   "newest": "2026-12-18T22:09:45+00:00",
+   "oldest": "2026-12-19T01:41:22+00:00",
+   "newest": "2026-12-19T01:41:22+00:00",
    "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
    "refresh_days": 365
   },
   "sailingdirections_pac201.json": {
-   "oldest": "2026-12-17T19:59:03+00:00",
-   "newest": "2026-12-17T19:59:03+00:00",
+   "oldest": "2026-12-19T01:39:56+00:00",
+   "newest": "2026-12-19T01:39:56+00:00",
    "refresh": "checked yearly against the CHS listing (a new edition has a new address); read again when it changed",
    "refresh_days": 365,
    "source": "CHS Sailing Directions PAC 201, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"

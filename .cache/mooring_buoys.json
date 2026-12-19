@@ -1,12 +1,13 @@
 {
  "about": "Public mooring buoys in parks of the Salish Sea, for the anchorages for shelter (tools/anchorages.py). One record per park (Washington: per buoy area of the State Parks' list): owner, number of buoys, each buoy's position where the owner publishes it, the pilot anchorage it belongs to ('anchorage', the id in anchorages.json, within 0.5 nm; none: rated on its own by the fetch and grid depth at the buoys), the limits ('limits': boats up to max_length_ft in winds under below_kn; none: any), the rules and the sources, quoted. Washington State Parks: fetched from their buoy list by python -m tools.anchorages --build (or --buoys), yearly. Canadian parks (BC Parks, Parks Canada): written by hand from their pages (anchorage_set_by_hand); a park with no position ('not_placed') is not used. Public buoys only: no private or marina buoys. url: the park's own page (Washington State Parks: from the site's sitemap, parks.wa.gov/sitemap.xml; Stretch Island has none), linked from the owner's name in the plan.",
- "built": "2026-12-17T16:46:17-08:00",
+ "built": "2026-12-18T17:39:56-08:00",
  "parks": [
   {
    "id": "wa-blake",
    "name": "Blake Island",
    "area": "Blake",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/blake-island-marine-state-park",
    "country": "US",
    "count": 24,
    "buoys": [
@@ -148,14 +149,14 @@
     0.07,
     0.07,
     0.09
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/blake-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-blind",
    "name": "Blind Island",
    "area": "Blind",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/blind-island-marine-state-park",
    "country": "US",
    "count": 4,
    "buoys": [
@@ -217,14 +218,14 @@
     0.15,
     1.91,
     0.87
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/blind-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-clark",
    "name": "Clark Island",
    "area": "Clark",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/clark-island-marine-state-park",
    "country": "US",
    "count": 9,
    "buoys": [
@@ -306,14 +307,14 @@
     0.05,
     0.06,
     0.11
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/clark-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-cutts",
    "name": "Cutts Island",
    "area": "Cutts",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/cutts-island-marine-state-park",
    "country": "US",
    "count": 9,
    "buoys": [
@@ -395,14 +396,14 @@
     0.11,
     0.1,
     0.11
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/cutts-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-eagle",
    "name": "Eagle Island",
    "area": "Eagle",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/eagle-island-marine-state-park",
    "country": "US",
    "count": 3,
    "buoys": [
@@ -460,14 +461,14 @@
     1.86,
     1.01,
     0.72
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/eagle-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-fort-flagler",
    "name": "Fort Flagler",
    "area": "Fort Flagler",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-flagler-historical-state-park",
    "country": "US",
    "count": 7,
    "buoys": [
@@ -541,14 +542,14 @@
     0.39,
     0.16,
     0.1
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/fort-flagler-historical-state-park"
+   ]
   },
   {
    "id": "wa-fort-townsend",
    "name": "Fort Townsend",
    "area": "Fort Townsend",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-townsend-historical-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -614,14 +615,14 @@
     0.16,
     0.88,
     1.02
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/fort-townsend-historical-state-park"
+   ]
   },
   {
    "id": "wa-fort-worden",
    "name": "Fort Worden",
    "area": "Fort Worden",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/fort-worden-historical-state-park",
    "country": "US",
    "count": 8,
    "buoys": [
@@ -699,14 +700,14 @@
     0.04,
     0.05,
     0.06
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/fort-worden-historical-state-park"
+   ]
   },
   {
    "id": "wa-hope-north",
    "name": "Hope Island (Skagit Bay)",
    "area": "Hope- North",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-skagit-county",
    "country": "US",
    "count": 4,
    "buoys": [
@@ -768,14 +769,14 @@
     1.96,
     1.78,
     0.81
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-skagit-county"
+   ]
   },
   {
    "id": "wa-hope-south",
    "name": "Hope Island (Squaxin Passage)",
    "area": "Hope- South",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-mason-county",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -841,14 +842,14 @@
     0.54,
     0.5,
     0.64
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/hope-island-marine-state-park-mason-county"
+   ]
   },
   {
    "id": "wa-illahee",
    "name": "Illahee State Park",
    "area": "Illahee",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/illahee-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -914,14 +915,14 @@
     0.08,
     0.3,
     0.46
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/illahee-state-park"
+   ]
   },
   {
    "id": "wa-james",
    "name": "James Island",
    "area": "James",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/james-island-marine-state-park",
    "country": "US",
    "count": 4,
    "buoys": [
@@ -983,14 +984,14 @@
     0.03,
     0.03,
     0.05
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/james-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-jarrell",
    "name": "Jarrell Cove",
    "area": "Jarrell",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/jarrell-cove-state-park",
    "country": "US",
    "count": 14,
    "buoys": [
@@ -1092,14 +1093,14 @@
     0.06,
     0.07,
     0.1
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/jarrell-cove-state-park"
+   ]
   },
   {
    "id": "wa-joemma",
    "name": "Joemma Beach",
    "area": "Joemma",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/joemma-beach-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -1165,14 +1166,14 @@
     2.38,
     0.21,
     0.11
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/joemma-beach-state-park"
+   ]
   },
   {
    "id": "wa-jones",
    "name": "Jones Island",
    "area": "Jones",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/jones-island-marine-state-park",
    "country": "US",
    "count": 7,
    "buoys": [
@@ -1228,14 +1229,14 @@
    ],
    "lat": 48.61798,
    "lon": -123.04626,
-   "anchorage": "jones-island-south",
-   "url": "https://parks.wa.gov/find-parks/state-parks/jones-island-marine-state-park"
+   "anchorage": "jones-island-south"
   },
   {
    "id": "wa-kitsap-memorial",
    "name": "Kitsap Memorial State Park",
    "area": "Kitsap Memorial",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/kitsap-memorial-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -1289,14 +1290,14 @@
     1.71,
     1.73,
     3.28
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/kitsap-memorial-state-park"
+   ]
   },
   {
    "id": "wa-kopachuck",
    "name": "Kopachuck State Park",
    "area": "Kopachuck",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/kopachuck-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -1350,14 +1351,14 @@
     1.84,
     2.42,
     2.27
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/kopachuck-state-park"
+   ]
   },
   {
    "id": "wa-matia",
    "name": "Matia Island",
    "area": "Matia",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/matia-island-marine-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -1411,14 +1412,14 @@
     2.81,
     15,
     0.07
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/matia-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-mcmicken",
    "name": "McMicken Island",
    "area": "McMicken",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/mcmicken-island-marine-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -1466,14 +1467,14 @@
    ],
    "lat": 47.24887,
    "lon": -122.8641,
-   "anchorage": "mcmicken-island",
-   "url": "https://parks.wa.gov/find-parks/state-parks/mcmicken-island-marine-state-park"
+   "anchorage": "mcmicken-island"
   },
   {
    "id": "wa-mystery-bay",
    "name": "Mystery Bay",
    "area": "Mystery Bay",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/mystery-bay-state-park",
    "country": "US",
    "count": 7,
    "buoys": [
@@ -1547,14 +1548,14 @@
     0.11,
     0.06,
     0.05
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/mystery-bay-state-park"
+   ]
   },
   {
    "id": "wa-obstruction",
    "name": "Obstruction Pass",
    "area": "Obstruction",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/obstruction-pass-state-park",
    "country": "US",
    "count": 3,
    "buoys": [
@@ -1612,14 +1613,14 @@
     0.03,
     0.02,
     0.02
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/obstruction-pass-state-park"
+   ]
   },
   {
    "id": "wa-patos",
    "name": "Patos Island",
    "area": "Patos",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/patos-island-marine-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -1655,14 +1656,14 @@
    ],
    "lat": 48.78536,
    "lon": -122.96717,
-   "anchorage": "active-cove",
-   "url": "https://parks.wa.gov/find-parks/state-parks/patos-island-marine-state-park"
+   "anchorage": "active-cove"
   },
   {
    "id": "wa-penrose",
    "name": "Penrose Point",
    "area": "Penrose",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/penrose-point-state-park",
    "country": "US",
    "count": 8,
    "buoys": [
@@ -1740,14 +1741,14 @@
     0.06,
     0.07,
     0.1
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/penrose-point-state-park"
+   ]
   },
   {
    "id": "wa-potlach",
    "name": "Potlatch State Park",
    "area": "Potlach",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/potlatch-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -1813,14 +1814,14 @@
     0.06,
     0.07,
     0.13
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/potlatch-state-park"
+   ]
   },
   {
    "id": "wa-saltwater",
    "name": "Saltwater State Park",
    "area": "Saltwater",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/saltwater-state-park",
    "country": "US",
    "count": 6,
    "buoys": [
@@ -1890,14 +1891,14 @@
     2.08,
     6.42,
     4.93
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/saltwater-state-park"
+   ]
   },
   {
    "id": "wa-sequim-bay",
    "name": "Sequim Bay State Park",
    "area": "Sequim Bay",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sequim-bay-state-park",
    "country": "US",
    "count": 6,
    "buoys": [
@@ -1967,14 +1968,14 @@
     0.13,
     0.35,
     2.16
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/sequim-bay-state-park"
+   ]
   },
   {
    "id": "wa-skagit",
    "name": "Skagit Island",
    "area": "Skagit",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/skagit-island-marine-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -2028,14 +2029,14 @@
     1.29,
     0.77,
     0.72
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/skagit-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-spencer-spit",
    "name": "Spencer Spit",
    "area": "Spencer Spit",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/spencer-spit-state-park",
    "country": "US",
    "count": 12,
    "buoys": [
@@ -2129,14 +2130,14 @@
     0.2,
     1.05,
     1.14
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/spencer-spit-state-park"
+   ]
   },
   {
    "id": "wa-stretch",
    "name": "Stretch Island",
    "area": "Stretch",
    "owner": "Washington State Parks",
+   "url": null,
    "country": "US",
    "count": 5,
    "buoys": [
@@ -2202,14 +2203,14 @@
     0.56,
     0.57,
     0.65
-   ],
-   "url": null
+   ]
   },
   {
    "id": "wa-stuart-prevost",
    "name": "Stuart Island, Prevost Harbor",
    "area": "Stuart- Prevost",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park",
    "country": "US",
    "count": 7,
    "buoys": [
@@ -2283,14 +2284,14 @@
     0.43,
     0.6,
     3.84
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-stuart-reid-harbor",
    "name": "Stuart Island, Reid Harbor",
    "area": "Stuart- Reid Harbor",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park",
    "country": "US",
    "count": 12,
    "buoys": [
@@ -2366,14 +2367,14 @@
    ],
    "lat": 48.67445,
    "lon": -123.19937,
-   "anchorage": "reid-harbor",
-   "url": "https://parks.wa.gov/find-parks/state-parks/stuart-island-marine-state-park"
+   "anchorage": "reid-harbor"
   },
   {
    "id": "wa-sucia-echo",
    "name": "Sucia Island, Echo Bay",
    "area": "Sucia- Echo",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 14,
    "buoys": [
@@ -2457,14 +2458,14 @@
    ],
    "lat": 48.76364,
    "lon": -122.90733,
-   "anchorage": "echo-bay-sucia",
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   "anchorage": "echo-bay-sucia"
   },
   {
    "id": "wa-sucia-ewing",
    "name": "Sucia Island, Ewing Cove",
    "area": "Sucia- Ewing",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 4,
    "buoys": [
@@ -2526,14 +2527,14 @@
     0.18,
     0.07,
     0.04
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-sucia-fossil",
    "name": "Sucia Island, Fossil Bay",
    "area": "Sucia- Fossil",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 17,
    "buoys": [
@@ -2629,14 +2630,14 @@
    ],
    "lat": 48.74991,
    "lon": -122.89999,
-   "anchorage": "fossil-bay-sucia",
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   "anchorage": "fossil-bay-sucia"
   },
   {
    "id": "wa-sucia-fox",
    "name": "Sucia Island, Fox Cove",
    "area": "Sucia- Fox",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 4,
    "buoys": [
@@ -2698,14 +2699,14 @@
     0.11,
     2.48,
     0.22
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-sucia-shallow",
    "name": "Sucia Island, Shallow Bay",
    "area": "Sucia- Shallow",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 8,
    "buoys": [
@@ -2765,14 +2766,14 @@
    ],
    "lat": 48.76297,
    "lon": -122.91687,
-   "anchorage": "shallow-bay-sucia",
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   "anchorage": "shallow-bay-sucia"
   },
   {
    "id": "wa-sucia-snoring",
    "name": "Sucia Island, Snoring Bay",
    "area": "Sucia- Snoring",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park",
    "country": "US",
    "count": 2,
    "buoys": [
@@ -2826,14 +2827,14 @@
     0.04,
     0.1,
     0.07
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/sucia-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-tolmie",
    "name": "Tolmie State Park",
    "area": "Tolmie",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/tolmie-state-park",
    "country": "US",
    "count": 5,
    "buoys": [
@@ -2899,14 +2900,14 @@
     0.67,
     1.0,
     10.24
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/tolmie-state-park"
+   ]
   },
   {
    "id": "wa-turn",
    "name": "Turn Island",
    "area": "Turn",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/turn-island-marine-state-park",
    "country": "US",
    "count": 3,
    "buoys": [
@@ -2964,14 +2965,14 @@
     1.81,
     2.1,
     3.02
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/turn-island-marine-state-park"
+   ]
   },
   {
    "id": "wa-twanoh",
    "name": "Twanoh State Park",
    "area": "Twanoh",
    "owner": "Washington State Parks",
+   "url": "https://parks.wa.gov/find-parks/state-parks/twanoh-state-park",
    "country": "US",
    "count": 7,
    "buoys": [
@@ -3045,8 +3046,7 @@
     1.04,
     0.82,
     0.97
-   ],
-   "url": "https://parks.wa.gov/find-parks/state-parks/twanoh-state-park"
+   ]
   },
   {
    "id": "ca-montague-harbour",
