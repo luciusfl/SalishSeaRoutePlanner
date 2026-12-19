@@ -768,7 +768,7 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
         return [f"Even motoring wherever sailing is slower, the boat arrives at {clock(r['arrive'])}, after "
                 f"sunset ({clock(r['sunset'])}): this passage is longer than the daylight."]
     return [f"Arriving before sunset ({clock(r['sunset'])}) needs about {r['hours']:.1f} h of motoring "
-            f"({r['nm']:.1f} nm at {r['kn']}) because of the light wind: motor wherever the speed over ground "
+            f"({r['nm']:.1f} nm at {r['kn']}) because of light wind or foul current: motor wherever the speed over ground "
             f"under sail falls below {r['sog']:g} kn; the ETA is then {clock(r['arrive'])}."]
 
 
