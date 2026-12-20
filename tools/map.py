@@ -891,14 +891,15 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     if anc is not None:
         arow = "".join(
             f"<tr><td><span class='an' style='background:{RATING_COLOR.get(x['rating'], '#5b6670')}'>{x['n']}</span></td>"
-            f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td><td>{_e(c['off'])}</td>"
-            f"<td>{_e(c['abeam'])}</td><td><b class='r-{_e(x['rating'])}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
-            f"<td>{_e(c['why'])}</td><td>{_md(c['notes'])}</td></tr>"
+            f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td>"
+            f"<td><b class='r-{_e(x['rating'])}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
+            f"<td>{_e(c['why'])}</td><td{" class='minus'" if x.get('minus_tide') else ''}>{_e(c.get('minus', '–'))}</td>"
+            f"<td>{_md(c['notes'])}</td></tr>"
             for x in anc["offered"] for c in [x["cells"]])
         skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
-        anc_html = (f"<h2 style='margin-top:24px'>Anchorages and mooring buoys for shelter</h2>"
+        anc_html = (f"<h2 style='margin-top:24px'>Anchorages along route</h2>"
                     + (f"<div class='scroll'><table class='stack'><thead><tr><th>#</th><th>Anchorage</th>"
-                       f"<th>nm by water</th><th>Turn off</th><th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Notes</th>"
+                       f"<th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Minus tide</th><th>Notes</th>"
                        f"</tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
                     + (f"<p class='small'>Not offered: {_e(skipped)}</p>" if skipped else ""))
     mr = route.get("marinas")
@@ -973,7 +974,7 @@ th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vert
 th{{color:var(--soft);font-weight:600}}td:nth-child(n+3):not(:nth-child(4)):not(:nth-child(5)){{font-variant-numeric:tabular-nums}}
 h2{{font-size:22px;margin:0 0 10px}}ul{{padding-left:20px;margin:0}}li{{margin:4px 0}}
 .small{{color:var(--soft);font-size:13px}}
-.nw{{white-space:nowrap}}.vhf{{position:absolute;white-space:nowrap;background:#fff;color:#101418;border:1.5px solid #101418;border-radius:2px;padding:0 4px;font:700 12px Archivo,system-ui,sans-serif}}
+.nw{{white-space:nowrap}}.minus{{color:light-dark(#b3261e,#ff8a80);font-weight:600}}.vhf{{position:absolute;white-space:nowrap;background:#fff;color:#101418;border:1.5px solid #101418;border-radius:2px;padding:0 4px;font:700 12px Archivo,system-ui,sans-serif}}
 .an{{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}}
 .win-best td{{font-weight:600}}.r-good{{color:light-dark(#1b7f3b,#5fd08a)}}.r-bad{{color:light-dark(#b3261e,#ff8a80)}}.r-great{{color:light-dark(#0b5d2a,#7fe0a2)}}.r-acceptable{{color:light-dark(#a35f00,#f0a640)}}
 a{{color:inherit}}

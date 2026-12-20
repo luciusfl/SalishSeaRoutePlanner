@@ -814,82 +814,6 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
             f"under sail falls below {r['sog']:g} kn; the ETA is then {clock(r['arrive'])}."]
 
 
-def slow_motor_note(legs) -> list[str]:
-    """One note for the stretches motored by --motor-sog, where sailing would make less than that over ground."""
-    ss = [s for l in legs for s in l.steps if s.slow]
-    if not ss:
-        return []
-    nm, h = sum(s.dist_nm for s in ss), sum(s.dt_h for s in ss)
-    first = next(l for l in legs if any(s.slow for s in l.steps))
-    last = next(l for l in reversed(legs) if any(s.slow for s in l.steps))
-    where = (f"{first.a.name or 'start'} → {first.b.name or 'end'}" if first is last else
-             f"between {first.a.name or 'start'} and {last.b.name or 'end'}")
-    return [f"Motored {nm:.1f} nm ({h:.1f} h, {where}) at {_kn_range([s.boat_kn for s in ss])}, where under sail "
-            f"the speed over ground, current included, would fall below {MOTOR_SOG:g} kn."]
-
-
-def wave_note(legs) -> list[str]:
-    """One note for the time the waves cost under sail (sailing_wave_speed_loss), when a minute or more: the
-    largest share lost, where and in what wind, and the minutes in all. Only the steps passed within
-    crosscheck.LOW_CONF_DAYS of now: a wind forecast further ahead is of low confidence, and so the waves
-    it raises (they are still in the timing)."""
-    extra, top = 0.0, None
-    soon = now_utc() + timedelta(days=crosscheck.LOW_CONF_DAYS)
-    for l in legs:
-        for s in l.steps:
-            if s.wave <= 0 or s.mode == "motor" or s.t > soon:
-                continue
-            calm = over_ground(s.vmg / (1.0 - s.wave), _step_current(s), l.course)   # the SOG without the waves' loss
-            extra += s.dt_h - s.turns * TURN_MIN / 60 - s.dist_nm / calm * (1 + TIME_OVERHEAD)
-            if top is None or s.wave > top[0]:
-                top = (s.wave, l, s)
-    if top is None or extra * 60 < 1:
-        return []
-    w, l, s = top
-    return [f"Waves slow the boat under sail by up to {w:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, "
-            f"{s.tws:.0f} kn at {s.sail_twa:.0f}° true wind angle): about {round(extra * 60)} min in all."]
-
-
-def turn_count(legs) -> dict:
-    """{"tack": n, "gybe": m}: the turns the passage needs at TURN_LANE_NM boards, so not more than a skipper
-    would make. Stretches of one mode less than MIN_ZIG_NM apart are one (the wind angle hovering around
-    the beat angle makes many small ones); a stretch shorter than MIN_ZIG_NM has none (pinched or footed);
-    each stretch's turns rounded (a course almost laid needs none), at least one of a mode it sails at all."""
-    count = {"tack": 0, "gybe": 0}
-    runs = []                                   # [mode, nm, turns, nm since it ended]
-    for s in (s for l in legs for s in l.steps):
-        m = s.mode if s.mode in count else None
-        for r in runs:
-            if r[0] != m:
-                r[3] += s.dist_nm
-        if m is None:
-            continue
-        last = next((r for r in reversed(runs) if r[0] == m), None)
-        if last is not None and last[3] < MIN_ZIG_NM:
-            last[1] += s.dist_nm; last[2] += s.turns; last[3] = 0.0
-        else:
-            runs.append([m, s.dist_nm, s.turns, 0.0])
-    for m, nm, t, _ in runs:
-        if nm >= MIN_ZIG_NM:
-            count[m] += round(t)
-    for m in count:                             # tacking or gybing somewhere: at least one turn
-        if not count[m] and any(r[0] == m and r[1] >= MIN_ZIG_NM for r in runs):
-            count[m] = 1
-    return count
-
-
-def turn_note(legs) -> list[str]:
-    """One note: how many tacks and gybes the passage needs (turn_count), and the time they add at
-    TURN_MIN each."""
-    count = turn_count(legs)
-    n = count["tack"] + count["gybe"]
-    if not n:
-        return []
-    what = " and ".join(f"{k} {w}{'s' if k > 1 else ''}" for k, w in ((count["tack"], "tack"), (count["gybe"], "gybe")) if k)
-    return [f"About {what} (boards reaching {TURN_LANE_NM:g} nm either side of the rhumb line), "
-            f"{TURN_MIN:g} min each: about {round(n * TURN_MIN)} min."]
-
-
 def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM,
                 no_wind: str = "") -> list[str]:
     """The plan's Assumptions section, at the very end: what the times and checks take for granted, with this
@@ -1597,8 +1521,38 @@ def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> 
     ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "unknown") and not x.get("far")]
     for i, x in enumerate(ok):
         x["n"] = i + 1
+        x["minus_tide"] = overnight_minus_tide(x)
     return {"radius_nm": radius_nm, "hours": hours, "margin_ft": boat_mod.current().anchor_depth_ft,
             "offered": ok, "not_offered": [x for x in found if x not in ok]}
+
+
+MINUS_TIDE_UNTIL_H = 10       # an anchorage's minus tide: from arrival to 10:00 local the next morning
+
+
+def overnight_minus_tide(x: dict) -> dict | None:
+    """The lowest predicted tide at an anchorage from the boat's arrival there to 10:00 local the
+    next morning (a night at anchor; the user's rule, 2026-12-20), at the tide station nearest by
+    water: {"ft", "time", "station"} when below 0 ft (MLLW; chart datum in Canada), else None."""
+    try:
+        arrive = datetime.fromisoformat(x["arrive"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    loc = arrive.astimezone(LOCAL_TZ)
+    end = (loc + timedelta(days=1)).replace(hour=MINUS_TIDE_UNTIL_H, minute=0, second=0, microsecond=0)
+    try:
+        found = tide_mod.low_waters([(x["lat"], x["lon"])], arrive, end)
+        cands = [(t, h) for st in found for t, h in st["lows"]]
+        station = found[0]["station"] if found else None
+        for t in (arrive, end):                  # the tide may still be falling at either end
+            tt = tide_mod.tide_at(x["lat"], x["lon"], t)
+            if tt is not None:
+                cands.append((t, tt.height_ft))
+    except Exception:                            # no prediction: the column stays empty
+        return None
+    if not cands:
+        return None
+    t, h = min(cands, key=lambda c: c[1])
+    return {"ft": round(h, 1), "time": t.isoformat(), "station": station} if h < 0 else None
 
 
 def shelter_cells(x: dict) -> dict:
@@ -1606,9 +1560,10 @@ def shelter_cells(x: dict) -> dict:
     dep = x.get("depth_ft")
     notes = [f"{dep[0]}–{dep[1]} ft" if dep and dep[0] != dep[1] else (f"{dep[0]} ft" if dep else "")]
     notes += [x.get("buoys") or "", x.get("bottom") or "", KIND.get(x["kind"], "")] + x.get("tide_notes", []) + [x.get("cautions") or ""]
-    return {"name": x["name"], "link": x["link"], "off": f"{x['off_nm']:.1f}",
-            "abeam": clock(datetime.fromisoformat(x["abeam"]), zone=True),
+    return {"name": x["name"], "link": x["link"],
             "rating": x["rating"], "wind": x.get("wind", "no forecast"), "why": x["reason"],
+            "minus": (f"{mt['ft']:.1f} ft, {datetime.fromisoformat(mt['time']).astimezone(LOCAL_TZ):%a %H:%M}"
+                      if (mt := x.get("minus_tide")) else "–"),
             "notes": "; ".join(n for n in notes if n)}
 
 
@@ -1744,14 +1699,14 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
         from . import gates as gates_mod
         out += [""] + gates_mod.lines(gates)
     if anchor is not None:
-        out += ["", "Anchorages and mooring buoys for shelter:"]
+        out += ["", "Anchorages along route:"]
         if anchor["offered"]:
-            out += ["| # | Anchorage | nm by water | Turn off | Rating | Wind over the stay | Why | Notes |",
-                    "|---|---|---|---|---|---|---|---|"]
+            out += ["| # | Anchorage | Rating | Wind over the stay | Why | Minus tide | Notes |",
+                    "|---|---|---|---|---|---|---|"]
             for x in anchor["offered"]:
                 c = shelter_cells(x)
-                out.append(f"| {x['n']} | [{c['name']}]({c['link']}) | {c['off']} | {c['abeam']} | {c['rating']} | {c['wind']} "
-                           f"| {c['why']} | {c['notes']} |")
+                out.append(f"| {x['n']} | [{c['name']}]({c['link']}) | {c['rating']} | {c['wind']} "
+                           f"| {c['why']} | {c['minus']} | {c['notes']} |")
         else:
             out.append("- none suitable")
         if anchor["not_offered"]:
@@ -2165,20 +2120,16 @@ def main() -> None:
     sp_notes = shallow_pass_notes(legs) if f_sp else []   # deep enough there: the margin, as a note
     if bridges is not None:                    # the table shows only the crossings worth a look
         bridges = shown_bridges(bridges)
+    # the notes say what the skipper needs to know, never how the times were worked out (the user, 2026-12-20):
+    # that is in the Assumptions
     notes = a.note + ec_notes + cc_notes
     if gap := no_chart_note(legs):
         notes.insert(len(a.note), gap)
-    if TIME_OVERHEAD:
-        notes.insert(len(a.note), f"Times include {TIME_OVERHEAD:.0%} overhead: every stretch is timed "
-                                  f"{TIME_OVERHEAD:.0%} longer than wind, current and the polar give.")
     for reach in (no_wind_note(legs), forecast_reach_note(legs)):
         if reach:
             notes.insert(len(a.note), reach)
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
-    notes += slow_motor_note(legs)
-    notes += wave_note(legs)
-    notes += turn_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
     notes += stand_on_note(legs)                 # a narrow pass in Canadian waters: the stand-on rule

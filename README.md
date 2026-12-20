@@ -33,7 +33,7 @@ The only thing you need is the AI assistant you talk to: for the best experience
 - **Tidal Gates**: On the route (Admiralty Inlet, Tacoma Narrows, Deception Pass, the San Juan passes and others), the current when you pass, and the slack before and after.
 - **Depth**: every course line is checked against the charts, so the route keeps the depth you set for your boat.
 - **Clearances**: Clearance of bridges and cables at the tide when you pass, against your mast height.
-- **Shelters**: Anchorages and mooring buoys for shelter near the route: the anchorages from the US Coast Pilot and the Canadian Sailing Directions, and the public mooring buoys of Washington State Parks, BC Parks and Parks Canada. Each is rated for the forecast wind, from great to not advised. An anchorage is offered only if it's deep enough at low tide, and a buoy only if the boat is short enough for it.
+- **Anchorages along route**: anchorages and mooring buoys near the route, for shelter: the anchorages from the US Coast Pilot and the Canadian Sailing Directions, and the public mooring buoys of Washington State Parks, BC Parks and Parks Canada. Each is rated for the forecast wind, from great to not advised. An anchorage is offered only if it's deep enough at low tide, and a buoy only if the boat is short enough for it.
 - **Marinas**: Info of marinas at the start, at the end and along the way, as a fallback if things don't go to plan: VHF channel, phone, fuel, pump-out and their web site.
 
 The plan comes as a PDF file.
