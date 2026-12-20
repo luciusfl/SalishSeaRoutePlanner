@@ -860,13 +860,116 @@ def _key_lock(key: str):
 STORED_KEEP = 2      # stored_json answers past their age are kept this many times longer, to fall back on
 
 
+ANSWER_DB = "answers.sqlite"   # the stored_json answers of a folder, all in one file
+_answer_dbs: dict[str, tuple] = {}
+
+
+def _answer_db(folder: Path, max_age_days: float):
+    """The folder's answer store, made ready once per run (created, pruned, loose files moved in), then a
+    connection per thread, so the threads read at once (WAL) without waiting on each other. Table
+    answers: key (hash of the query), fetched (epoch s), data (the JSON, zlib-compressed). One file
+    instead of one per answer: tens of thousands of small files cost more to open (each scanned by the
+    virus checker on Windows) than to read. When made ready, answers older than STORED_KEEP *
+    max_age_days are deleted, and answers still kept as loose files (<hash>.json) are moved in, with
+    their file times."""
+    import sqlite3
+    import threading
+    name = str(folder)
+    local = _answer_dbs.get(name)
+    if local is None:
+        with _key_lock("db:" + name):
+            if name not in _answer_dbs:
+                _answer_db_ready(folder, max_age_days)
+                _answer_dbs[name] = threading.local()
+        local = _answer_dbs[name]
+    con = getattr(local, "con", None)
+    if con is None:
+        con = local.con = sqlite3.connect(folder / ANSWER_DB, timeout=60)
+    return con
+
+
+def _answer_db_ready(folder: Path, max_age_days: float) -> None:
+    """Create the store if new (WAL: other threads and runs read while one writes), delete the answers
+    past STORED_KEEP * max_age_days, and move in the loose files."""
+    import sqlite3
+    folder.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(folder / ANSWER_DB, timeout=60)
+    try:
+        con.execute("pragma journal_mode=wal")
+        con.execute("create table if not exists answers (key text primary key, fetched real, data blob)")
+        con.execute("delete from answers where fetched < ?", (time.time() - STORED_KEEP * max_age_days * 86400,))
+        con.commit()
+        _move_loose_answers(folder, con, max_age_days)
+    finally:
+        con.close()
+
+
+def _move_loose_answers(folder: Path, con, max_age_days: float) -> None:
+    """Answers kept one file each (<40 hex>.json) go into the store, then the files are deleted,
+    in batches committed before their files go, so an interrupted move loses nothing."""
+    import re
+    import sys
+    import zlib
+    for f in folder.glob("*.tmp"):
+        f.unlink(missing_ok=True)
+    files = [f for f in folder.glob("*.json") if re.fullmatch(r"[0-9a-f]{40}\.json", f.name)]
+    if not files:
+        return
+    print(f"Moving {len(files)} kept answers in {folder.relative_to(CACHE_DIR.parent)} into {ANSWER_DB} (once) ...",
+          file=sys.stderr, flush=True)
+    old = time.time() - STORED_KEEP * max_age_days * 86400
+    for i in range(0, len(files), 500):
+        batch, rows = files[i:i + 500], []
+        for f in batch:
+            try:
+                mt = f.stat().st_mtime
+                if mt >= old:
+                    body = f.read_bytes()
+                    json.loads(body)                       # a broken file is dropped, as a failed read was
+                    rows.append((f.stem, mt, zlib.compress(body, 6)))
+            except (OSError, ValueError):
+                pass
+        con.executemany("insert or ignore into answers values (?, ?, ?)", rows)   # a newer one fetched meanwhile wins
+        con.commit()
+        for f in batch:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+
+def _answer_get(folder: Path, max_age_days: float, key: str):
+    """(fetched, data) kept for key, or None."""
+    import zlib
+    row = _answer_db(folder, max_age_days).execute("select fetched, data from answers where key = ?", (key,)).fetchone()
+    if row is None:
+        return None
+    try:
+        return row[0], json.loads(zlib.decompress(row[1]))
+    except (ValueError, zlib.error):
+        return None
+
+
+def _answer_put(folder: Path, max_age_days: float, key: str, data) -> None:
+    import sqlite3
+    import zlib
+    blob = zlib.compress(json.dumps(data).encode("utf-8"), 6)
+    con = _answer_db(folder, max_age_days)
+    try:
+        con.execute("insert or replace into answers values (?, ?, ?)", (key, time.time(), blob))
+        con.commit()
+    except sqlite3.Error:                      # store locked by another writer past the timeout: not kept this time
+        pass
+
+
 def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float = 60,
                 post: bool = False, fresh=None):
-    """Fetch JSON and keep the answer in folder, one file per query (named by a hash of it), reused
-    for max_age_days, or, with fresh (fetch time in epoch s -> bool), while fresh says so, within
-    max_age_days. Error answers ({"error": ...}) are not kept. An answer due to be fetched again whose
-    server does not answer is used as kept, with a warning for the plan (stale_used); so files are
-    deleted, on the first call of a run for that folder, only at STORED_KEEP times max_age_days."""
+    """Fetch JSON and keep the answer in folder's answer store (_answer_db, one row per query, keyed by
+    a hash of it), reused for max_age_days, or, with fresh (fetch time in epoch s -> bool), while fresh
+    says so, within max_age_days. Error answers ({"error": ...}) are not kept. An answer due to be
+    fetched again whose server does not answer is used as kept, with a warning for the plan
+    (stale_used); so answers are deleted, when the store is opened in a run, only at STORED_KEEP times
+    max_age_days."""
     import hashlib
     key = hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
     with _key_lock(key):
@@ -874,54 +977,33 @@ def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeo
 
 
 def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fresh=None):
-    import os
     now = time.time()
-    if str(folder) not in _pruned:             # once per run and folder: create it, delete old answers
-        with _key_lock(str(folder)):
-            if str(folder) not in _pruned:
-                folder.mkdir(parents=True, exist_ok=True)
-                for f in folder.glob("*.json"):
-                    try:
-                        if now - f.stat().st_mtime > STORED_KEEP * max_age_days * 86400:
-                            f.unlink()
-                    except OSError:
-                        pass
-                _pruned.add(str(folder))
-    path = folder / f"{key}.json"
-    try:
-        mt = path.stat().st_mtime
+    kept = _answer_get(folder, max_age_days, key)
+    if kept is not None:
+        mt, data = kept
         if now - mt < max_age_days * 86400 and (fresh is None or fresh(mt)):
-            return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
+            return data
     try:
         data = http_json(url, params, timeout, post=post)
     except Exception:
-        old = stored_old(url, params, folder, key)
+        old = stored_old(url, params, folder, key, max_age_days)
         if old is None:
             raise
         return old
     if not (isinstance(data, dict) and "error" in data):
-        tmp = path.with_suffix(f".{os.getpid()}.{id(data)}.tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        try:
-            os.replace(tmp, path)
-        except OSError:                        # another process has the file open (Windows): keep its copy
-            tmp.unlink(missing_ok=True)
+        _answer_put(folder, max_age_days, key, data)
     return data
 
 
-def stored_old(url: str, params: dict, folder: Path, key: str | None = None):
+def stored_old(url: str, params: dict, folder: Path, key: str | None = None, max_age_days: float = 30):
     """The answer kept for this query though due to be fetched again (its server did not answer, or
     kept answering with an error), recorded by stale_used; None if there is none."""
     import hashlib
     key = key or hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
-    path = folder / f"{key}.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        mt = path.stat().st_mtime
-    except (OSError, ValueError):
+    kept = _answer_get(folder, max_age_days, key)
+    if kept is None:
         return None
+    mt, data = kept
     stale_used(STORED_WHAT.get(folder.name, f"the answers kept in .cache/{folder.name}/"), mt, service(url).name)
     return data
 

@@ -68,6 +68,7 @@ RATING_COLOR = {"great": "#0b5d2a", "good": "#2e9e4f", "acceptable": "#c77700", 
 ZZ_AMP_PX = 4                # tacking/gybing stretches: a zig-zag this far either side of the line, on screen
 ZZ_HALF_PX = 6               # ...turning every this many px along it
 ZZ_LABEL_GAP_NM = 2.0        # ...and labelled "tacking"/"gybing" once within this distance
+PASS_BOX = "#a3330b"         # the box at a pass that can be taken only part of the day: dark orange red, apart from the track
 CUR = "#00695c"              # tidal current arrows: dark teal, apart from the blue track (6.6:1 on white)
 
 
@@ -361,6 +362,8 @@ def map_data(route: dict) -> dict:
         "ticks": ticks, "box": box, "anchors": anchors,
         # the destination marina's VHF channel, in a small white box placed toward the land
         "vhf_label": _vhf_label(route, len(wps)),
+        # at each pass that can be taken only part of the day: when, in a box with a line to the pass
+        "pass_boxes": [{**b, "bearings": label_bearings(b["lat"], b["lon"])} for b in route.get("pass_boxes") or []],
         "min_depth_ft": (route.get("boat") or {}).get("min_depth_ft", 20),
     }
 
@@ -470,16 +473,18 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             d.text((x, y), str(a["n"]), font=small, fill="white", anchor="mm")
     boxes, k = [], 0
     # the waypoint labels, then one "tacking" / "gybing" per stretch, placed the same way
-    items = [(w, f"{w['name']} · {w['time']}") for w in wps if w.get("label", True)] + \
-            [(z, z["text"]) for z in data.get("zz_labels", [])]
-    for w, text in items:
+    items = [(w, f"{w['name']} · {w['time']}", TRACK) for w in wps if w.get("label", True)] + \
+            [(z, z["text"], TRACK) for z in data.get("zz_labels", [])] + \
+            [(b, "\n".join(b["lines"]), PASS_BOX) for b in data.get("pass_boxes", [])]
+    for w, text, edge in items:
         x, y = xy(w["lat"], w["lon"])
         if inside(x, y):                           # no circle: it would hide the chart; the track shows the turn
 
             def place(deg, k, x=x, y=y, text=text):   # the box's corner nearest the point, k × LEADER_PX toward deg
                 b = math.radians(deg)
                 cx, cy = x + k * LEADER_PX * math.sin(b), y - k * LEADER_PX * math.cos(b)
-                anchor = ("l" if cx >= x else "r") + ("t" if cy >= y else "s")
+                multi = "\n" in text                  # several lines: PIL anchors them by ascender / descender
+                anchor = ("l" if cx >= x else "r") + (("a" if multi else "t") if cy >= y else ("d" if multi else "s"))
                 l, t, r, bt = d.textbbox((cx, cy), text, font=wp_font, anchor=anchor)
                 box = (l - 4, t - 3, r + 4, bt + 3)
                 ok = (box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
@@ -488,8 +493,8 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             order = (w.get("bearings") or []) + [float(b) for b in range(0, 360, 45)]
             tries = [place(b, k) for k in (1, 1.6) for b in dict.fromkeys(order)]
             cx, cy, anchor, _, _ = max(tries, key=lambda p: p[4])   # the most land, the least track; ties: land first
-            d.line([(x, y), (cx, cy)], fill=TRACK, width=2)
-            boxes.append(label(cx, cy, text, wp_font, "#101418", TRACK, anchor=anchor))
+            d.line([(x, y), (cx, cy)], fill=edge, width=2)
+            boxes.append(label(cx, cy, text, wp_font, "#101418", edge, anchor=anchor))
     if (v := data.get("vhf_label")):
         x, y = xy(v["lat"], v["lon"])
         if inside(x, y):
@@ -952,6 +957,8 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .leaflet-tooltip.tick{{background:#fff;border:0;box-shadow:none;padding:0 3px;font:700 12px Archivo,system-ui,sans-serif;color:#b52a0b}}
 .wpl{{position:absolute;left:0;top:0;white-space:nowrap;background:#fff;color:#101418;border:2px solid var(--route);border-radius:3px;padding:1px 5px;font:400 12px Archivo,system-ui,sans-serif}}
 .lead{{position:absolute;left:0;top:0;overflow:visible}}.lead line{{stroke:var(--route);stroke-width:1.5}}
+.pbox{{position:absolute;left:0;top:0;white-space:nowrap;background:#fff;color:#101418;border:2px solid {PASS_BOX};border-radius:3px;padding:2px 6px;font:400 12px/1.35 Archivo,system-ui,sans-serif}}.pbox b{{font-weight:700}}
+.lead.p line{{stroke:{PASS_BOX}}}
 
 .static{{margin:0;padding:12px 0}}.static figcaption{{padding:0 max(4vw,16px)}}.static img{{display:block;width:95%;height:auto;margin:0 auto}}
 .static figcaption{{color:var(--soft);font-size:13px;margin-top:6px}}
@@ -1115,6 +1122,14 @@ D.waypoints.forEach(w => {{ if (w.label === false) return;
 const anch = L.layerGroup(D.anchors.map(a => L.marker([a.lat, a.lon], {{keyboard: false, icon: L.divIcon({{className: '', iconSize: [24, 24],
   html: `<span class="an" style="background:${{({json.dumps(RATING_COLOR)})[a.rating] || '#5b6670'}}">${{a.n}}</span>`}})}})
   .bindTooltip(esc(a.tip)))).addTo(map);
+// at each pass that can be taken only part of the day: when, in a box with a line to the pass
+(D.pass_boxes || []).forEach(b => {{
+  const r = ((b.bearings || [45])[0]) * Math.PI / 180, k = 1.6;
+  const dx = Math.round(k * {LEADER_PX} * Math.sin(r)), dy = Math.round(-k * {LEADER_PX} * Math.cos(r));
+  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
+  L.marker([b.lat, b.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<svg class="lead p" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
+        + `<span class="pbox" style="transform:translate(${{tx}}, ${{ty}})"><b>${{esc(b.lines[0])}}</b><br>${{b.lines.slice(1).map(esc).join('<br>')}}</span>`}})}}).addTo(map); }});
 if (D.vhf_label) {{
   const v = D.vhf_label, r = v.bearing * Math.PI / 180, dx = Math.round(38 * Math.sin(r)), dy = Math.round(-30 * Math.cos(r));
   L.circleMarker([v.lat, v.lon], {{radius: 3, color: '#101418', weight: 1, fillColor: '#101418', fillOpacity: 1}}).addTo(map);

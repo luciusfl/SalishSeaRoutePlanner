@@ -622,7 +622,8 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
                    land=None):
     """Shortest distance by water (nm) from the anchorage to the track, and the track index where
     it joins; None if the track can't be reached by water within max_nm (land in between).
-    Land: ENC harbour, approach and coastal scale land areas, rasterized at WATER_CELL_M.
+    Land: ENC harbour, approach and coastal scale land areas, rasterized at WATER_CELL_M. An A* search
+    toward the track (the straight-line distance to its nearest cell as the guide).
     Entrances narrower than about two cells (Mats Mats, Fletcher Bay) close up in the raster:
     when no open path exists, a second search may cross up to SQUEEZE_CELLS land cells within
     SQUEEZE_NM of the anchorage. Every Coast Pilot anchorage has an entrance, so this finds it
@@ -650,31 +651,62 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
     step = WATER_CELL_M / M_PER_NM
     limit = max_nm / step
     sq_r2 = (SQUEEZE_NM / step) ** 2
-    moves = [(-1, 0, 1), (1, 0, 1), (0, -1, 1), (0, 1, 1), (-1, -1, 1.4142), (-1, 1, 1.4142), (1, -1, 1.4142), (1, 1, 1.4142)]
+    # A* on flat cell numbers (row * nc + col) and a bytes mask (numpy element access in this loop
+    # costs several times the search itself), guided by the straight-line distance to the nearest
+    # track cell: the same shortest way as a full search, found without spreading out in a circle,
+    # and a cell that can't reach the track within the limit is not looked at.
+    import numpy as np
+    land_b = mask.tobytes() if mask.dtype == bool else mask.astype(bool).tobytes()
+    goal = {r * nc + c: i for (r, c), i in targets.items()}
+    k_lim = int(limit) + 2
+    wr0, wr1 = max(0, r0 - k_lim), min(nr, r0 + k_lim + 1)
+    wc0, wc1 = max(0, c0 - k_lim), min(nc, c0 + k_lim + 1)
+    W = wc1 - wc0
+    tr = np.array([r for r, c in targets], dtype=np.float32)
+    tc = np.array([c for r, c in targets], dtype=np.float32)
+    rows = np.arange(wr0, wr1, dtype=np.float32)[:, None]
+    hgrid = np.full((wr1 - wr0, W), np.inf, dtype=np.float32)
+    cols = np.arange(wc0, wc1, dtype=np.float32)[None, :]
+    for i in range(0, len(tr), 64):            # in chunks: window x targets would be large
+        d2 = (rows[..., None] - tr[i:i + 64]) ** 2 + (cols[..., None] - tc[i:i + 64]) ** 2
+        np.minimum(hgrid, np.sqrt(d2.min(axis=2)), out=hgrid)
+    hgrid *= 0.9999                            # under the step costs (a diagonal costs 1.4142)
+    h = hgrid.ravel().tolist()
+    moves = [(-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
+             (-1, -1, 1.4142), (-1, 1, 1.4142), (1, -1, 1.4142), (1, 1, 1.4142)]
 
     def search(squeeze: int):
-        dist = {(r0, c0, 0): 0.0}
-        heap = [(0.0, r0, c0, 0)]
+        layers = squeeze + 1                   # state = cell * layers + land cells crossed
+        c_start = r0 * nc + c0
+        dist = {c_start * layers: 0.0}
+        heap = [(h[(r0 - wr0) * W + c0 - wc0], 0.0, c_start, 0)]
+        pop, push, get = heapq.heappop, heapq.heappush, dist.get
         while heap:
-            dd, r, c, k = heapq.heappop(heap)
-            if dd > dist.get((r, c, k), 1e18):
+            _, dd, cell, k = pop(heap)
+            if dd > get(cell * layers + k, 1e18):
                 continue
-            if (r, c) in targets:
-                return round(dd * step, 1), targets[(r, c)]
+            if cell in goal:
+                return round(dd * step, 1), goal[cell]
+            r, c = divmod(cell, nc)
             for dr, dc, w in moves:
                 rr, cc = r + dr, c + dc
-                if not (0 <= rr < nr and 0 <= cc < nc):
+                if rr < wr0 or rr >= wr1 or cc < wc0 or cc >= wc1:
+                    continue                   # outside the window: farther than the limit
+                nd = dd + w
+                f = nd + h[(rr - wr0) * W + cc - wc0]
+                if f > limit:
                     continue
+                n = rr * nc + cc
                 kk = k
                 # track cells count as water even where the line runs close to shore
-                if mask[rr, cc] and (rr, cc) not in targets:
+                if land_b[n] and n not in goal:
                     if k >= squeeze or (rr - r0) ** 2 + (cc - c0) ** 2 > sq_r2:
                         continue
                     kk = k + 1
-                nd = dd + w
-                if nd <= limit and nd < dist.get((rr, cc, kk), 1e18):
-                    dist[(rr, cc, kk)] = nd
-                    heapq.heappush(heap, (nd, rr, cc, kk))
+                key = n * layers + kk
+                if nd < get(key, 1e18):
+                    dist[key] = nd
+                    push(heap, (f, nd, n, kk))
         return None
 
     return search(0) or search(SQUEEZE_CELLS)

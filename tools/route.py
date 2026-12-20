@@ -1135,6 +1135,7 @@ def shallow_pass_check(legs) -> list[dict]:
             _pass_tides[key] = samples
         samples = _pass_tides[key]
         c = {"name": p["name"], "datum": p["datum"], "t0": t0, "t1": t1, "least": least, "tide_need": tide_need,
+             "lat": mid.lat, "lon": mid.lon,
              "no_tide": not samples, "ok": True, "at": None, "spans": []}
         if samples:
             low = [(t, h) for t, h in samples if h < tide_need]
@@ -1173,6 +1174,71 @@ def shallow_pass_warnings(legs) -> list[str]:
         out.append(f"{c['name']} ({clock_span(c['t0'], c['t1'])}): not passable at low water. Charted {c['least']:.1f} ft at "
                    f"{c['datum']}; {who} needs {need:.0f} ft (draft {b.draft_ft:g} ft + {b.anchorage_margin_ft:g} ft), "
                    f"so a tide of at least {c['tide_need']:+.1f} ft; {now}. Too shallow on that day: {when}.")
+    return out
+
+
+def _spans_text(spans, day0, day1) -> str:
+    """Times of day as "until 10:20, 15:40–21:10, from 22:30" (a span reaching the day's start or end
+    open on that side); "none" when there is none, "all day" when it is all of it. When the times
+    left out are fewer, they are named instead: "all day except 01:27–02:03"."""
+    if not spans:
+        return "none"
+    gaps, t = [], day0
+    for a, b in spans:
+        if a - t > timedelta(minutes=10):
+            gaps.append((t, a))
+        t = max(t, b)
+    if day1 - t > timedelta(minutes=10):
+        gaps.append((t, day1))
+    if not gaps:
+        return "all day"
+
+    def edge(a, b, start="until", end="from"):
+        if a <= day0 + timedelta(minutes=10):
+            return f"{start} {clock(b)}"
+        if b >= day1 - timedelta(minutes=10):
+            return f"{end} {clock(a)}"
+        return clock_span(a, b)
+    if len(gaps) == 1 and len(spans) > 1:           # one exception is easier to read than the times around it
+        return "all day except " + ", ".join(edge(a, b, "before", "after") for a, b in gaps)
+    return ", ".join(edge(a, b) for a, b in spans)
+
+
+def pass_boxes(legs, gates) -> list[dict]:
+    """A box for the map at each pass on the route that can be taken only part of the day (the user's
+    rule, 2026-12-19): a shallow pass of .cache/passes.json, the times of the passing day with enough
+    water for draft + anchorage margin; a narrow tidal gate (radius gates.NARROW_GATE_NM or less, as
+    Deception Pass), the times its station's current is within gates.SLACK_KN of slack. So the skipper
+    sees what a delay costs. Each {name, lat, lon, passed, kind, lines}."""
+    from . import gates as gates_mod
+    out = []
+    for c in shallow_pass_check(legs):
+        if c["no_tide"]:
+            continue
+        day = c["t0"].astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+        samples = _pass_tides[(c["name"], day)]
+        runs, cur = [], None
+        for t, h in samples:                       # the stretches with enough water
+            if h >= c["tide_need"]:
+                cur = [t, t] if cur is None else [cur[0], t]
+            elif cur is not None:
+                runs.append(tuple(cur)); cur = None
+        if cur is not None:
+            runs.append(tuple(cur))
+        out.append({"name": c["name"], "lat": c["lat"], "lon": c["lon"], "kind": "tide", "passed": clock(c["t0"]),
+                    "lines": [f"{c['name']} · passed {clock(c['t0'])}",
+                              f"Enough water (tide {c['tide_need']:+.1f} ft or more): "
+                              f"{_spans_text(runs, day, day + timedelta(days=1))}"]})
+    for g in gates or []:
+        if not g.get("narrow") or g.get("slack_windows") is None:
+            continue
+        t = datetime.fromisoformat(g["t"])
+        day = t.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+        spans = [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in g["slack_windows"]]
+        out.append({"name": g["name"], "lat": g["lat"], "lon": g["lon"], "kind": "slack", "passed": clock(t),
+                    "lines": [f"{g['name']} · passed {clock(t)}",
+                              f"Near slack (current {gates_mod.SLACK_KN:g} kn or less): "
+                              f"{_spans_text(spans, day, day + timedelta(days=1))}"]})
     return out
 
 
@@ -2179,6 +2245,7 @@ def main() -> None:
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too
     data["assumptions"] = assum                 # the Assumptions section, at the very end
     data["gates"] = gates
+    data["pass_boxes"] = pass_boxes(legs, gates)   # on the map: when each pass can be taken that day
     if ntm and (ntm["lines"] or ntm["failed"]):
         data["notices"] = ntm
     data["window"] = window_json(win)

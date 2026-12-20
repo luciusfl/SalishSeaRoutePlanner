@@ -119,7 +119,7 @@ class NoaaChartServer(Service):
             if not (isinstance(d, dict) and "error" in d):
                 return d
             if attempt == self.QUERY_TRIES - 1:       # still an error: the answer kept, if any, though out of date
-                old = stored_old(url, params, ENC_CACHE)
+                old = stored_old(url, params, ENC_CACHE, max_age_days=ENC_MAX_AGE_DAYS)
                 return d if old is None else old
             time.sleep(2.0 * (attempt + 1))
         return d

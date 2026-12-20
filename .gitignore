@@ -38,3 +38,5 @@ boat.txt
 
 # Notices to Mariners (US Coast Guard, Canadian Coast Guard) read for a plan, kept 3 hours: local cache only
 .cache/notices/
+# Run times of the test plans (tools/profiles.py): local only
+.cache/run_times.md
