@@ -49,7 +49,7 @@ If the catalogue can't be fetched, the copy kept is used for up to 14 days (two 
 |---|---|---|
 | `.cache/pathgrid/` | the path finder's painted tiles | until a chart cell under the tile changes (see "Chart updates"), at most 90 days; with Canadian chart cells 7 days |
 | `.cache/sscofs/` | SSCOFS values already fetched | 4 days |
-| `.cache/predictions/` | tide and current station predictions (NOAA and CHS answers; current predictions in 3-day UTC blocks, `currents.BLOCK_DAYS`, so a passage, its second ETA, the departure window and the gates' ±10 h usually need one request per station) | 30 days |
+| `.cache/predictions/` | tide and current station predictions (NOAA and CHS answers; current predictions in 3-day UTC blocks, `currents.BLOCK_DAYS`, so a passage, the departure window and the gates' ±10 h usually need one request per station) | 30 days |
 | `.cache/depthgrid/` | NCEI and BlueTopo depth samples (sqlite) | 30 days |
 | `.cache/enc/chs/` | CHS chart names and depths per land tile (`chs.tile_objects`) | 7 days |
 | `.cache/crawl/` | the marina web pages read (crawler.py) | 30 days |

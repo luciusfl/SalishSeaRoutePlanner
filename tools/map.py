@@ -750,17 +750,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         boat_name, f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
         f"air draft {bt['air_draft_ft']:g} ft" if "air_draft_ft" in bt else "",
         f"keeps {bt['min_depth_ft']:g} ft at MLLW" if "min_depth_ft" in bt else "") if x)
-    # second ETA, with station predictions near the stations (route.py station_eta), when it differs by 30 min or more
-    es = route.get("eta_stations")
     dark = lambda n: f' <small>({_e(n)})</small>' if n else ""
     eta_src = dark(route.get("dark"))   # an arrival in the dark: sunrise or sunset shown here, not as a warning
-    eta2_html = ""
-    if es and es.get("shown"):
-        d = es["diff_min"]
-        hh, mm = divmod(abs(d), 60)
-        eta2_html = (f'<p class="eta2">With NOAA station predictions near the stations: <b>'
-                     f'{_e(_t(es["arrive"]).astimezone(LOCAL_TZ).strftime("%a %d %b, %H:%M %Z"))}</b>{dark(es.get("dark"))} '
-                     f'({"+" if d > 0 else "−"}{f"{hh} h {mm:02d} min" if hh else f"{mm} min"}, see warnings)</p>')
     tiles = chart_tiles(*data["box"])
     still = static_image(data, tiles)
     alt = "Static chart of the route with its track, waypoints and passing times, current and wind arrows"
@@ -856,7 +847,6 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     if win and win.get("none_pass"):
         win_html = f"<h2 style='margin-top:20px'>Best departure window</h2><p>{_e(win['none_pass'])}</p>"
     if win and win.get("rows"):
-        has_g = any(r["gates"] for r in win["rows"])
         names = list(dict.fromkeys(n for r in win["rows"] for n in (r.get("passes") or {})))
         dark = win.get("dark")
         straight = sum(l["dist_nm"] for l in legs)
@@ -867,14 +857,13 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             tag = ", ".join(x for x, on in (("planned", r["planned"]), ("fastest", r["fastest"])) if on)
             cls = " class='win-best'" if r["fastest"] else ""
             g = f"{r['gust']:.0f} kn" if r.get("gust") is not None else "–"
-            gates = "".join(f"<td>{_e('; '.join(r['gates']))}</td>" for _ in [0] if has_g)
             return (f"<tr{cls}><td>{_e(_hmz(_t(r['depart'])))}{f' <small>({tag})</small>' if tag else ''}</td>"
                     f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td><td>{_e(wsog(r))}</td>"
                     + (f"<td>{_e(_dur_min(r.get('after_sunset') or 0))}</td>" if dark else "")
-                    + f"<td>{_e(r['wind'])}</td><td>{g}</td>{gates}"
+                    + f"<td>{_e(r['wind'])}</td><td>{g}</td>"
                     + "".join(f"<td>{_e((r.get('passes') or {}).get(n, '–'))}</td>" for n in names) + "</tr>")
         wbody = ("<div class='scroll'><table class='stack'><thead><tr><th>Depart</th><th>ETA</th><th>Underway</th><th>Avg SOG</th>"
-                 + ("<th>After sunset</th>" if dark else "") + "<th>Wind</th><th>Gusts</th>" + ("<th>Tidal gates</th>" if has_g else "")
+                 + ("<th>After sunset</th>" if dark else "") + "<th>Wind</th><th>Gusts</th>"
                  + "".join(f"<th>{_e(n)}</th>" for n in names) + "</tr></thead><tbody>"
                  + "".join(wrow(r) for r in win["rows"]) + "</tbody></table></div>")
         win_html = ("<h2 style='margin-top:20px'>Best departure window</h2><p class='small'>Hourly departures on the "
@@ -891,11 +880,11 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         grow = "".join(
             f"<tr><td><a href='{_e(osm_link(g['lat'], g['lon'], g['name']))}' target='_blank' rel='noopener'>{_e(g['name'])}</a></td>"
             f"<td>{_e(g_hm(g['slack_before']))}</td><td>{_e(g_hm(g['t']))}</td><td>{g_cur(g)}</td>"
-            f"<td>{_e(max_text(g))}</td><td>{_e(g_hm(g['slack_after']))}</td><td>{_e(g['station'])}</td></tr>"
+            f"<td>{_e(max_text(g))}</td><td>{_e(g_hm(g['slack_after']))}</td></tr>"
             for g in gts)
         gt_html = ("<h2 style='margin-top:20px'>Tidal Gates</h2>"
                    "<div class='scroll'><table class='stack'><thead><tr><th>Gate</th><th>Slack</th><th>Passing at</th>"
-                   "<th>Current then</th><th>Max</th><th>Next Slack</th><th>Station</th></tr></thead>"
+                   "<th>Current then</th><th>Max</th><th>Next Slack</th></tr></thead>"
                    f"<tbody>{grow}</tbody></table></div>")
     anc = route.get("anchorages")
     anc_html = ""
@@ -904,13 +893,13 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             f"<tr><td><span class='an' style='background:{RATING_COLOR.get(x['rating'], '#5b6670')}'>{x['n']}</span></td>"
             f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td><td>{_e(c['off'])}</td>"
             f"<td>{_e(c['abeam'])}</td><td><b class='r-{_e(x['rating'])}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
-            f"<td>{_e(c['why'])}</td><td>{_md(c['notes'])}</td><td>{_e(c['cp'])}</td></tr>"
+            f"<td>{_e(c['why'])}</td><td>{_md(c['notes'])}</td></tr>"
             for x in anc["offered"] for c in [x["cells"]])
         skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
         anc_html = (f"<h2 style='margin-top:24px'>Anchorages and mooring buoys for shelter</h2>"
                     + (f"<div class='scroll'><table class='stack'><thead><tr><th>#</th><th>Anchorage</th>"
                        f"<th>nm by water</th><th>Turn off</th><th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Notes</th>"
-                       f"<th>Source</th></tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
+                       f"</tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
                     + (f"<p class='small'>Not offered: {_e(skipped)}</p>" if skipped else ""))
     mr = route.get("marinas")
     mr_html = ""
@@ -953,7 +942,7 @@ body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,syste
 h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:112%;font-weight:800}}
 .boat{{margin:0 0 10px;font-size:18px;font-weight:600;color:var(--soft)}}
 .eta{{font-size:clamp(20px,3vw,28px);font-weight:700;margin:0}}.eta b{{color:var(--accent)}}
-.eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}.eta2{{font-size:clamp(16px,2.2vw,21px);font-weight:700;margin:4px 0 0;color:var(--soft)}}.eta2 b{{color:var(--ink)}}
+.eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}
 .figs{{display:flex;flex-wrap:wrap;gap:8px 28px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}}
 .figs b{{display:block;color:var(--ink);font-size:22px;font-weight:700}}
 .src{{color:var(--soft);margin:8px 0 0}}
@@ -1008,7 +997,6 @@ a{{color:inherit}}
 <h1>{_e(title)}</h1>
 {f'<p class="boat">Plan for {_e(boat_line)}</p>' if boat_line else ""}
 <p class="eta">Depart: <b>{_e(depart.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b><span class="gap"></span>ETA: <b>{_e(arrive.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b>{eta_src}</p>
-{eta2_html}
 <ul class="figs">
 <li>Time underway<b>{mins // 60} h {mins % 60:02d} min</b></li>
 <li>Distance<b>{straight:.1f} nm</b></li>

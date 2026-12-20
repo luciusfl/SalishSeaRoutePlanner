@@ -113,6 +113,25 @@ def events(series: list[tuple[datetime, float, float]], noaa: bool) -> list[Even
     return out
 
 
+def narrow_stations() -> list[tuple[str, dict, float]]:
+    """(gate name, current station, radius in m) of each narrow tidal gate (radius NARROW_GATE_NM or
+    less: Deception Pass, Agate Passage, Rich Passage, Thatcher Pass, Dodd Narrows, the rapids …). In
+    such a pass the station, measured in it, times the current better than SSCOFS, whose mesh is too
+    coarse for the jet (the user's decision, 2026-12-20); route.py takes it there."""
+    out = []
+    for name, sid, r_nm in GATES:
+        st = _station(sid) if r_nm <= NARROW_GATE_NM else None
+        if st is not None:
+            out.append((name, st, r_nm * NM))
+    return out
+
+
+def station_of(name: str) -> dict | None:
+    """The current station of the gate of that name."""
+    sid = next((sid for n, sid, _ in GATES if n == name), None)
+    return _station(sid) if sid else None
+
+
 def _station(sid: str) -> dict | None:
     from . import currents
     return next((s for s in currents.current_stations() if s["id"] == sid), None)
@@ -144,7 +163,9 @@ def along_route(steps: list[dict]) -> list[dict]:
         cur = None
         if now is not None:
             along = currents.along_course(now, s["course"])
-            sign = next((v for tt, v, _ in series if tt >= t), 0.0)
+            k = next((k for k, (tt, _, _) in enumerate(series) if tt >= t), len(series) - 1)
+            (t0, v0, _), (t1, v1, _) = series[max(k - 1, 0)], series[k]   # the signed series at t, not after it
+            sign = v0 + (v1 - v0) * ((t - t0).total_seconds() / (t1 - t0).total_seconds()) if t1 > t0 else v1
             phase = ("flood" if sign >= 0 else "ebb") if noaa else ""
             cur = {"kn": round(now.speed_kn, 1), "set": round(now.set_deg), "along": round(along, 1),
                    "phase": phase, "fair": along >= 0}
@@ -175,35 +196,13 @@ def along_route(steps: list[dict]) -> list[dict]:
     return found
 
 
-def status(gate: dict, steps: list[dict]) -> dict | None:
-    """The current at a gate already found by along_route, for another timing of the same route
-    (the departure window): {t, kn, along, fair}, or None without a prediction."""
-    from . import currents
-    st = _station(gate["station_id"])
-    if st is None or not steps:
-        return None
-    s = min(steps, key=lambda s: distance_m(st["lat"], st["lng"], s["lat"], s["lon"]))
-    t = parse_time(s["t"])
-    c = currents.station_value(st, t)
-    if c is None:
-        return None
-    along = currents.along_course(c, s["course"])
-    return {"t": t.isoformat(), "kn": round(c.speed_kn, 1), "along": round(along, 1), "fair": along >= 0}
-
-
-def short_status(name: str, c: dict | None) -> str:
-    if c is None:
-        return f"{name} –"
-    if c["kn"] < 0.3:
-        return f"{name} slack"
-    return f"{name} {'fair' if c['fair'] else 'foul'} {abs(c['along']):.1f} kn"
-
-
 def hm(iso: str | None) -> str:
     return clock(parse_time(iso), zone=True) if iso else "–"
 
 
 def current_text(g: dict) -> str:
+    """The current at passing that the plan was timed with (route.tidal_gates): "slack (0.1 kn)",
+    "flood 1.2 kn, fair (+1.1 kn along)"."""
     c = g["current"]
     if c is None:
         return "–"
@@ -227,7 +226,7 @@ def lines(gates: list[dict]) -> list[str]:
     """The Tidal Gates section of the text report; [] when the route traverses none."""
     if not gates:
         return []
-    out = ["**Tidal Gates** (station predictions, tide only)", "",
+    out = ["**Tidal Gates**", "",
            "| Gate | Slack | Passing at | Current then | Max | Next Slack |",
            "|---|---|---|---|---|---|"]
     for g in gates:

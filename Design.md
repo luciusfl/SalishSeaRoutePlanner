@@ -18,7 +18,7 @@ The numbered sections follow a plan from start to end: 1 in Routing, 2–5 in Ti
 | [design/Timing.md](design/Timing.md) | 2–5. Legs and steps, the simulation (wind, boat speed, tacking and gybing, motoring, headwind, current, waves), the three passes, the polar |
 | [design/Checks.md](design/Checks.md) | 6. After the timing: room for boards, turns, current either side, minus tides, bridges and cables (clearance, margin, pilot records), tidal gates, departure window, daylight, times past midnight |
 | [design/Charts.md](design/Charts.md) | The depth check (ENC Direct, grids, Canadian waters, the local chart, hazards for the whole region, depth samples) and the Canadian chart land |
-| [design/TidesAndCurrents.md](design/TidesAndCurrents.md) | Choosing the source per point and hour, SSCOFS, SSCOFS against the station predictions, tides and datums, stations by water |
+| [design/TidesAndCurrents.md](design/TidesAndCurrents.md) | Choosing the source per point and hour, SSCOFS, the stations in the narrow passes, tides and datums, stations by water |
 | [design/Weather.md](design/Weather.md) | 8. The crosschecks, and the Environment Canada marine forecasts |
 | [design/Report.md](design/Report.md) | 7. The per-leg table, 9. the warnings, and the route map (map page, PDF, legend, assumptions) |
 | [design/NoticesToMariners.md](design/NoticesToMariners.md) | The Notices to Mariners section: the US and Canadian Coast Guard sources, the filter, the line, caching and outages |

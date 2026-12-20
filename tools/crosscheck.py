@@ -9,20 +9,15 @@ route.py runs these after the timing, on the boat's own track (each spot at the 
    NWS_SHARE_M of each other share one request (the NWS grid is 2.5 km). The NWS site gets one try
    per request and a time allowance for the whole check, and is not asked again in the run after a
    few failures (services.NwsPoint); a note says how many hours went unchecked.
-2. SSCOFS against the NOAA/CHS station prediction, for every current station within STATION_NM of
-   the track, at the time the boat passes it (±30 min). A difference of more than 0.5 kn, or set
-   more than 90° apart while both run 0.4 kn or more (the slack comes at a different time), is
-   reported: a warning if the station's current is foul for the boat and SSCOFS's is not, else a
-   note.
-3. Wind against tidal current: wind of 15 kn or more blowing against a current of 1.5 kn or more
+2. Wind against tidal current: wind of 15 kn or more blowing against a current of 1.5 kn or more
    (directions more than 120° apart) makes steep, short seas: a warning per stretch. 10 kn against
    1 kn: a note. Each step is tested with the wind model's wind and with the NWS point forecast's
    (fetched by check 1 for the hour and place), and the stronger that meets the rule decides, so
    a model that has the wind much lighter than the NWS does not hide the sea; the message names
    the forecast.
-4. Wind shifts the boat sails into: within an hour, the direction changes by 60° or more (both
+3. Wind shifts the boat sails into: within an hour, the direction changes by 60° or more (both
    10 kn or more) or the speed by 10 kn or more: a front or squall line, a warning.
-5. The wind model changes along the track (HRRR to RRFS or GFS): a note, the forecast gets coarser.
+4. The wind model changes along the track (HRRR to RRFS or GFS): a note, the forecast gets coarser.
 
 Official advisories (NWS, Environment Canada) are not read here: the agent checks them and passes
 them to route.py with --warn.
@@ -39,8 +34,6 @@ from .services import NWS_POINT as NWS
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"
 MODEL_DIFF_KN = 6.0          # wind speeds this far apart (and 40 %) count as a clear difference
 DIR_DIFF_DEG = 60.0
-STATION_NM = 1.0             # current stations this close to the track are compared
-CUR_DIFF_KN = 0.5
 SEA_WIND_KN, SEA_CUR_KN = 15.0, 1.5      # wind against current: warning
 SEA_WIND_NOTE, SEA_CUR_NOTE = 10.0, 1.0  # note
 SHIFT_DEG, SHIFT_KN = 60.0, 10.0
@@ -214,70 +207,6 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     return warns, missing                      # where they agree, nothing is said
 
 
-def currents_vs_stations(legs, legs_of) -> tuple[list[str], list[str]]:
-    """One warning listing the stations whose prediction is foul for the boat where SSCOFS is not,
-    one note listing the other stations that differ."""
-    from . import currents as cur_mod
-    steps = [s for l in legs for s in l.steps if s.cur_source.startswith("SSCOFS")]
-    if not steps:
-        return [], []
-    from concurrent.futures import ThreadPoolExecutor
-    from . import water
-    foul, other, checked = [], [], 0
-    pts = [(s.lat, s.lon) for s in steps]
-    import numpy as np
-    plat, plon = np.radians([p[0] for p in pts]), np.radians([p[1] for p in pts])
-    near = []                                  # (station, track step, nm by water, times)
-    for st in cur_mod.current_stations():
-        la, lo = math.radians(st["lat"]), math.radians(st["lng"])
-        # straight distance to the nearest step (haversine, as common.distance_m), all steps at once
-        h = np.sin((plat - la) / 2) ** 2 + np.cos(la) * np.cos(plat) * np.sin((plon - lo) / 2) ** 2
-        if 2 * 6371008.8 * math.asin(math.sqrt(float(h.min()))) > STATION_NM * M_PER_NM:
-            continue
-        # within STATION_NM by water: a station across a spit or an island is not compared
-        found = water.to_track(st["lat"], st["lng"], pts, STATION_NM * M_PER_NM)
-        if found is None:
-            continue
-        best = steps[found[1]]
-        near.append((st, best, found[0] / M_PER_NM, [best.t + timedelta(minutes=m) for m in (-30, 0, 30)]))
-    # SSCOFS for all stations in one batch (one request per forecast file), the station predictions in parallel
-    model_all = cur_mod.sscofs_currents([(st["lat"], st["lng"], t) for st, _, _, times in near for t in times])
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        stat_all = list(ex.map(lambda q: cur_mod.station_value(*q), [(st, t) for st, _, _, times in near for t in times]))
-    for k, (st, best, d_nm, times) in enumerate(near):
-        model, stat = model_all[3 * k:3 * k + 3], stat_all[3 * k:3 * k + 3]
-        pairs = [(m, s) for m, s in zip(model, stat) if m and s]
-        if not pairs:
-            continue
-        checked += 1
-        big = any(abs(m.speed_kn - s.speed_kn) > CUR_DIFF_KN for m, s in pairs)
-        turned = any(m.speed_kn >= 0.4 and s.speed_kn >= 0.4 and abs(angle_diff(m.set_deg, s.set_deg)) > 90 for m, s in pairs)
-        if not (big or turned):
-            continue
-        course = legs_of[id(best)].course
-        foul_st = min(cur_mod.along_course(s, course) for _, s in pairs)
-        foul_m = min(cur_mod.along_course(m, course) for m, _ in pairs)
-        item = (best.t, f"{st['name']} ({d_nm:.1f} nm off, {clock_span(times[0], times[-1])}): SSCOFS "
-                        f"{_rng([m.speed_kn for m, _ in pairs], ' kn', 1)} toward {_dirs(m.set_deg for m, _ in pairs)}, station "
-                        f"{_rng([s.speed_kn for _, s in pairs], ' kn', 1)} toward {_dirs(s.set_deg for _, s in pairs)}"
-                        + (", slack at a different time" if turned else ""))
-        if foul_st < -CUR_DIFF_KN and foul_st < foul_m - CUR_DIFF_KN:
-            foul.append((item[0], item[1] + f"; up to {-foul_st:.1f} kn against the boat"))
-        else:
-            other.append(item)
-    warns, notes = [], []
-    if foul:
-        foul.sort()
-        warns.append("Tidal currents: NOAA/CHS station predictions run against the boat where SSCOFS has slack or a fair "
-                     "current. " + "; ".join(x for _, x in foul) + ". The ETA uses SSCOFS: if the stations are right, "
-                     "expect to be later there.")
-    if other:
-        other.sort()
-        notes.append("Tidal currents differ by more than 0.5 kn (or in timing) between SSCOFS and the station predictions, "
-                     "without turning against the boat: " + "; ".join(x for _, x in other) + ". The ETA uses SSCOFS.")
-    return warns, notes
-
-
 def _nws_at(s):
     """The NWS point forecast (kn, gust, dir from, waves) for the step's hour, from the forecasts
     check 1 fetched (the nearest within NWS_SHARE_M); None if there is none. Asks nothing new."""
@@ -371,7 +300,7 @@ def run(legs) -> tuple[list[str], list[str]]:
     legs = [l for l in legs if l.steps]
     legs_of = {id(s): l for l in legs for s in l.steps}
     warns, notes = [], []
-    for name, fn in (("wind", wind_vs_nws), ("current", currents_vs_stations), ("wind against current", wind_against_current)):
+    for name, fn in (("wind", wind_vs_nws), ("wind against current", wind_against_current)):
         try:
             w, n = fn(legs, legs_of)
             warns += w

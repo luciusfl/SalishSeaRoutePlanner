@@ -495,6 +495,15 @@ def station_value(st: dict, t: datetime | str, dist: float | None = None) -> Cur
     return None
 
 
+def flood_dir(st: dict, t: datetime | str) -> float | None:
+    """The direction a NOAA station's flood sets toward around time t (None for a CHS station, which
+    names no flood or ebb), to call another source's current at the station flood or ebb."""
+    if st["agency"] != "NOAA":
+        return None
+    rows = _noaa_series(st["id"], _block(parse_time(t)))
+    return rows[0][2] if rows else None
+
+
 # ================================================================ combined
 
 def currents_at(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
@@ -507,27 +516,6 @@ def currents_at(queries: list[tuple[float, float, datetime | str]]) -> list[Curr
 def station_currents(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
     """Station predictions only (tide only, no SSCOFS), per (lat, lon, time)."""
     return [station_current(la, lo, parse_time(t)) for la, lo, t in queries]
-
-
-MIX_STATION_M = 1852      # mixed currents: a station this close by water replaces SSCOFS (as crosscheck.STATION_NM)
-
-
-def mixed_currents(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
-    """For the second ETA: the station prediction where a current station lies within MIX_STATION_M by
-    water (the passes, where the stations were measured and SSCOFS is least proven), SSCOFS elsewhere,
-    and the nearest station within MAX_STATION_DIST_M beyond SSCOFS's range (as currents_at)."""
-    from . import water
-    q = [(la, lo, parse_time(t)) for la, lo, t in queries]
-    res = sscofs_currents(q)
-    out = []
-    for r, (la, lo, t) in zip(res, q):
-        if r is None:
-            out.append(station_current(la, lo, t))
-            continue
-        found = water.nearest(current_stations(), la, lo, MIX_STATION_M)
-        s = station_value(found[1], t, found[0]) if found else None
-        out.append(s if s is not None else r)
-    return out
 
 
 def current_at(lat: float, lon: float, t: datetime | str) -> Current | None:
