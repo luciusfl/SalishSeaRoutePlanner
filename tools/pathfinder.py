@@ -100,7 +100,7 @@ BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
-GRID_CHS_DAYS = 7                      # a tile with Canadian chart cells: the CHS answers are kept 7 days
+GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as long as the CHS answers (chs.OBJ_MAX_AGE_DAYS)
 
 
 def lattice(cell_m: float = CELL_M) -> tuple[float, float, int, int]:

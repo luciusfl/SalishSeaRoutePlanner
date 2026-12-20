@@ -3,7 +3,7 @@
 painted tiles (.cache/pathgrid/).
 
 Rocks, soundings and wrecks seldom change, so these are not fetched again by age but when NOAA says
-something changed. Two signals, each checked once a week (the user's choice), in the first run that needs a chart:
+something changed. Two signals, each checked once a month (the user's choice, 2026-12-20), in the first run that needs a chart:
 
 - NOAA's ENC Product Catalog (charts.noaa.gov/ENCs/ENCProdCat.xml, about 10 MB, rewritten nightly):
   every chart cell with its coverage and the issue date of its latest edition or update. A kept
@@ -16,7 +16,7 @@ something changed. Two signals, each checked once a week (the user's choice), in
   scale (count-only queries, about 40). ENC Direct does not follow the catalogue cell for cell (on
   2026-12-18 it served 18 harbour cells no longer in the catalogue, US5WA12M among them, and none of
   the 46 approach cells, US4WA1..., the catalogue lists for the region), so it can change without the
-  catalogue saying so. When a count differs from the week before, every answer fetched before is
+  catalogue saying so. When a count differs from the month before, every answer fetched before is
   fetched again.
 
 Without the catalogue (it can't be fetched and the copy kept is older than CATALOG_VALID_DAYS),
@@ -38,10 +38,10 @@ from .common import ENC_CACHE, http_bytes
 CATALOG_URL = "https://charts.noaa.gov/ENCs/ENCProdCat.xml"
 STATE_FILE = ENC_CACHE / "updates.json"
 REGION = (46.9, -125.4, 50.5, -122.0)   # s, w, n, e: the NOAA charts' part of the path finder's region (cells reaching into it are kept; west of 125.4 W and north of 50.5 N there are no NOAA charts of the routes, only Washington's outer coast)
-CATALOG_EVERY_DAYS = 7                  # the catalogue is read once a week (the user's choice; NOAA rewrites it nightly)
-COUNTS_EVERY_DAYS = 7                   # ENC Direct's counts: once a week too (the user's choice)
+CATALOG_EVERY_DAYS = 30                 # the catalogue is read once a month (the user's choice, 2026-12-20; NOAA rewrites it nightly)
+COUNTS_EVERY_DAYS = 30                  # ENC Direct's counts: once a month too (the user's choice)
 LAG_DAYS = 7                            # ENC Direct: "updated weekly"
-CATALOG_VALID_DAYS = 14                 # a kept catalogue older than this (two missed weekly reads) is not relied on
+CATALOG_VALID_DAYS = 60                 # a kept catalogue older than this (two missed monthly reads) is not relied on
 FALLBACK_DAYS = 7                       # without the catalogue
 MAX_DAYS = 90                           # kept at most this long whatever the signals say
 PAD_DEG = 0.02                          # a query's box is widened by this (about 2 km) before it is matched

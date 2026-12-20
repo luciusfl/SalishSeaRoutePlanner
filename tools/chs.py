@@ -261,11 +261,11 @@ def grid_classes(south: float, west: float, north: float, east: float, nr: int, 
 LAYER_NAMES = 0             # "Meta and named features": SEAARE (named waters), LNDRGN (named land)
 LAYER_DEPTHS = 2            # "Depths and currents": DEPARE, DRGARE, SOUNDG
 OBJ_CACHE = CACHE_DIR / "enc" / "chs"   # local only, like the NOAA ENC answers
-OBJ_MAX_AGE_DAYS = 7                    # CHS publishes chart updates weekly (Notices to Mariners)
+OBJ_MAX_AGE_DAYS = 30                   # a month (the user's choice, 2026-12-20; CHS publishes chart updates weekly, in the Notices to Mariners)
 
 
 def tile_objects(i: int, j: int, layer: int) -> list[dict]:
-    """The S-57 objects of one layer in tile (i, j), kept in .cache/enc/chs/ for 7 days."""
+    """The S-57 objects of one layer in tile (i, j), kept in .cache/enc/chs/ for OBJ_MAX_AGE_DAYS (30 days)."""
     return _objects_box(_tile_box(i, j), layer, DISPLAY_PX)
 
 
