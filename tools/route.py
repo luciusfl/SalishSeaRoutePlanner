@@ -1178,9 +1178,9 @@ def shallow_pass_warnings(legs) -> list[str]:
 
 
 def _spans_text(spans, day0, day1) -> str:
-    """Times of day as "until 10:20, 15:40–21:10, from 22:30" (a span reaching the day's start or end
-    open on that side); "none" when there is none, "all day" when it is all of it. When the times
-    left out are fewer, they are named instead: "all day except 01:27–02:03"."""
+    """Times of day as "–10:20, 15:40–21:10, 22:30–" (a span reaching the day's start or end open on
+    that side, the user's wording, 2026-12-19); "none" when there is none, "all day" when it is all
+    of it. One gap between spans is named instead: "all day except 01:27–02:03"."""
     if not spans:
         return "none"
     gaps, t = [], day0
@@ -1193,14 +1193,14 @@ def _spans_text(spans, day0, day1) -> str:
     if not gaps:
         return "all day"
 
-    def edge(a, b, start="until", end="from"):
+    def edge(a, b):
         if a <= day0 + timedelta(minutes=10):
-            return f"{start} {clock(b)}"
+            return f"–{clock(b)}"
         if b >= day1 - timedelta(minutes=10):
-            return f"{end} {clock(a)}"
+            return f"{clock(a)}–"
         return clock_span(a, b)
     if len(gaps) == 1 and len(spans) > 1:           # one exception is easier to read than the times around it
-        return "all day except " + ", ".join(edge(a, b, "before", "after") for a, b in gaps)
+        return "all day except " + ", ".join(edge(a, b) for a, b in gaps)
     return ", ".join(edge(a, b) for a, b in spans)
 
 
@@ -1226,8 +1226,8 @@ def pass_boxes(legs, gates) -> list[dict]:
         if cur is not None:
             runs.append(tuple(cur))
         out.append({"name": c["name"], "lat": c["lat"], "lon": c["lon"], "kind": "tide", "passed": clock(c["t0"]),
-                    "lines": [f"{c['name']} · passed {clock(c['t0'])}",
-                              f"Enough water (tide {c['tide_need']:+.1f} ft or more): "
+                    "lines": [f"{c['name']} · passing at {clock(c['t0'])}",
+                              f"Enough water (tide ≥{c['tide_need']:+.1f} ft): "
                               f"{_spans_text(runs, day, day + timedelta(days=1))}"]})
     for g in gates or []:
         if not g.get("narrow") or g.get("slack_windows") is None:
@@ -1236,8 +1236,8 @@ def pass_boxes(legs, gates) -> list[dict]:
         day = t.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
         spans = [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in g["slack_windows"]]
         out.append({"name": g["name"], "lat": g["lat"], "lon": g["lon"], "kind": "slack", "passed": clock(t),
-                    "lines": [f"{g['name']} · passed {clock(t)}",
-                              f"Near slack (current {gates_mod.SLACK_KN:g} kn or less): "
+                    "lines": [f"{g['name']} · passing at {clock(t)}",
+                              f"Near slack (≤{gates_mod.SLACK_KN:g} kn): "
                               f"{_spans_text(spans, day, day + timedelta(days=1))}"]})
     return out
 
