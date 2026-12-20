@@ -61,6 +61,7 @@ ATLAS_PAGES = 4              # a shorter route's atlas: zoomed in as far as cove
 MIN_M_PER_PX = 5             # ...but no closer than this (a page about 3.2 x 3.9 nm)
 ONE_PICTURE_NM = 10          # start to end closer than this in a straight line: one picture, no atlas
 ATLAS_FROM = 1.25            # ...while the route fits at up to this times DETAIL_M_PER_PX
+LABEL_GAP_MIN = 60         # waypoint labels on the map at least this far apart in passing time (the user's rule)
 LEADER_PX = 55             # a waypoint label sits this far from its point, toward land, with a line to it
 TRACK = "#1f5fd6"            # sailed track and waypoints: the ETA blue (charts draw many lines in magenta)
 ACCENT = "#1f5fd6"           # ETA and the PDF button: readable on white (5.7:1) and on the dark theme (3.3:1, large text)
@@ -350,7 +351,21 @@ def map_data(route: dict) -> dict:
         seen.add(n)
         return True
 
-    shown = [i in (0, len(times) - 1) or first_named(w.get("name")) for i, w in enumerate(wps)]
+    # a pass with a box on the map or a row in the Tidal Gates gives its passing time there: no label at its
+    # points ("Deception Pass", "Deception Pass 2"); and the labels stand at least LABEL_GAP_MIN apart in time
+    # (the start and the end always), so a stretch of passes close together is not crowded with them
+    timed = {b["name"] for b in route.get("pass_boxes") or []} | {g["name"] for g in route.get("gates") or []}
+    base = lambda n: re.sub(r" \d+$", "", n or "")
+    shown = [i in (0, len(times) - 1) or (first_named(w.get("name")) and base(w.get("name")) not in timed)
+             for i, w in enumerate(wps)]
+    last = _t(times[0])
+    for i in range(1, len(wps) - 1):
+        if shown[i]:
+            t = _t(times[i])
+            if (t - last).total_seconds() < LABEL_GAP_MIN * 60 or (_t(times[-1]) - t).total_seconds() < LABEL_GAP_MIN * 60:
+                shown[i] = False
+            else:
+                last = t
     from .marinas import label_bearings          # the directions toward land, most land first
     return {
         "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": _hm(_t(t)),
@@ -875,12 +890,12 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             return f"<span class='{cls}'>{_e(current_text(g))}</span>" if cls else _e(current_text(g))
         grow = "".join(
             f"<tr><td><a href='{_e(osm_link(g['lat'], g['lon'], g['name']))}' target='_blank' rel='noopener'>{_e(g['name'])}</a></td>"
-            f"<td>{_e(g_hm(g['t']))}</td><td>{g_cur(g)}</td><td>{_e(g_hm(g['slack_before']))}</td>"
+            f"<td>{_e(g_hm(g['slack_before']))}</td><td>{_e(g_hm(g['t']))}</td><td>{g_cur(g)}</td>"
             f"<td>{_e(max_text(g))}</td><td>{_e(g_hm(g['slack_after']))}</td><td>{_e(g['station'])}</td></tr>"
             for g in gts)
         gt_html = ("<h2 style='margin-top:20px'>Tidal Gates</h2>"
-                   "<div class='scroll'><table class='stack'><thead><tr><th>Gate</th><th>Passed</th><th>Current then</th>"
-                   "<th>Slack before</th><th>Max between</th><th>Slack after</th><th>Station</th></tr></thead>"
+                   "<div class='scroll'><table class='stack'><thead><tr><th>Gate</th><th>Slack</th><th>Passing at</th>"
+                   "<th>Current then</th><th>Max</th><th>Next Slack</th><th>Station</th></tr></thead>"
                    f"<tbody>{grow}</tbody></table></div>")
     anc = route.get("anchorages")
     anc_html = ""
@@ -1102,7 +1117,8 @@ function thin() {{
 map.on('zoomend', thin); thin();
 for (const t of D.ticks) L.circleMarker([t.lat, t.lon], {{radius: 3, color: '#b52a0b', weight: 2, fillColor: '#fff', fillOpacity: 1}})
   .bindTooltip(esc(t.label), {{permanent: true, direction: 'left', className: 'tick', offset: [-4, 0]}}).addTo(map);
-// labelled: the start, the end and the waypoints the warnings and notes name; no circles (they hide the chart).
+// labelled: the start, the end and the waypoints the warnings and notes name (not at a pass with a box or a
+// Tidal Gates row, and an hour apart); no circles (they hide the chart).
 // The label sits {LEADER_PX} px out toward land, its nearest corner joined to the point by a line.
 D.waypoints.forEach(w => {{ if (w.label === false) return;
   const r = ((w.bearings || [45])[0]) * Math.PI / 180, dx = Math.round({LEADER_PX} * Math.sin(r)), dy = Math.round(-{LEADER_PX} * Math.cos(r));

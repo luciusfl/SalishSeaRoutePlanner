@@ -38,7 +38,6 @@ def _gates() -> list[tuple[str, str, float]]:
 GATES = _gates()
 
 NARROW_GATE_NM = 0.7      # a tidal gate of this radius or less is a narrow pass (wider: Admiralty Inlet, Rosario Strait …)
-SLACK_KN = 1.0            # a narrow pass is run near slack: while the station's current is at most this (the user's rule, 2026-12-19)
 _narrow: list | None = None
 
 
@@ -114,31 +113,6 @@ def events(series: list[tuple[datetime, float, float]], noaa: bool) -> list[Even
     return out
 
 
-def slack_windows(series: list[tuple[datetime, float, float]], t0: datetime, t1: datetime,
-                  kn: float = SLACK_KN) -> list[tuple[datetime, datetime]]:
-    """The stretches between t0 and t1 when the current's speed is at most kn (the edges
-    interpolated between samples): when a narrow pass is run near slack."""
-    out, start = [], None
-    prev = None
-    for t, v, _ in series:
-        a = abs(v)
-        if prev is not None:
-            pt, pa = prev
-            if (pa <= kn) != (a <= kn) and pa != a:           # crossed the edge between the two samples
-                x = pt + (t - pt) * ((kn - pa) / (a - pa))
-                if a <= kn:
-                    start = x
-                elif start is not None:
-                    out.append((start, x))
-                    start = None
-        elif a <= kn:
-            start = t
-        prev = (t, a)
-    if start is not None and prev is not None:
-        out.append((start, prev[0]))
-    return [(max(a, t0), min(b, t1)) for a, b in out if b > t0 and a < t1]
-
-
 def _station(sid: str) -> dict | None:
     from . import currents
     return next((s for s in currents.current_stations() if s["id"] == sid), None)
@@ -180,14 +154,15 @@ def along_route(steps: list[dict]) -> list[dict]:
         s1 = after[0].t if after else None
         maxes = [e for e in ev if e.kind != "slack" and (s0 is None or e.t >= s0) and (s1 is None or e.t <= s1)]
         mx = max(maxes, key=lambda e: e.kn) if maxes else None
-        slack = None
-        if r_nm <= NARROW_GATE_NM:            # a narrow pass: the times that day it is near slack
+        slacks = None
+        if r_nm <= NARROW_GATE_NM:            # a narrow pass: the slack times of the day of passing, for its map box
             day = t.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
             full = currents.station_series(st, day - timedelta(hours=1), day + timedelta(hours=25))
-            slack = [[a.isoformat(), b.isoformat()] for a, b in slack_windows(full, day, day + timedelta(days=1))]
+            slacks = [e.t.isoformat() for e in events(full, noaa)
+                      if e.kind == "slack" and day <= e.t < day + timedelta(days=1)]
         found.append({
             "name": name, "station": f"{st['agency']} {st['name']}", "station_id": sid,
-            "narrow": r_nm <= NARROW_GATE_NM, "slack_windows": slack,
+            "narrow": r_nm <= NARROW_GATE_NM, "slacks": slacks,
             "lat": st["lat"], "lon": st["lng"], "t": t.isoformat(), "current": cur,
             "slack_before": s0.isoformat() if s0 else None,
             "max": {"kind": mx.kind, "t": mx.t.isoformat(), "kn": round(mx.kn, 1)} if mx else None,
@@ -239,8 +214,13 @@ def current_text(g: dict) -> str:
 
 
 def max_text(g: dict) -> str:
+    """The strongest current between the slacks, for the column "Max": "flood 3.9 kn at 17:13" (a CHS
+    station, which gives no direction: "3.9 kn at 17:13")."""
     m = g["max"]
-    return f"{m['kind']} {m['kn']:.1f} kn at {hm(m['t'])}" if m else "–"
+    if not m:
+        return "–"
+    kind = m["kind"].removeprefix("max").strip()
+    return f"{kind + ' ' if kind else ''}{m['kn']:.1f} kn at {hm(m['t'])}"
 
 
 def lines(gates: list[dict]) -> list[str]:
@@ -248,10 +228,10 @@ def lines(gates: list[dict]) -> list[str]:
     if not gates:
         return []
     out = ["**Tidal Gates** (station predictions, tide only)", "",
-           "| Gate | Passed | Current then | Slack before | Max between | Slack after |",
+           "| Gate | Slack | Passing at | Current then | Max | Next Slack |",
            "|---|---|---|---|---|---|"]
     for g in gates:
-        out.append(f"| {g['name']} | {hm(g['t'])} | {current_text(g)} | {hm(g['slack_before'])} | "
+        out.append(f"| {g['name']} | {hm(g['slack_before'])} | {hm(g['t'])} | {current_text(g)} | "
                    f"{max_text(g)} | {hm(g['slack_after'])} |")
     return out
 

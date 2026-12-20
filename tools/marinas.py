@@ -38,6 +38,7 @@ from .services import OVERPASS
 
 DATA = CACHE_DIR / "marinas.json"
 OSM_FILE = CACHE_DIR / "osm_marinas.json"
+ADDED_FILE = CACHE_DIR / "marinas_added.json"   # marinas OSM lacks, written by hand (in git)
 OSM_MAX_AGE_DAYS = 365
 RECHECK_DAYS = 365
 BOX = (46.9, -125.4, 50.5, -122.0)          # s, w, n, e: Olympia to Desolation Sound
@@ -226,12 +227,14 @@ def _excerpt(text: str, name: str) -> tuple[str, str] | None:
 
 
 def candidates() -> list[dict]:
-    """The OSM marinas in the Salish Sea, each with the parts of pilot paragraphs that name it
-    (see _excerpt), OSM fuel docks and dump stations within 400 m, for writing the records."""
+    """The OSM marinas in the Salish Sea, and those written by hand in ADDED_FILE (marinas OSM does
+    not tag as such: La Conner Marina), each with the parts of pilot paragraphs that name it (see
+    _excerpt), OSM fuel docks and dump stations within 400 m, for writing the records."""
     osm = osm_data()
     paras = pilot_paragraphs()
+    added = json.loads(ADDED_FILE.read_text(encoding="utf-8"))["marinas"] if ADDED_FILE.exists() else []
     out = []
-    for m in osm["marinas"]:
+    for m in osm["marinas"] + added:
         if not in_salish_sea(m["lat"], m["lon"]):
             continue
         t = m["tags"]
@@ -735,8 +738,8 @@ def make_record(c: dict, old: dict | None = None, crawl: bool = True, today: dat
                 r.pop(k, None)
                 ev[:] = [e for e in ev if e["field"] != k]
                 put(k, d["ft"], "pilot", ref(h))
-    for k, v in of.items():
-        put(k, v, "osm", c["osm"])
+    for k, v in of.items():                    # a marina added by hand: its tags are ADDED_FILE's, not OSM's
+        put(k, v, "added" if c["osm"].startswith("added/") else "osm", c["osm"])
     if pilot:
         r["pilot"] = [{"chapter": h["chapter"], "para": h["para"], "page": h.get("page"), "quote": h["quote"]} for h in pilot]
     weak = [h for h in c["pilot"] if h["match"] == "weak"]

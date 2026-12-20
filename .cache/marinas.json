@@ -7404,6 +7404,89 @@
    "datum": "MLLW",
    "_site": {},
    "evidence": []
+  },
+  {
+   "id": "la-conner-marina-1",
+   "name": "La Conner Marina",
+   "country": "US",
+   "lat": 48.39688,
+   "lon": -122.49644,
+   "osm": "added/1",
+   "datum": "MLLW",
+   "website": "https://portofskagit.com/la-conner-marina/",
+   "web_checked": "2026-12-19",
+   "web_pages": 8,
+   "_site": {
+    "evidence": {
+     "phone": [
+      {
+       "url": "https://portofskagit.com/la-conner-marina/",
+       "text": "Yes, propane is available for purchase during regular business hours. Contact the marina office for service at 360-466-3118."
+      }
+     ],
+     "pumpout": [
+      {
+       "url": "https://portofskagit.com/la-conner-marina/marina-services-amenities",
+       "text": "Waste pump-out"
+      }
+     ],
+     "depth": [
+      {
+       "url": "https://portofskagit.com/la-conner-marina/boating-information",
+       "text": "The Swinomish Channel is dredged on a three-year cycle to a depth of -12 feet MLLW."
+      }
+     ]
+    },
+    "phone": "360-466-3118",
+    "phone_rank": 0,
+    "pumpout": true,
+    "depth_ft": 12.0,
+    "depth_kind": "depth"
+   },
+   "phone": "360-466-3118",
+   "pumpout": true,
+   "depth_alongside_ft": 12.0,
+   "fuel_dock": true,
+   "diesel": true,
+   "gasoline": true,
+   "review": [
+    "pilot paragraph 7 (391) may describe it (name matched in part)"
+   ],
+   "evidence": [
+    {
+     "field": "phone",
+     "source": "web",
+     "url": "https://portofskagit.com/la-conner-marina/",
+     "text": "Yes, propane is available for purchase during regular business hours. Contact the marina office for service at 360-466-3118."
+    },
+    {
+     "field": "pumpout",
+     "source": "web",
+     "url": "https://portofskagit.com/la-conner-marina/marina-services-amenities",
+     "text": "Waste pump-out"
+    },
+    {
+     "field": "depth_alongside_ft",
+     "source": "web",
+     "url": "https://portofskagit.com/la-conner-marina/boating-information",
+     "text": "The Swinomish Channel is dredged on a three-year cycle to a depth of -12 feet MLLW."
+    },
+    {
+     "field": "fuel_dock",
+     "source": "added",
+     "text": "added/1"
+    },
+    {
+     "field": "diesel",
+     "source": "added",
+     "text": "added/1"
+    },
+    {
+     "field": "gasoline",
+     "source": "added",
+     "text": "added/1"
+    }
+   ]
   }
  ]
 }

@@ -1204,13 +1204,17 @@ def _spans_text(spans, day0, day1) -> str:
     return ", ".join(edge(a, b) for a, b in spans)
 
 
+PASS_BOX_DIFF_KN = 0.5     # a pass box adds the station's current where it differs from the plan's by this
+
+
 def pass_boxes(legs, gates) -> list[dict]:
     """A box for the map at each pass on the route that can be taken only part of the day (the user's
     rule, 2026-12-19): a shallow pass of .cache/passes.json, the times of the passing day with enough
     water for draft + anchorage margin; a narrow tidal gate (radius gates.NARROW_GATE_NM or less, as
-    Deception Pass), the times its station's current is within gates.SLACK_KN of slack. So the skipper
-    sees what a delay costs. Each {name, lat, lon, passed, kind, lines}."""
-    from . import gates as gates_mod
+    Deception Pass), the current along the course at passing (+ fair, − foul) that the plan was timed
+    with, as the map's arrows show, with the station's own figure where it differs (the user's rule,
+    2026-12-19), and the station's slack times of that day. So the skipper sees what a delay costs.
+    Each {name, lat, lon, passed, kind, lines}."""
     out = []
     for c in shallow_pass_check(legs):
         if c["no_tide"]:
@@ -1229,16 +1233,29 @@ def pass_boxes(legs, gates) -> list[dict]:
                     "lines": [f"{c['name']} · passing at {clock(c['t0'])}",
                               f"Enough water (tide ≥{c['tide_need']:+.1f} ft): "
                               f"{_spans_text(runs, day, day + timedelta(days=1))}"]})
+    steps = [st for l in legs for st in l.steps]
+
+    def kn(v):                                 # + fair, − foul; 0.0 at slack, unsigned
+        return f"{v:+.1f} kn" if abs(v) >= 0.05 else "0.0 kn"
     for g in gates or []:
-        if not g.get("narrow") or g.get("slack_windows") is None:
+        if not g.get("narrow") or g.get("slacks") is None:
             continue
         t = datetime.fromisoformat(g["t"])
-        day = t.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-        spans = [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in g["slack_windows"]]
+        # the current the plan timed with at the pass (SSCOFS where it covers), as the map's arrows show;
+        # the station's own figure beside it where the two differ by PASS_BOX_DIFF_KN or in direction
+        st = min(steps, key=lambda x: abs((x.t - t).total_seconds())) if steps else None
+        c = g.get("current")
+        sta = c["along"] if c else None
+        now = st.cur_along if st is not None and st.cur_source else sta
+        txt = ""
+        if now is not None:
+            txt = f" · {kn(now)}"
+            if sta is not None and st is not None and st.cur_source and (
+                    abs(now - sta) >= PASS_BOX_DIFF_KN or (now * sta < 0 and min(abs(now), abs(sta)) >= 0.1)):
+                txt += f" (station {kn(sta).removesuffix(' kn')})"
+        slacks = ", ".join(clock(datetime.fromisoformat(x)) for x in g["slacks"]) or "none that day"
         out.append({"name": g["name"], "lat": g["lat"], "lon": g["lon"], "kind": "slack", "passed": clock(t),
-                    "lines": [f"{g['name']} · passing at {clock(t)}",
-                              f"Near slack (≤{gates_mod.SLACK_KN:g} kn): "
-                              f"{_spans_text(spans, day, day + timedelta(days=1))}"]})
+                    "lines": [f"{g['name']} · passing at {clock(t)}{txt}", f"Slack: {slacks}"]})
     return out
 
 

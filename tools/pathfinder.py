@@ -20,7 +20,9 @@ route.py times and checks a route but does not find one. This script finds one:
 3. Waypoints. The path is straightened: each waypoint is joined to the farthest later path point
    it can see along a line that keeps the same clearance from blocked cells.
 4. Check. Every leg goes through depth.check_leg (chart, then depth grid where undecided). A leg
-   that fails is split at the middle of its path, and the new legs are checked again.
+   that fails is split at the middle of its path, and the new legs are checked again. A stored
+   pass line's waypoint (not a given point) is skipped where the straight leg past it passes the
+   check, from a line to a line, also where two lines meet (_skip_line_points).
 
 A start or end in shallow water (a marina) is moved to the nearest cell in deep enough water,
 and the move is reported: reach it on the marked channel. If that water is a pocket closed off
@@ -649,8 +651,13 @@ def reconnect(dist, cells, origins, max_cells):
 def astar(dist, band, start, goal, line=None):
     """Cheapest path of cells from start to goal, or None. Each cell is one number (row × width +
     column, in a grid with a border of blocked cells, so no edge checks), its step cost worked out
-    once beforehand; the same costs, moves and tie-breaking as cell by cell (the heap orders equal
-    costs by row, then column), so the same path, in about a third of the time. line: per cell 0
+    once beforehand. On a grid of 8 moves many staircase paths cost the same (south, then southwest
+    is as long as south-southwest all the way): among equally cheap paths the one nearest the straight
+    line from start to goal is taken (the user's rule, 2026-12-19), so straighten() can make it one
+    leg where the water allows, rather than a bend far from the obstacle. For that the estimate of
+    the cost still to go is the octile distance (the cheapest on this grid, equal along every tied
+    path, where the straight-line distance favours some of them), and the heap orders equal costs
+    (to 1e-6) by the distance off that line, then the longer way made. line: per cell 0
     (not on a stored line), 1 (on a line, usable anyway) or 2 (opened only by the line); no step
     joins a 2 to a 0, so the cells a line opens are entered and left only along the line, at a
     cell the search could use without it (open_lines). A step onto a line's cell costs its length
@@ -679,13 +686,26 @@ def astar(dist, band, start, goal, line=None):
     s0 = (start[0] + 1) * M + start[1] + 1
     gi = (gr + 1) * M + gc + 1
     gr, gc = gr + 1, gc + 1
+    sr, sc = start[0] + 1, start[1] + 1
+    ldr, ldc = gr - sr, gc - sc                             # the straight line start -> goal
+    lnorm = math.hypot(ldr, ldc) or 1.0
+    D2 = math.sqrt(2) - 2                                   # octile: max + (sqrt 2 - 1) min = a + b + D2 min
+
+    def h(r, c):
+        a, b = abs(r - gr), abs(c - gc)
+        return a + b + D2 * (a if a < b else b)
+
+    def off_line(r, c):
+        return round(abs(ldr * (c - sc) - ldc * (r - sr)) / lnorm, 3)
+
     g = [1e18] * len(code)                                  # cost so far, per cell (a list: faster than a dict)
     g[s0] = 0.0
     came = {}
-    hypot, push, pop = math.hypot, heapq.heappush, heapq.heappop
-    heap = [(hypot(start[0] + 1 - gr, start[1] + 1 - gc), 0.0, s0)]
+    push, pop = heapq.heappush, heapq.heappop
+    heap = [(round(h(sr, sc), 6), 0.0, 0.0, s0)]
     while heap:
-        f, gs, cur = pop(heap)
+        f, _, ngs, cur = pop(heap)
+        gs = -ngs
         if cur == gi:
             path = [cur]
             while cur in came:
@@ -704,10 +724,10 @@ def astar(dist, band, start, goal, line=None):
             if only and (here == 2 and not lf[nx] or lf[nx] == 2 and not here):
                 continue                                    # onto or off a line's own cells only along the line
             ng = gs + w * (1.0 if lf is not None and lf[nx] else step[k])
-            if ng < g[nx]:
+            if ng < g[nx] - 1e-9:
                 g[nx] = ng
                 came[nx] = cur
-                push(heap, (ng + hypot(r + dr - gr, c + dc - gc), ng, nx))
+                push(heap, (round(ng + h(r + dr, c + dc), 6), off_line(r + dr, c + dc), -ng, nx))
     return None
 
 
@@ -1065,6 +1085,31 @@ def _search(dist, band, cells, line=None):
     return path
 
 
+def _skip_line_points(wps, status, loose, check):
+    """The route's waypoints without the stored lines' bends that a straight leg can skip: from each
+    waypoint of a stored line (loose: their indices; the given points, the start and the end always
+    stay), on to the farthest later one on a line, past line waypoints only, whose straight leg passes
+    the depth check of open water (minimum depth, 100 m from hazards), stopping at the first that
+    doesn't. So the route is not bent round a line's every turn, nor where two lines meet, when the
+    water lets the boat go straight; the legs into and out of a line stay as the search straightened
+    them, so a leg through a pass still lies on its line (route.py motors there). Returns (waypoints,
+    status)."""
+    out, st, a = [wps[0]], [], 0
+    while a < len(wps) - 1:
+        b, res = a + 1, status[a]
+        j = a + 2
+        while a in loose and j < len(wps) and j - 1 in loose and j in loose:   # from a line to a line
+            r = check(wps[a].lat, wps[a].lon, wps[j].lat, wps[j].lon)
+            if r.status != "PASS":
+                break
+            b, res = j, r
+            j += 1
+        out.append(wps[b])
+        st.append(res)
+        a = b
+    return out, st + [None]
+
+
 def _no_route(p: Point, crossings, other: Point | None = None):
     where = p.name or f"{p.lat:.4f}, {p.lon:.4f}"
     what = "; ".join(f"{n} ({w}; {osm_link(*at, n)})" for n, w, at in crossings)
@@ -1165,13 +1210,13 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
     lines = {}
     for i0, j0, name, pts in _line_runs(path, on, line):
         keep = sorted(set(x for x in keep if not i0 < x < j0) | {i0, j0})
-        lines[i0] = (j0, name, pts)
+        lines[i0] = (j0, name, pts, ["stored line"] * (len(pts) - 1))   # each leg's status
         log(f"{name}: the stored line from passes.json, {len(pts)} waypoints")
 
     def ll(i):
         if i in lines:
             return lines[i][2][0]
-        for j0, _, pts in lines.values():
+        for j0, _, pts, _ in lines.values():
             if i == j0:
                 return pts[-1]
         return grid.latlon(*path[i])
@@ -1198,6 +1243,7 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
     waters = named_waters()
     lands = land_names(grid)
     wps, status = [], []                           # status: the check of the leg from each waypoint
+    loose = set()                                  # waypoints of a stored line, not given: may be skipped
     given = {p.name for p in points if p.name}
     for n, i in enumerate(keep):
         la, lo = ll(i)
@@ -1218,15 +1264,20 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
                         land = ""
             w = _water_name(la, lo, waters)
             name = f"Off {land}" if land else (f"In {w}" if w else f"WP{n + 1}")
-        wps.append(Point(round(la, 5 if i in lines or any(i == x[0] for x in lines.values()) else 4),
-                         round(lo, 5 if i in lines or any(i == x[0] for x in lines.values()) else 4), name))
+        on_line = i in lines or any(i == x[0] for x in lines.values())
+        if on_line and i not in via_idx:
+            loose.add(len(wps))
+        wps.append(Point(round(la, 5 if on_line else 4), round(lo, 5 if on_line else 4), name))
         status.append(legs.get((i, keep[n + 1])) if n + 1 < len(keep) else None)
         if i in lines:                             # the stored line's own waypoints, in the direction sailed
-            j0, pname, pts = lines[i]
-            for la, lo in pts[1:-1]:
+            j0, pname, pts, segs = lines[i]
+            status[-1] = segs[0]
+            for (la, lo), r in zip(pts[1:-1], segs[1:]):
+                loose.add(len(wps))
                 wps.append(Point(la, lo, pname))
-                status.append("stored line")
-            status[-1 - (len(pts) - 2)] = "stored line"
+                status.append(r)
+    if check and loose:
+        wps, status = _skip_line_points(wps, status, loose, check_leg)
     seen = {}
     for k, w in enumerate(wps):                    # "Off Humphrey Head", "Off Humphrey Head 2"
         if w.name in given:

@@ -1223,6 +1223,86 @@
    "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 2.9 nm, in order from one end to the other."
   },
   {
+   "name": "Deception Island south passage",
+   "least_depth_ft": 15.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 7, ¶347: \"The passage between these two hazards is 200 yards (183 meters) wide with a least depth of 2.5 fathoms\" (15 ft). NOAA ENC, harbour scale: the line in the 18–30 ft depth area south of the 0–18 ft area off Deception Island's south shoal; soundings 19–27 ft near it, 17 ft 80 m north of it; NCEI along the line: least 22.0 ft. The lower, the Coast Pilot's 15 ft, is used. No dredged area is charted: the area is a corridor 60 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.680076,
+       48.404037
+      ],
+      [
+       -122.672038,
+       48.404539
+      ],
+      [
+       -122.658188,
+       48.404539
+      ],
+      [
+       -122.650357,
+       48.407084
+      ],
+      [
+       -122.649643,
+       48.406116
+      ],
+      [
+       -122.657812,
+       48.403461
+      ],
+      [
+       -122.671962,
+       48.403461
+      ],
+      [
+       -122.679924,
+       48.402963
+      ],
+      [
+       -122.680076,
+       48.404037
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     48.4035,
+     -122.68
+    ],
+    [
+     48.404,
+     -122.672
+    ],
+    [
+     48.404,
+     -122.658
+    ],
+    [
+     48.4066,
+     -122.65
+    ]
+   ],
+   "line_source": "2026-12-19: drawn by hand on the NOAA harbour chart, from the open water west of Deception Island along 48°24.24′N, midway between the shoal south of the island and the foul ground off West Point, then northeast to the Deception Pass line inside the pass (48.4066, −122.6500, between Lighthouse Point and Gun Point; redrawn the same day from the line's point off Lighthouse Point, at the user's request, to go straight), 1.2 nm, 4 waypoints; every leg checked at 20 ft with a 30 m buffer, all PASS (NCEI least 22.0 ft); at the 100 m buffer of open water the middle leg fails on the 17 ft sounding. Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The passage between these two hazards is 200 yards (183 meters) wide with a least depth of 2.5 fathoms and great care should be taken when navigating in this area. Northwest Pass, north of Deception Island, is the preferred route.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 347,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
    "name": "Rosario Strait",
    "gate": {
     "station": "PUG1702",
