@@ -25,7 +25,7 @@ import re
 import time
 from datetime import datetime
 
-from .common import CACHE_DIR, UTC, clock, http_bytes, osm_link, sun_times, LOCAL_TZ
+from .common import CACHE_DIR, UTC, clock, http_bytes, position_link, sun_times, LOCAL_TZ
 
 NEAR_NM = 0.5
 KEEP_H = 3.0
@@ -182,7 +182,7 @@ def _line(it, pt) -> str:
     room = LINE_MAX - len(f"{clock(t)} {place.strip()}: ") - len(tail)
     if len(body) > room:
         body = body[:max(20, room) - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
-    return (f"{clock(t)} [{place.strip()}]({osm_link(lat, lon, place.strip()[:40] or 'notice')}): {body} "
+    return (f"{clock(t)} [{place.strip()}]({position_link(lat, lon, place.strip()[:40] or 'notice')}): {body} "
             f"({it['d']:.1f} nm off; [{who}]({it['link']}))")
 
 

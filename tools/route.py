@@ -53,7 +53,7 @@ from . import tides as tide_mod
 from . import water
 from . import wind as wind_mod
 from .common import (FT_PER_M, clock, clock_span, set_trip, LOCAL_TZ, M_PER_NM, angle_diff, bearing_deg, destination, distance_m,
-                     local_str, now_utc, osm_link, parse_time, points_along, sun_times, utf8_console)
+                     local_str, now_utc, position_link, parse_time, points_along, sun_times, utf8_console)
 from . import boat as boat_mod
 from . import common
 from .polar import load as load_polar
@@ -480,7 +480,7 @@ def zigzag(leg: Leg, grid: str | None) -> None:
                         r = depth_mod.check_leg(pa[0], pa[1], pb[0], pb[1], grid=grid)
                         if r.status in ("FAIL", "UNDECIDED"):
                             blocked.append(i)
-                            link = osm_link(pa[0], pa[1], "Board start")
+                            link = position_link(pa[0], pa[1], "Board start")
                             why.append(f"board {i + 1} ([start]({link})): {r.summary()}")
                             break               # this lane is out: no need to check the rest of its boards
                 # only how many: the board headings depend on shifts no forecast can place
@@ -1264,7 +1264,7 @@ def bridge_lines(rows: list[dict]) -> list[str]:
     f = lambda v, fmt="{:.1f} ft": fmt.format(v) if v is not None else "–"
     tag = lambda r: " HHWLT" if ca and r.get("ref") == "HHWLT" else ""
     for r in rows:
-        link = f"[{bridge_name(r)}]({osm_link(r['lat'], r['lon'], bridge_name(r))})"
+        link = f"[{bridge_name(r)}]({position_link(r['lat'], r['lon'], bridge_name(r))})"
         gap = (f"**{r['gap_ft']:+.1f} ft**" if r["gap_ft"] is not None else r["status"].lower())
         refc = r["ref"] if r.get("ref") in ("lake level", "floating") else f"{f(r['ref_ft'])}{tag(r)}"
         marg = f"−{r['margin_ft']:.0f} ft" if r["margin_ft"] else "–"
@@ -1689,7 +1689,7 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     def wp_link(w, i):
         n = w.name or f"WP{i + 1}"
-        return f"[{n}]({osm_link(w.lat, w.lon, n)})"
+        return f"[{n}]({position_link(w.lat, w.lon, n)})"
     for k, r in enumerate(rows):
         table.append(f"| {wp_link(wps[k], k)} → {wp_link(wps[k + 1], k + 1)} | {r['time']} | {r['straight_nm']:.1f} | {r['sailed_nm']:.1f} | {r['heading']} | {r['wind']} | {r['wind_model']} "
                    f"| {r['twa']} | {r['boat_kn']:.1f} | {r['vmg']:.1f} | {r['cur_along']:+.1f} | {r['cur_source']} | {r['sog']:.1f} |")

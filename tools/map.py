@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import wind as wind_mod
-from .common import (CACHE_DIR, bearing_deg, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, osm_link,
+from .common import (CACHE_DIR, bearing_deg, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, position_link,
                      utf8_console)
 from .services import NOAA_CHARTS, blank_image
 
@@ -771,8 +771,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
 
     def wp_link(i):
         w = wps[i]
-        return (f"<a href='{_e(osm_link(w['lat'], w['lon'], name(w, i)))}' target='_blank' rel='noopener' "
-                f"title='{w['lat']:.4f}, {w['lon']:.4f} (OpenSeaMap)'>{_e(name(w, i))}</a>")
+        return (f"<a href='{_e(position_link(w['lat'], w['lon'], name(w, i)))}' target='_blank' rel='noopener' "
+                f"title='{w['lat']:.4f}, {w['lon']:.4f} (DeepZoom)'>{_e(name(w, i))}</a>")
 
     rows = "".join(
         f"<tr><td>{wp_link(k)} → {wp_link(k + 1)}</td><td>{_e(l['summary']['time'])}</td>"
@@ -821,7 +821,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                           else ft(r.get("ref_ft")) + (" HHWLT" if ca and r.get("ref") == "HHWLT" else ""))
         marg = lambda r: f"−{r['margin_ft']:.0f} ft" if r.get("margin_ft") else "–"
         brow = "".join(
-            f"<tr><td><a href='{_e(osm_link(r['lat'], r['lon'], r['label']))}' target='_blank' rel='noopener'>{_e(r['label'])}</a></td>"
+            f"<tr><td><a href='{_e(position_link(r['lat'], r['lon'], r['label']))}' target='_blank' rel='noopener'>{_e(r['label'])}</a></td>"
             f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}{(' (' + _e(r['charted_src']) + ')') if r.get('charted_src') else ''}</td><td>{refc(r)}</td>"
             f"<td>{ft(r.get('tide_ft'), True)}</td><td>{marg(r)}</td><td>{ft(r.get('clearance_ft'))}</td><td>{r['air_ft']:.0f} ft</td><td>{gap(r)}</td></tr>"
             for r in br)
@@ -878,7 +878,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             cls = "" if c is None or c["kn"] < 0.3 else ("r-good" if c["fair"] else "r-bad")
             return f"<span class='{cls}'>{_e(current_text(g))}</span>" if cls else _e(current_text(g))
         grow = "".join(
-            f"<tr><td><a href='{_e(osm_link(g['lat'], g['lon'], g['name']))}' target='_blank' rel='noopener'>{_e(g['name'])}</a></td>"
+            f"<tr><td><a href='{_e(position_link(g['lat'], g['lon'], g['name']))}' target='_blank' rel='noopener'>{_e(g['name'])}</a></td>"
             f"<td>{_e(g_hm(g['slack_before']))}</td><td>{_e(g_hm(g['t']))}</td><td>{g_cur(g)}</td>"
             f"<td>{_e(max_text(g))}</td><td>{_e(g_hm(g['slack_after']))}</td></tr>"
             for g in gts)

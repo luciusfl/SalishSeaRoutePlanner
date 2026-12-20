@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import date, datetime
 from pathlib import Path
 
-from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, is_fresh, osm_link, record_fetch, utf8_console
+from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, is_fresh, position_link, record_fetch, utf8_console
 from .services import OVERPASS
 
 DATA = CACHE_DIR / "marinas.json"
@@ -518,7 +518,7 @@ def _row(r: dict, role: str, fuel_type: str | None, draft_ft: float, margin_ft: 
     sells = None if fuel_type is None else (True if r.get(fuel_type) is True else
                                             (False if r.get(fuel_type) is False else None))
     return {"id": r["id"], "name": r["name"], "role": role, "lat": r["lat"], "lon": r["lon"],
-            "link": osm_link(r["lat"], r["lon"], r["name"]), "website": r.get("website"),
+            "link": position_link(r["lat"], r["lon"], r["name"]), "website": r.get("website"),
             "vhf": r.get("vhf"), "phone": r.get("phone"), "fuel": fuel, "fuel_dock": bool(r.get("fuel_dock") or fuel),
             "sells_boat_fuel": sells, "no_fuel": r.get("diesel") is False and r.get("gasoline") is False,
             "pumpout": r.get("pumpout"),
@@ -834,7 +834,7 @@ def main() -> None:
     if a.near:
         for nm, r in nearest(*a.near, max_nm=10, n=5):
             print(f"{nm:5.1f} nm  {r['name']}  {vhf_label(r) or 'VHF ?'}  {r.get('phone') or ''}  "
-                  f"{osm_link(r['lat'], r['lon'], r['name'])}")
+                  f"{position_link(r['lat'], r['lon'], r['name'])}")
     if a.build:
         p = build()
         print("\n".join(p) or "no problems")

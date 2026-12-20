@@ -1,4 +1,4 @@
-"""Shared helpers: HTTP with retries and caching, time parsing, geometry, OpenSeaMap links."""
+"""Shared helpers: HTTP with retries and caching, time parsing, geometry, DeepZoom position links."""
 from __future__ import annotations
 
 import json
@@ -1266,11 +1266,15 @@ def point_in_rings(lat: float, lon: float, rings: list[list[list[float]]]) -> bo
     return inside
 
 
-def osm_link(lat: float, lon: float, label: str, zoom: int = 15) -> str:
-    """OpenSeaMap link in the format AGENTS.md requires."""
-    q = urllib.parse.quote(label)
-    return (f"https://map.openseamap.org/?zoom={zoom}&lat={lat:.4f}&lon={lon:.4f}"
-            f"&mlat={lat:.4f}&mlon={lon:.4f}&mtext={q}")
+def position_link(lat: float, lon: float, label: str, zoom: int = 15) -> str:
+    """DeepZoom deep link to a position, in the format AGENTS.md requires: the chart opened there,
+    a dot with the label in its popup (https://deepzoom.com/doc/documents/Deep_Linking.html; the
+    popup's parameters after the #, its HTML escaped, every value URL-encoded, + as %2B)."""
+    import html
+    q = lambda d: urllib.parse.urlencode(d, quote_via=urllib.parse.quote)
+    view = {"lat": f"{lat:.4f}", "lng": f"{lon:.4f}", "zoom": zoom}
+    pop = {"pop_html": html.escape(label), "pop_lat": f"{lat:.4f}", "pop_lng": f"{lon:.4f}"}
+    return f"https://deepzoom.com/state?{q(view)}#{q(pop)}"
 
 
 def hours(n: float) -> timedelta:

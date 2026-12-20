@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 
 from . import boat as boat_mod
 from . import common
-from .common import (CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, osm_link, point_in_rings,
+from .common import (CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
                      utf8_console)
 
 CELL_M = 75                # grid cell
@@ -1112,7 +1112,7 @@ def _skip_line_points(wps, status, loose, check):
 
 def _no_route(p: Point, crossings, other: Point | None = None):
     where = p.name or f"{p.lat:.4f}, {p.lon:.4f}"
-    what = "; ".join(f"{n} ({w}; {osm_link(*at, n)})" for n, w, at in crossings)
+    what = "; ".join(f"{n} ({w}; {position_link(*at, n)})" for n, w, at in crossings)
     side = f" from {other.name or 'the previous point'}" if other else ""
     raise NoRoute(f"{where} lies in water cut off{side} by a bridge the boat can't pass under: {what}.")
 
@@ -1343,7 +1343,7 @@ def main() -> None:
     b = boat_mod.current()
     print(f"\nRoute for {b.name}: keeps {b.min_depth_ft:g} ft at MLLW; {len(r.waypoints)} waypoints, {r.path_nm:.1f} nm")
     for i, w in enumerate(r.waypoints):
-        print(f"{i + 1:2}. {w.lat:.4f},{w.lon:.4f}  {w.name}  {osm_link(w.lat, w.lon, w.name)}")
+        print(f"{i + 1:2}. {w.lat:.4f},{w.lon:.4f}  {w.name}  {position_link(w.lat, w.lon, w.name)}")
     print()
     for l in r.legs:
         print(f"  {l['from']} → {l['to']}: {l['nm']:.1f} nm, {l['status']}")

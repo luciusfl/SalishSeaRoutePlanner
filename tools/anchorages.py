@@ -69,7 +69,7 @@ from pathlib import Path
 
 from . import boat as boat_mod
 from .common import (CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
-                     osm_link, parse_time, point_in_rings, utf8_console)
+                     position_link, parse_time, point_in_rings, utf8_console)
 from .services import NOAA_CHARTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1274,7 +1274,7 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
                     "off_nm": round(off, 1), "abeam": t.isoformat(), "arrive": arrive.isoformat(), **a,
                     "depth_ft": r.get("depth_ft"), "bottom": r.get("bottom"), "cautions": r.get("cautions", ""),
                     "quote": r["quote"], "source": r["source"], "page": (r.get("check") or {}).get("page"),
-                    "link": osm_link(r["lat"], r["lon"], r["name"]),
+                    "link": position_link(r["lat"], r["lon"], r["name"]),
                     "buoys": _buoy_text(park_of.get(r["id"]))})
     return out
 

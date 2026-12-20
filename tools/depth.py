@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
-                     http_json, osm_link, point_in_rings, points_along, stored_json, utf8_console)
+                     http_json, position_link, point_in_rings, points_along, stored_json, utf8_console)
 from .services import NOAA_CHARTS
 from .tides import datums
 
@@ -1042,7 +1042,7 @@ def print_bridges(air_draft_ft: float) -> None:
         c = ("-" if r["min_ft"] is None else f"{r['max_ft']:g} ft" if r["min_ft"] == r["max_ft"]
              else f"{r['min_ft']:g}–{r['max_ft']:g} ft")
         label = r["name"] or f"unnamed {r['type']}"
-        return f"  {label[:42]:42} {r['type']:6} {c:>14}  {r['category'][:22]:22} {osm_link(r['lat'], r['lon'], label)}"
+        return f"  {label[:42]:42} {r['type']:6} {c:>14}  {r['category'][:22]:22} {position_link(r['lat'], r['lon'], label)}"
     print(f"Lower than the air draft at charted high water ({len(low)}): pass only at a low enough tide, if at all")
     for r in low:
         print(line(r))
@@ -1086,7 +1086,7 @@ def main() -> None:
     if r.shallowest_chart_m is not None:
         print(f"  shallowest chart depth band crossed starts at {_ft(r.shallowest_chart_m)}")
     if r.grid_min_ft_mllw is not None:
-        where = f": {osm_link(*r.grid_min_at, 'Shallowest')}" if r.grid_min_at else ""   # none from NONNA
+        where = f": {position_link(*r.grid_min_at, 'Shallowest')}" if r.grid_min_at else ""   # none from NONNA
         print(f"  grid minimum {r.grid_min_ft_mllw} ft{' MLLW' if r.grid_min_at else ''}{where}")
         if r.grid_source:
             print(f"  ({r.grid_source})")

@@ -26,7 +26,7 @@ Both are official and machine-readable; neither publishes a request limit (datas
 5. **One line per notice**, however many shapes it has, in order of passing time.
 
 ## The line
-At most 140 visible characters (`LINE_MAX`), so it prints on one line of the PDF (about 150 there): passing time, the place linked to the notice's position on OpenSeaMap, the kind, the text cut at a word, how far off the track, and the source linked:
+At most 140 visible characters (`LINE_MAX`), so it prints on one line of the PDF (about 150 there): passing time, the place linked to the notice's position on DeepZoom, the kind, the text cut at a word, how far off the track, and the source linked:
 "13:42 Admiralty Inlet - PortTownsend: Naval Activity, Military Operations: The Navy will conduct tactical boat… (1.8 nm off; USCG)".
 A US title gives the place (before "/General/") and the kind (after it, parentheses and "Miscellaneous" dropped); a discrepancy code is put in words ("DAYMK MISSING/STRUCT DMGD": daymark missing, structure damaged; TRLB: temporarily replaced by a lighted buoy). A Canadian line names the aid, or else the area, and its NAVWARN number. A US line links to the MSI page, as the data gives no address for the single notice.
 
