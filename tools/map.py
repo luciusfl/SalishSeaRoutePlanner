@@ -65,7 +65,7 @@ LABEL_GAP_MIN = 60         # waypoint labels on the map at least this far apart 
 LEADER_PX = 55             # a waypoint label sits this far from its point, toward land, with a line to it
 TRACK = "#1f5fd6"            # sailed track and waypoints: the ETA blue (charts draw many lines in magenta)
 ACCENT = "#1f5fd6"           # ETA and the PDF button: readable on white (5.7:1) and on the dark theme (3.3:1, large text)
-RATING_COLOR = {"great": "#0b5d2a", "good": "#2e9e4f", "acceptable": "#c77700", "unknown": "#5b6670"}   # shelter anchorages
+RATING_COLOR = {"great": "#0b5d2a", "good": "#2e9e4f", "acceptable": "#c77700", "not advised": "#c4001a", "unknown": "#5b6670"}   # shelter anchorages
 ZZ_AMP_PX = 4                # tacking/gybing stretches: a zig-zag this far either side of the line, on screen
 ZZ_HALF_PX = 6               # ...turning every this many px along it
 ZZ_LABEL_GAP_NM = 2.0        # ...and labelled "tacking"/"gybing" once within this distance
@@ -447,7 +447,9 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
         d.text((x, y), text, font=font, fill=color, anchor=anchor)
         return (l - 4, t - 3, r + 4, b + 3)
 
-    def arrow(x, y, deg, length, color, text, font):
+    def arrow(x, y, deg, length, color, text, font, at_tail=False):
+        """An arrow centred on (x, y) toward deg, its label beside it; at_tail: the label beyond the tail,
+        centred on the arrow's line, so it never covers the arrow (the wind's: on its upwind side)."""
         vx, vy = math.sin(math.radians(deg)), -math.cos(math.radians(deg))
         tail, tip = (x - vx * length / 2, y - vy * length / 2), (x + vx * length / 2, y + vy * length / 2)
         h = min(10, length * 0.45)
@@ -456,7 +458,13 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
         for col, wd in (("white", 7), (color, 3)):
             d.line([tail, tip], fill=col, width=wd)
             d.line([heads[0], tip, heads[1]], fill=col, width=wd, joint="curve")
-        label(x + 8, y + 6, text, font, color)
+        if not at_tail:
+            label(x + 8, y + 6, text, font, color)
+            return
+        l, t, r, b = d.textbbox((0, 0), text, font=font, anchor="mm")
+        ext = abs(vx) * ((r - l) / 2 + 4) + abs(vy) * ((b - t) / 2 + 3)   # the label box's half-size along the arrow
+        gap = 3 + ext
+        label(tail[0] - vx * gap, tail[1] - vy * gap, text, font, color, anchor="mm")
 
     small, wp_font = _font(15), _font(15, bold=False)
     track = _zz_track([xy(*p) for p in data["track"]], {z["i"] for z in data.get("zz", [])})
@@ -471,7 +479,8 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
     on = lambda it: inside(*xy(it["lat"], it["lon"]))
     for w in _thin([w for w in data["winds"] if on(w)], lambda w: xy(w["lat"], w["lon"]), 110):
         x, y = xy(w["lat"], w["lon"])
-        arrow(x, y, (w["from"] + 180) % 360, max(16, min(46, 12 + 1.6 * w["kn"])), "#111111", f"{w['kn']} kn", small)
+        arrow(x, y, (w["from"] + 180) % 360, max(16, min(46, 12 + 1.6 * w["kn"])), "#111111", f"{w['kn']} kn", small,
+              at_tail=True)
     for c in _thin([c for c in data["currents"] if on(c)], lambda c: xy(c["lat"], c["lon"]), 60):
         x, y = xy(c["lat"], c["lon"])
         arrow(x, y, c["dir"], max(14, min(52, 12 + 14 * c["kn"])), CUR, f"{c['kn']:.1f}", small)
@@ -732,7 +741,8 @@ def _md(text: str) -> str:
                   _e(text))
 
 
-def build_map(route: dict, title: str | None = None, legs_opt: bool | None = None) -> str:
+def build_map(route: dict, title: str | None = None, legs_opt: bool | None = None,
+              assum_opt: bool | None = None) -> str:
     """The page: the interactive map for the artifact page, and with its print style the PDF."""
     legs = route["legs"]
     wps = [legs[0]["from"]] + [l["to"] for l in legs]
@@ -764,7 +774,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                             for (u, w, h), a in zip(still, alts))
                   + '</figure>') if still else ""
     js, css = leaflet_assets()
-    legend = ("Zig-zag: tacking or gybing. Arrows (kn, at passing time): green current, black wind. "
+    legend = ("Zig-zag: tacking or gybing. Arrows (kn, at passing time): green=tidal current, black=wind. "
               f"Red marks: full hours ({depart.astimezone(LOCAL_TZ).strftime('%Z')}).")
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
                     key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
@@ -787,8 +797,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                  "<th>Leg</th><th>Time</th><th>Straight nm</th><th>Heading</th><th>Wind</th><th>TWA</th><th>Boat kn</th>"
                  "<th>VMG</th><th>Current along</th><th>SOG</th></tr></thead>\n"
                  f"<tbody>{rows}</tbody></table></div>\n</section>") if show else ""
-    # the Assumptions section, at the very end: kept in the track by route.py (none in a track saved before)
-    assum = route.get("assumptions") or []
+    # the Assumptions section, at the very end, only when asked (route.py --assumptions, map.py --assumptions):
+    # kept in the track by route.py (none in a track saved before)
+    show_a = route.get("show_assumptions", False) if assum_opt is None else assum_opt
+    assum = (route.get("assumptions") or []) if show_a else []
     assum_html = ("<section class=\"band assum\">\n<h2>Assumptions</h2><ul>"
                   + "".join(f"<li>{_e(x)}</li>" for x in assum) + "</ul>\n</section>") if assum else ""
     notes = "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
@@ -854,8 +866,9 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             kn = r.get("sog") or (straight / (r["minutes"] / 60) if r.get("minutes") else None)
             return "–" if kn is None else f"{kn:.1f} kn"
         def wrow(r):
-            tag = ", ".join(x for x, on in (("planned", r["planned"]), ("fastest", r["fastest"])) if on)
-            cls = " class='win-best'" if r["fastest"] else ""
+            tag = ", ".join(x for x, on in (("planned", r["planned"]), ("recommended", r.get("recommended")),
+                                             ("fastest", r["fastest"])) if on)
+            cls = " class='win-best'" if r.get("recommended") else ""   # the recommended row in bold
             g = f"{r['gust']:.0f} kn" if r.get("gust") is not None else "–"
             return (f"<tr{cls}><td>{_e(_hmz(_t(r['depart'])))}{f' <small>({tag})</small>' if tag else ''}</td>"
                     f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td><td>{_e(wsog(r))}</td>"
@@ -866,10 +879,13 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                  + ("<th>After sunset</th>" if dark else "") + "<th>Wind</th><th>Gusts</th>"
                  + "".join(f"<th>{_e(n)}</th>" for n in names) + "</tr></thead><tbody>"
                  + "".join(wrow(r) for r in win["rows"]) + "</tbody></table></div>")
-        win_html = ("<h2 style='margin-top:20px'>Best departure window</h2><p class='small'>Hourly departures on the "
-                    "day from sunrise, each timed again on the same route with the forecast for its hours; "
-                    + ("the passage is longer than the daylight, so none arrives before sunset.</p>" if dark else
-                       "only those that arrive before sunset are listed.</p>") + wbody)
+        # no explanation under the heading (the user, 2026-12-20); only the fact that none beats sunset
+        win_html = ("<h2 style='margin-top:20px'>Best departure window</h2>"
+                    + ("<p class='small'>The passage is longer than the daylight: none arrives before sunset.</p>"
+                       if dark else "") + wbody
+                    # what led to the recommended departure (the user's rule, 2026-12-20)
+                    + ("<ul class='why'>" + "".join(f"<li>{_e(x)}</li>" for x in win.get("summary") or []) + "</ul>"
+                       if win.get("summary") else ""))
     gt_html = ""
     if gts := route.get("gates"):              # only when the route passes through a tidal gate
         from .gates import hm as g_hm, current_text, max_text
@@ -887,13 +903,14 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    "<th>Current then</th><th>Max</th><th>Next Slack</th></tr></thead>"
                    f"<tbody>{grow}</tbody></table></div>")
     anc = route.get("anchorages")
+    from .route import MINUS_TIDE_FT          # red only when more than 1.0 ft below the chart datum
     anc_html = ""
     if anc is not None:
         arow = "".join(
             f"<tr><td><span class='an' style='background:{RATING_COLOR.get(x['rating'], '#5b6670')}'>{x['n']}</span></td>"
             f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td>"
-            f"<td><b class='r-{_e(x['rating'])}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
-            f"<td>{_e(c['why'])}</td><td{" class='minus'" if x.get('minus_tide') else ''}>{_e(c.get('minus', '–'))}</td>"
+            f"<td><b class='r-{_e(x['rating'].replace(' ', '-'))}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
+            f"<td>{_e(c['why'])}</td><td{" class='minus'" if (x.get('minus_tide') or {}).get('ft', 0) < MINUS_TIDE_FT else ''}>{_e(c.get('minus', '–'))}</td>"
             f"<td>{_md(c['notes'])}</td></tr>"
             for x in anc["offered"] for c in [x["cells"]])
         skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
@@ -946,7 +963,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}
 .figs{{display:flex;flex-wrap:wrap;gap:8px 28px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}}
 .figs b{{display:block;color:var(--ink);font-size:22px;font-weight:700}}
-.src{{color:var(--soft);margin:8px 0 0}}
+.src{{color:var(--soft);margin:8px 0 0}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
 .warn{{margin:18px 0 0;padding:14px 18px;border:2px solid #c21a00;border-radius:6px;background:light-dark(#fff1ec,#2a1410)}}
 .warn h2{{color:light-dark(#a31600,#ff8a6e);margin:0 0 6px;font-size:20px}}.warn li::marker{{content:"⚠  "}}
 .marine{{margin:18px 0 0}}
@@ -976,7 +993,7 @@ h2{{font-size:22px;margin:0 0 10px}}ul{{padding-left:20px;margin:0}}li{{margin:4
 .small{{color:var(--soft);font-size:13px}}
 .nw{{white-space:nowrap}}.minus{{color:light-dark(#b3261e,#ff8a80);font-weight:600}}.vhf{{position:absolute;white-space:nowrap;background:#fff;color:#101418;border:1.5px solid #101418;border-radius:2px;padding:0 4px;font:700 12px Archivo,system-ui,sans-serif}}
 .an{{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}}
-.win-best td{{font-weight:600}}.r-good{{color:light-dark(#1b7f3b,#5fd08a)}}.r-bad{{color:light-dark(#b3261e,#ff8a80)}}.r-great{{color:light-dark(#0b5d2a,#7fe0a2)}}.r-acceptable{{color:light-dark(#a35f00,#f0a640)}}
+.win-best td{{font-weight:600}}ul.why{{margin:6px 0 0;padding-left:20px;font-size:13px}}ul.why li{{margin:2px 0}}.r-good{{color:light-dark(#1b7f3b,#5fd08a)}}.r-bad{{color:light-dark(#b3261e,#ff8a80)}}.r-not-advised{{color:light-dark(#b3261e,#ff8a80)}}.r-great{{color:light-dark(#0b5d2a,#7fe0a2)}}.r-acceptable{{color:light-dark(#a35f00,#f0a640)}}
 a{{color:inherit}}
 @media(max-width:600px){{table{{font-size:13px}}.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px}}.stack td{{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}}.stack td::before{{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}}.stack td:empty{{display:none}}}}
 /* print (and PDF): last, so it overrides the rules above */
@@ -997,6 +1014,7 @@ a{{color:inherit}}
 <header class="band">
 <h1>{_e(title)}</h1>
 {f'<p class="boat">Plan for {_e(boat_line)}</p>' if boat_line else ""}
+{f'<p class="prompt">Prompt: “{_e(route["prompt"])}”</p>' if route.get("prompt") else ""}
 <p class="eta">Depart: <b>{_e(depart.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b><span class="gap"></span>ETA: <b>{_e(arrive.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b>{eta_src}</p>
 <ul class="figs">
 <li>Time underway<b>{mins // 60} h {mins % 60:02d} min</b></li>
@@ -1083,8 +1101,16 @@ function arrow(lat, lon, deg, len, cls, color, label, tip) {{
     <g stroke-linecap="round" stroke-linejoin="round">
     <path d="M0 ${{len*0.85}} L0 ${{-len*0.85}} M${{-h*0.6}} ${{-len*0.85+h}} L0 ${{-len*0.85}} L${{h*0.6}} ${{-len*0.85+h}}" stroke="#fff" stroke-width="6" fill="none"/>
     <path d="M0 ${{len*0.85}} L0 ${{-len*0.85}} M${{-h*0.6}} ${{-len*0.85+h}} L0 ${{-len*0.85}} L${{h*0.6}} ${{-len*0.85+h}}" stroke="${{color}}" stroke-width="2.5" fill="none"/></g></svg>`;
+  // the wind's label beyond the arrow's tail, on its line (upwind), so it never covers the arrow
+  let pos = '';
+  if (cls === 'wind') {{
+    const r = deg * Math.PI / 180, vx = Math.sin(r), vy = -Math.cos(r);
+    const ext = Math.abs(vx) * (label.length * 3.6 + 4) + Math.abs(vy) * 8;   // half the label box along the arrow
+    const g = len * 0.85 + 3 + ext;
+    pos = ` style="left:${{(-vx * g).toFixed(1)}}px;top:${{(-vy * g).toFixed(1)}}px;transform:translate(-50%,-50%)"`;
+  }}
   const icon = L.divIcon({{className: '', iconSize: [0, 0],
-    html: `<div class="vec ${{cls}}" style="--r:${{deg}}deg;--l:${{len}}px">${{svg}}<span>${{esc(label)}}</span></div>`}});
+    html: `<div class="vec ${{cls}}" style="--r:${{deg}}deg;--l:${{len}}px">${{svg}}<span${{pos}}>${{esc(label)}}</span></div>`}});
   return L.marker([lat, lon], {{icon, keyboard: false}}).bindTooltip(tip);
 }}
 const curAll = D.currents.map(c => arrow(c.lat, c.lon, c.dir, Math.max(10, Math.min(60, 10 + 16 * c.kn)), 'cur', '{CUR}',
@@ -1193,6 +1219,16 @@ def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 120)
     return out
 
 
+def prompt_of(pdf: str | Path) -> str | None:
+    """The request a plan PDF was made for: the "Prompt: “…”" line of its header (route.py --prompt), the
+    lines the PDF wrapped joined again; None for a plan made without one."""
+    import re
+    from pypdf import PdfReader
+    text = PdfReader(str(pdf)).pages[0].extract_text() or ""
+    m = re.search(r"Prompt:\s*“(.*?)”", text, re.S)
+    return " ".join(m.group(1).split()) if m else None
+
+
 def write_outputs(page: str, pdf_file: str | Path | None = None, html_file: str | Path | None = None) -> dict:
     """The plan's files: the PDF (printed from the page) and, if asked, the page itself (for the
     artifact page). Without html_file the page is printed from a temporary file, deleted after."""
@@ -1223,12 +1259,14 @@ def main() -> None:
     ap.add_argument("--title")
     ap.add_argument("--legs", action="store_true", default=None,
                     help="add the Leg Details table at the end (else as the plan was made: route.py --legs)")
+    ap.add_argument("--assumptions", action="store_true", default=None,
+                    help="add the Assumptions section at the end (else as the plan was made: route.py --assumptions)")
     a = ap.parse_args()
     if not a.out and not a.pdf:
         ap.error("give --pdf and/or -o")
     utf8_console()
     route = json.loads(Path(a.route_json).read_text(encoding="utf-8"))
-    for f in write_outputs(build_map(route, a.title, a.legs), a.pdf, a.out).values():
+    for f in write_outputs(build_map(route, a.title, a.legs, a.assumptions), a.pdf, a.out).values():
         print(f)
 
 

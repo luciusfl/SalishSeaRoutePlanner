@@ -16,7 +16,7 @@ Once the first plan is done, you can change it as you like: "Leave an hour later
 
 It covers the whole Salish Sea: Puget Sound, Hood Canal, the San Juan and Gulf Islands, the Strait of Juan de Fuca and the Strait of Georgia.
 
-Sample plans, made from the three prompts above, are in the [SamplePlans](SamplePlans) folder: [Sidney to Nanaimo](SamplePlans/Sidney-Nanaimo-SamplePlan.pdf), [Shilshole to Port Townsend](SamplePlans/Shilshole-Port-Townsend-SamplePlan.pdf) and [Shilshole to Echo Bay in two days](SamplePlans/Shilshole-Echo-Bay-SamplePlan.pdf).
+Sample plans, made from the three prompts above, are in the [SamplePlans](SamplePlans) folder: [Sidney to Nanaimo](SamplePlans/Sidney-Nanaimo.pdf), [Shilshole to Port Townsend](SamplePlans/Shilshole-Port-Townsend.pdf) and [Shilshole to Echo Bay in two days](SamplePlans/Shilshole-Echo-Bay.pdf).
 
 **Not for navigation.** The plan uses forecasts and models, and they can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
 

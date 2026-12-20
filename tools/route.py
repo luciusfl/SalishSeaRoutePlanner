@@ -505,7 +505,7 @@ def check(leg: Leg, grid: str) -> None:
 
     mid = leg.steps[len(leg.steps) // 2]
     tide = tide_mod.tide_at(mid.lat, mid.lon, mid.t)
-    if tide and tide.datum == "MLLW" and tide.height_ft < 0:
+    if tide and tide.datum == "MLLW" and tide.height_ft < MINUS_TIDE_FT:   # less deep: no note
         leg.notes.append(f"Minus tide {tide.height_ft:.1f} ft at {local_str(mid.t)}: depths {abs(tide.height_ft):.1f} ft "
                          f"less than charted" + (f" (grid minimum {r.grid_min_ft_mllw + tide.height_ft:.1f} ft)"
                                                  if r.grid_min_ft_mllw is not None else ""))
@@ -814,44 +814,154 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
             f"under sail falls below {r['sog']:g} kn; the ETA is then {clock(r['arrive'])}."]
 
 
+def turn_count(legs) -> dict:
+    """{"tack": n, "gybe": m}: the turns the passage needs at TURN_LANE_NM boards, so not more than a skipper
+    would make. Stretches of one mode less than MIN_ZIG_NM apart are one (the wind angle hovering around
+    the beat angle makes many small ones); a stretch shorter than MIN_ZIG_NM has none (pinched or footed);
+    each stretch's turns rounded (a course almost laid needs none), at least one of a mode it sails at all."""
+    count = {"tack": 0, "gybe": 0}
+    runs = []                                   # [mode, nm, turns, nm since it ended]
+    for s in (s for l in legs for s in l.steps):
+        m = s.mode if s.mode in count else None
+        for r in runs:
+            if r[0] != m:
+                r[3] += s.dist_nm
+        if m is None:
+            continue
+        last = next((r for r in reversed(runs) if r[0] == m), None)
+        if last is not None and last[3] < MIN_ZIG_NM:
+            last[1] += s.dist_nm; last[2] += s.turns; last[3] = 0.0
+        else:
+            runs.append([m, s.dist_nm, s.turns, 0.0])
+    for m, nm, t, _ in runs:
+        if nm >= MIN_ZIG_NM:
+            count[m] += round(t)
+    for m in count:                             # tacking or gybing somewhere: at least one turn
+        if not count[m] and any(r[0] == m and r[1] >= MIN_ZIG_NM for r in runs):
+            count[m] = 1
+    return count
+
+
+def _where(legs, pick) -> str:
+    """"A → B" for the one leg whose steps pick() marks, else "between A and Z"; "" when none."""
+    ls = [l for l in legs if any(pick(s) for s in l.steps)]
+    if not ls:
+        return ""
+    a, b = ls[0], ls[-1]
+    return (f"{a.a.name or 'start'} → {a.b.name or 'end'}" if a is b else
+            f"between {a.a.name or 'start'} and {b.b.name or 'end'}")
+
+
+def run_figures(legs) -> dict:
+    """This passage's own figures for the Assumptions: turns, the time the waves cost, the miles motored."""
+    b = boat_mod.current()
+    out = {"turns": turn_count(legs)}
+    extra, top = 0.0, None                      # the waves' time: against the SOG without their loss
+    for l in legs:
+        for s in l.steps:
+            if s.wave <= 0 or s.mode == "motor":
+                continue
+            calm = over_ground(s.vmg / (1.0 - s.wave), _step_current(s), l.course)
+            extra += s.dt_h - s.turns * TURN_MIN / 60 - s.dist_nm / calm * (1 + TIME_OVERHEAD)
+            if top is None or s.wave > top[0]:
+                top = (s.wave, l, s)
+    out["wave_min"], out["wave_top"] = extra * 60, top
+    for key, pick in (("pass", lambda s: bool(s.in_pass)), ("no_room", lambda s: s.no_room and not s.in_pass),
+                      ("slow", lambda s: s.slow and not s.in_pass and not s.no_room)):
+        ss = [s for l in legs for s in l.steps if pick(s)]
+        out[key] = {"nm": sum(s.dist_nm for s in ss), "h": sum(s.dt_h for s in ss), "where": _where(legs, pick),
+                    "kn": _kn_range([s.boat_kn for s in ss]) if ss else "",
+                    "names": list(dict.fromkeys(s.in_pass for s in ss if s.in_pass))}
+    out["overhead_min"] = sum((s.dt_h - s.turns * TURN_MIN / 60) * TIME_OVERHEAD / (1 + TIME_OVERHEAD)
+                              for l in legs for s in l.steps) * 60
+    return out
+
+
 def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: float = SHELTER_NM,
-                no_wind: str = "") -> list[str]:
-    """The plan's Assumptions section, at the very end: what the times and checks take for granted, with this
-    run's own settings (boat file, --motor-sog, --time-overhead, --motor-below) filled in; one line each."""
+                no_wind: str = "", legs=None) -> list[str]:
+    """The plan's Assumptions section, at the very end, only when asked (--assumptions): what the times and
+    checks take for granted, in full, with this run's own settings (boat file, --motor-sog, --time-overhead,
+    --motor-below) and, given the legs, this passage's figures (turns, the waves' time, the miles motored)."""
     b = boat_mod.current()
     pol = load_polar(b)
     motor = motor_speed or b.motor_speed_kn
+    fig = run_figures(legs) if legs else None
     if b.polar_filename and not b.polar_missing:
         beats = [pol.beat_angle(t) for t in range(6, 21, 2)]
         beat = f"{min(beats):.0f}–{max(beats):.0f}°"
-        speed = "Boat speed from the polar, for the forecast wind where and when the boat passes."
+        speed = (f"Boat speed from the polar ({Path(b.polar_filename).name}, {b.polar_sheet_name}), interpolated in true wind "
+                 "angle and speed, for the forecast wind where and when the boat passes each 0.1 nm step; below "
+                 "the polar's lightest wind its speeds scaled down in proportion, above its strongest wind held at "
+                 "those values. No other allowance on the polar's speeds than the losses below.")
     else:
         beat = f"{b.beat_angle_deg:g}°"
-        speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail."
+        speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail (no polar)."
     mx = f"{b.max_true_wind_angle_deg:g}°"
-    out = [speed,
-           f"Tacking at {beat}, gybing at {mx} true wind angle, {TURN_MIN:g} min a turn; "
-           "timed by distance made good.",
-           "Waves slow the boat under sail: up to 35%, most into the waves (about 11% on a beat in 20 kn)."]
+    turn = (f"Upwind inside the beat angle the boat tacks at {beat} true wind angle; deeper than {mx} it gybes at {mx} "
+            f"(never dead downwind). Timed by the distance made good toward the mark. Each tack or gybe costs "
+            f"{TURN_MIN:g} min, counted for boards reaching {TURN_LANE_NM:g} nm either side of the rhumb line; "
+            f"a stretch shorter than {MIN_ZIG_NM:g} nm is sailed straight.")
+    if fig:
+        c = fig["turns"]
+        n = c["tack"] + c["gybe"]
+        what = " and ".join(f"{k} {w}{'s' if k > 1 else ''}" for k, w in ((c["tack"], "tack"), (c["gybe"], "gybe")) if k)
+        turn += f" This passage: about {what}, about {round(n * TURN_MIN)} min." if n else " This passage: no tacks or gybes."
+    w = sailing_wave_speed_loss
+    wave = ("Waves slow the boat under sail: waves raised by the wind over a fixed fetch of 5 nm and running with it, "
+            f"setting in above 5 kn of wind, most when sailing into them, at most 35%: on a beat about "
+            f"{w(10, 41):.0%} in 10 kn, {w(15, 41):.0%} in 15 kn, {w(20, 41):.0%} in 20 kn; on a broad reach "
+            f"{w(20, 135):.0%} in 20 kn.")
+    if fig and fig["wave_top"] and fig["wave_min"] >= 0.5:
+        lw, l, st = fig["wave_top"]
+        wave += (f" This passage: up to {lw:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, {st.tws:.0f} kn at "
+                 f"{st.sail_twa:.0f}° true wind angle), about {round(fig['wave_min'])} min in all.")
+    out = [speed, turn, wave]
     if no_wind == "all":           # no wind anywhere: the polar, the turns and the waves don't come into it
         out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
     elif no_wind:
         out.append(f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves, where there is no forecast.")
     if MOTOR_SOG:
-        out.append(f"Motoring at {motor:g} kn where the speed over ground under sail falls below {MOTOR_SOG:g} kn.")
+        line = (f"Motoring at {motor:g} kn wherever the speed over ground under sail, current included, would fall "
+                f"below {MOTOR_SOG:g} kn.")
+        if fig and fig["slow"]["nm"]:
+            f_ = fig["slow"]
+            line += f" This passage: {f_['nm']:.1f} nm ({f_['h']:.1f} h, {f_['where']}) at {f_['kn']}."
+        out.append(line)
     if motor_below:
         out.append(f"Motoring at {motor:g} kn in less than {motor_below:g} kn of wind.")
-    out += [f"Motoring at {motor:g} kn in narrow passes and where there is no room to tack; slower into a headwind.",
-            "Current along the course adds or takes off; across it, the boat points up into it, at some loss."]
+    h = headwind_speed_loss_frac_under_motor
+    line = (f"Motoring at {motor:g} kn, without boards, on the straight lines through the narrow passes and where "
+            "there is no room to tack or gybe (every lane of boards crosses shallow water or land). Under motor a "
+            f"headwind slows the boat: about {h(10):.0%} in 10 kn on the nose, {h(20):.0%} in 20 kn, {h(30):.0%} in "
+            "30 kn; wind abeam or from behind changes nothing.")
+    if fig:
+        p_, r_ = fig["pass"], fig["no_room"]
+        if p_["nm"]:
+            line += f" This passage: {p_['nm']:.1f} nm in the passes ({', '.join(p_['names'])}) at {p_['kn']}"
+            line += (f", {r_['nm']:.1f} nm where there is no room ({r_['where']})." if r_["nm"] else ".")
+        elif r_["nm"]:
+            line += f" This passage: {r_['nm']:.1f} nm where there is no room ({r_['where']}) at {r_['kn']}."
+    out += [line,
+            "Current: in a narrow tidal gate the prediction of its current station; elsewhere the SSCOFS model, "
+            "beyond its 3 days the station nearest by water; each at the time the boat passes. The current along "
+            "the course adds or takes off; across it, the boat points up into it to hold the line, so only "
+            f"√(VMG² − cross²) goes along the course; one as strong as the boat holds it at {MIN_SOG:g} kn."]
     if TIME_OVERHEAD:
-        out.append(f"Every stretch timed {TIME_OVERHEAD:.0%} longer, for an easy pace.")
-    out += [f"Every course line keeps {b.min_depth_ft:g} ft at MLLW; pass lines keep "
-            f"{b.draft_ft + b.pass_margin_ft:g} ft.",
-            "Bridge clearance: the charted height, plus the room the tide leaves when passing, less "
-            f"{tide_mod.RESIDUAL_FT:g} ft for the water standing above the prediction and {tide_mod.SWELL_CHART_FT:g} ft "
-            "for swell and chart error.",]
+        line = f"Every stretch timed {TIME_OVERHEAD:.0%} longer than wind, current and the polar give, for an easy pace."
+        if fig:
+            line += f" This passage: about {round(fig['overhead_min'])} min."
+        out.append(line)
+    out += [f"Every course line keeps {b.min_depth_ft:g} ft at MLLW, checked against the charts (soundings, rocks, "
+            f"wrecks and obstructions within 100 m); lines through narrow passes keep "
+            f"{b.draft_ft + b.pass_margin_ft:g} ft (draft + {b.pass_margin_ft:g} ft); a shallow pass needs draft + "
+            f"{b.anchorage_margin_ft:g} ft at the tide when passing.",
+            "Bridge clearance: the charted height, plus the room the tide leaves when passing (below the high water "
+            f"the clearance is given for), less {tide_mod.RESIDUAL_FT:g} ft for the water standing above the "
+            f"prediction and {tide_mod.SWELL_CHART_FT:g} ft for swell and chart error.",]
     if shelter_nm:
-        out.append(f"Shelter: reached at 5 kn, rated for a 12 h stay, {b.anchor_depth_ft:g} ft at the lowest tide.")
+        out.append(f"Shelter: anchorages within 4 nm by water (great), 3 nm (good) or 2 nm (acceptable), reached at "
+                   f"5 kn, rated for the forecast wind over a 12 h stay; {b.anchor_depth_ft:g} ft (draft + "
+                   f"{b.anchorage_margin_ft:g} ft) at the lowest predicted tide of the day.")
     if not night_ok:
         out.append("Depart after sunrise, arrive before sunset.")
     return out
@@ -1217,9 +1327,10 @@ def shallow_pass_notes(legs) -> list[str]:
     return out
 
 def minus_tide_note(wps, legs, depart: datetime) -> str | None:
-    """One note on minus tides on the day(s) of the trip (local calendar days from departure to
-    arrival), at every tide station nearest by water to the route: each low water under 0 ft and by
-    how much. None when there is no minus tide: that needs no note."""
+    """One short note on minus tides on the day(s) of the trip (local calendar days from departure to
+    arrival), at the tide stations nearest by water to the route: the lowest low water more than
+    -MINUS_TIDE_FT (1.0 ft) below the chart datum (the user's rule, 2026-12-20: the times and stations are
+    in the anchorages' Minus tide column). None when there is none: that needs no note."""
     arrive = legs[-1].end
     d0, d1 = depart.astimezone(LOCAL_TZ).date(), arrive.astimezone(LOCAL_TZ).date()
     start = datetime.combine(d0, datetime.min.time(), LOCAL_TZ)
@@ -1230,19 +1341,11 @@ def minus_tide_note(wps, legs, depart: datetime) -> str | None:
         stations = tide_mod.low_waters(pts, start, end)
     except Exception as e:                     # a source that is down: say so, don't stop the plan
         return f"Minus tides on the day(s) of the trip: not checked ({e})."
-    if not stations:
+    minus = [(h, st) for st in stations or [] for t, h in st["lows"] if h < MINUS_TIDE_FT]
+    if not minus:
         return None
-    fmt = lambda t: t.astimezone(LOCAL_TZ).strftime("%a %d %b %H:%M")
-    days = d0.strftime("%a %d %b") + ("" if d1 == d0 else " – " + d1.strftime("%a %d %b"))
-    minus = [(h, t, st) for st in stations for t, h in st["lows"] if h < 0]
-    if minus:
-        items = "; ".join(f"{st['station']} {h:.1f} ft ({abs(h):.1f} ft below {st['datum']}) at {fmt(t)}"
-                          for h, t, st in sorted(minus, key=lambda x: x[1]))
-        h, t, st = min(minus, key=lambda x: x[0])
-        return (f"Minus tide on the day(s) of the trip ({days}), predicted: {items}. Lowest {h:.1f} ft at "
-                f"{st['station']}, {fmt(t)}: depths there are {abs(h):.1f} ft less than charted, and more if the "
-                f"water stands below the prediction.")
-    return None
+    h, st = min(minus, key=lambda x: x[0])
+    return f"Minus tides of up to {h:.1f} ft below {st['datum']} expected on this route."
 
 
 def bridge_name(r: dict) -> str:
@@ -1501,14 +1604,16 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
 
 # how far off the track by water an anchorage is offered, by its rating (the user's rule, 2026-12-19):
 # a better shelter is worth a longer way off the route; unknown (no wind forecast) as good
-SHELTER_MAX_NM = {"great": 4.0, "good": 3.0, "acceptable": 2.0, "unknown": 3.0}
+SHELTER_MAX_NM = {"great": 4.0, "good": 3.0, "acceptable": 2.0, "not advised": 2.0, "unknown": 3.0}
 
 
 def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> dict:
     """Anchorages within radius_nm of the track, rated for the forecast wind over `hours` from
-    arrival (tools.anchorages). Offered: great, good, acceptable, or unknown (no wind forecast),
-    each within its SHELTER_MAX_NM by water (and radius_nm). Not offered: not advised and unusable,
-    and those farther than their rating's limit, listed so the reader knows why a nearby bay is missing."""
+    arrival (tools.anchorages). Listed: great, good, acceptable, not advised (in red: possible, but the
+    wind makes it a poor choice; the user's rule, 2026-12-20) or unknown (no wind forecast), each within
+    its SHELTER_MAX_NM by water (and radius_nm). Not offered: unusable (too shallow or dries: not
+    possible at all), and those farther than their rating's limit, listed so the reader knows why a
+    nearby bay is missing."""
     from . import anchorages as anch_mod
     pts = [(s.lat, s.lon, s.t) for l in legs for s in l.steps] + [(legs[-1].b.lat, legs[-1].b.lon, legs[-1].end)]
     found = anch_mod.along_route(pts, radius_nm, hours, include_shallow=True)
@@ -1518,7 +1623,7 @@ def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> 
             x["far"] = True
             art = "an" if x["rating"][0] in "aeiou" else "a"
             x["reason"] = f"{x['off_nm']} nm away, over {lim:g} nm for {art} {x['rating']} shelter; {x['reason']}"
-    ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "unknown") and not x.get("far")]
+    ok = [x for x in found if x["rating"] in ("great", "good", "acceptable", "not advised", "unknown") and not x.get("far")]
     for i, x in enumerate(ok):
         x["n"] = i + 1
         x["minus_tide"] = overnight_minus_tide(x)
@@ -1526,6 +1631,8 @@ def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> 
             "offered": ok, "not_offered": [x for x in found if x not in ok]}
 
 
+MINUS_TIDE_FT = -1.0          # a minus tide worth a note, and red in the tables: more than 1.0 ft below the chart
+                              # datum (MLLW; LLWLT in Canada) (the user's rule, 2026-12-20)
 MINUS_TIDE_UNTIL_H = 10       # an anchorage's minus tide: from arrival to 10:00 local the next morning
 
 
@@ -1555,16 +1662,55 @@ def overnight_minus_tide(x: dict) -> dict | None:
     return {"ft": round(h, 1), "time": t.isoformat(), "station": station} if h < 0 else None
 
 
+def not_advised_text(x: dict) -> str:
+    """Why an anchorage is not advised, in plain words, for the Notes cell (the user's rule, 2026-12-20):
+    from its worst hour's reason (anchorages.rate_hour), with that hour. "" when it is not not advised."""
+    if x.get("rating") != "not advised":
+        return ""
+    m = re.match(r"(\d+) kn ([A-Z]+)(?: g(\d+))?: (.*)", x.get("reason") or "")
+    if not m:
+        return f"Not advised: {x.get('reason')}."
+    kn, d, gust, why = m.groups()
+    wind = f"{kn} kn from {d}" + (f", gusts {gust}" if gust else "")
+    when = ""
+    if x.get("worst_time"):
+        when = f" (worst {datetime.fromisoformat(x['worst_time']).astimezone(LOCAL_TZ):%a %H:%M})"
+    parts = why.split("; ")
+    main, rest = parts[0], parts[1:]
+    if (f := re.match(r"([\d.]+) nm fetch", main)):
+        out = (f"Not advised: {wind}{when} blows over {f.group(1)} nm of open water into the anchorage: "
+               "a chop that makes the boat pitch and can drag the anchor.")
+    elif "says exposed to" in main:
+        out = f"Not advised: open to the {d}, as the pilot says, and {wind} is forecast{when}: waves run straight in."
+    elif "only fair protection" in main:
+        out = f"Not advised: the pilot gives only fair protection from the {d}, and {wind} is forecast{when}."
+    elif "fair-weather" in main or "indifferent" in main:
+        out = f"Not advised: a fair-weather anchorage only, and {wind} is forecast{when}."
+    else:
+        out = f"Not advised: {wind}{when}: {main}."
+    if any("buoy does not help" in r for r in rest):
+        out += " A park buoy doesn't help: the seas, not the holding, are the danger."
+    return out
+
+
 def shelter_cells(x: dict) -> dict:
     """Text for one anchorage row: shared by the report and the map page."""
     dep = x.get("depth_ft")
+    why_not = not_advised_text(x)                # why it is not advised first, where it is: a sentence of its own
     notes = [f"{dep[0]}–{dep[1]} ft" if dep and dep[0] != dep[1] else (f"{dep[0]} ft" if dep else "")]
     notes += [x.get("buoys") or "", x.get("bottom") or "", KIND.get(x["kind"], "")] + x.get("tide_notes", []) + [x.get("cautions") or ""]
     return {"name": x["name"], "link": x["link"],
             "rating": x["rating"], "wind": x.get("wind", "no forecast"), "why": x["reason"],
             "minus": (f"{mt['ft']:.1f} ft, {datetime.fromisoformat(mt['time']).astimezone(LOCAL_TZ):%a %H:%M}"
                       if (mt := x.get("minus_tide")) else "–"),
-            "notes": "; ".join(n for n in notes if n)}
+            "notes": _after_sentence(why_not, "; ".join(n for n in notes if n))}
+
+
+def _after_sentence(first: str, rest: str) -> str:
+    """first (a sentence, or ""), then rest, its first letter a capital when it follows the sentence."""
+    if not first or not rest:
+        return first or rest
+    return f"{first} {rest[0].upper()}{rest[1:]}"
 
 
 def marinas_on_route(given, legs, along_nm: float = MARINA_NM) -> dict:
@@ -1658,11 +1804,11 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
            anchor: dict | None = None, marine: list[dict] | None = None,
            bridges: list[dict] | None = None, gates: list[dict] | None = None, win: dict | None = None,
            marinas: dict | None = None, show_legs: bool = False, assum: list[str] | None = None,
-           ntm: dict | None = None) -> str:
+           ntm: dict | None = None, prompt: str | None = None) -> str:
     arrive = legs[-1].end
     dur = arrive - depart
     h, m = divmod(round(dur.total_seconds() / 60), 60)
-    out = [f"Plan for {boat_mod.current().summary()}", "",
+    out = [f"Plan for {boat_mod.current().summary()}"] + ([f"Prompt: “{prompt}”"] if prompt else []) + ["",
            f"**Depart: {day_str(depart)}**     **ETA: {day_str(arrive)}**{dark_tag(wps[-1], arrive)}, "
            f"{h} h {m:02d} min underway"]
     out.append("")
@@ -1779,14 +1925,180 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
 WINDOW_MAX_RUNS = 12        # departure window: at most this many hourly departures simulated
 
 
-def departure_window(wps, legs, depart, motor_below=None, motor_speed=None) -> dict | None:
+WINDY_KN, GUSTY_KN, GALE_KN = 20.0, 25.0, 34.0   # the polar's top; strong gusts; gale force (Beaufort 8)
+TWILIGHT_MIN = 30          # arriving up to this long after sunset (about civil twilight) weighs less
+
+# The factors that choose the recommended departure (the user's rules, 2026-12-20): safety first, the
+# arrival time last. "must": a departure that meets it is not possible. "safety": weighed, the lowest sum
+# wins. "time": only between departures of the same safety weight. (key, tier, weight, label)
+DEPARTURE_FACTORS = [
+    ("too shallow", "must", None, "A shallow pass too shallow"),
+    ("bridge", "must", None, "Too little room under a bridge or cable"),
+    ("gale", "safety", 4, "Gale-force wind"),
+    ("slack", "safety", 3, "A critical pass more than 30 min from slack"),
+    ("dark", "safety", 3, "Arrives after dark"),
+    ("twilight", "safety", 1, "Arrives in twilight"),
+    ("wind", "safety", 1, "Wind over 20 kn"),
+    ("gusts", "safety", 2, "Gusts of 25 kn or more"),
+    ("further", "time", None, "Further from slack"),
+    ("later", "time", None, "Longer in the dark"),
+    ("slower", "time", None, "Slower"),
+]
+FACTOR = {k: (tier, w, label) for k, tier, w, label in DEPARTURE_FACTORS}
+
+
+def _bridges_low(bridges: list[dict] | None, ls: list[Leg]) -> list[str]:
+    """The bridges and cables of the route (bridge_table rows) with too little room when this departure
+    passes them: those whose clearance moves with the tide, again at the tide then. Opening spans and
+    those worked out by hand are left to the Bridge Height table."""
+    if not bridges:
+        return []
+    air = boat_mod.current().air_draft_ft
+    steps = [s for l in ls for s in l.steps]
+    out = []
+    for b in bridges:
+        if b.get("tide_ft") is None or b.get("clearance_ft") is None or b.get("remark"):
+            continue
+        st = min(steps, key=lambda x: distance_m(x.lat, x.lon, b["lat"], b["lon"]))
+        tide = tide_mod.tide_at(b["lat"], b["lon"], st.t)
+        if tide is None:
+            continue
+        clear = b["clearance_ft"] + b["tide_ft"] - tide.height_ft
+        if clear <= air:
+            out.append(f"{bridge_name(b)} at {clock(st.t)} ({clear - air:+.1f} ft)")
+    return out
+
+
+def depart_row(d: datetime, ls: list[Leg], depart: datetime, sset: datetime, bridges=None) -> dict:
+    """One departure, timed (ls): what the window shows and what the recommendation weighs."""
+    steps = [s for l in ls for s in l.steps]
+    tws = [s.tws for s in steps if s.wind_model != NO_WIND]
+    gst = [s.gust for s in steps if s.gust is not None]
+    passes, low = shallow_pass_check(ls), _bridges_low(bridges, ls)   # the must factors first
+    ruled_out = bool(low) or any(not c["ok"] for c in passes)
+    gates = []
+    for g in ([] if ruled_out else _narrow_gates(ls)):   # the gates' predictions only for a possible one
+        m = slack_miss_min(g)
+        near = min((x for x in (g["slack_before"], g["slack_after"]) if x),
+                   key=lambda x: abs(datetime.fromisoformat(x) - datetime.fromisoformat(g["t"])), default=None)
+        gates.append({"name": g["name"], "t": g["t"], "miss": m, "slack": near})
+    return {"depart": d, "arrive": ls[-1].end, "minutes": (ls[-1].end - d).total_seconds() / 60,
+            "after_sunset": max(0.0, (ls[-1].end - sset).total_seconds() / 60),
+            "wind": f"{min(tws):.0f}–{max(tws):.0f} kn" if tws else "no wind data", "gust": max(gst) if gst else None,
+            "tws_max": max(tws) if tws else None,
+            "passes": passes, "planned": d == depart, "gates": gates,
+            "slack_miss": max((g["miss"] for g in gates if g["miss"] is not None), default=0.0),
+            "bridges_low": low,
+            "stalled": any(s.sog <= MIN_SOG + 1e-6 for s in steps),
+            "motor_nm": round(sum(s.dist_nm for s in steps if s.slow), 1)}
+
+
+def _windy(r: dict) -> bool:
+    return (r["tws_max"] or 0) > WINDY_KN or (r["gust"] or 0) >= GUSTY_KN
+
+
+def departure_factors(r: dict, dark: bool, night_ok: bool = False) -> list[tuple[str, str]]:
+    """The must and safety factors (DEPARTURE_FACTORS) a departure meets: [(key, detail)]."""
+    out = []
+    shut = [c["name"] for c in r["passes"] if not c["ok"]]
+    if shut:
+        out.append(("too shallow", " and ".join(shut) + " too shallow"))
+    if r["bridges_low"]:
+        out.append(("bridge", "; ".join(r["bridges_low"])))
+    tws, gust = r["tws_max"] or 0, r["gust"] or 0
+    if tws >= GALE_KN:
+        out.append(("gale", f"{tws:.0f} kn"))
+    elif tws > WINDY_KN:
+        out.append(("wind", f"{tws:.0f} kn"))
+    if gust >= GUSTY_KN and tws < GALE_KN:
+        out.append(("gusts", f"{gust:.0f} kn"))
+    if r["slack_miss"] > SLACK_WINDOW_MIN:
+        g = max((g for g in r["gates"] if g["miss"] is not None), key=lambda g: g["miss"])
+        out.append(("slack", f"{g['name']} {g['miss']:.0f} min from slack"))
+    if not dark and not night_ok and r["after_sunset"] > 0:   # in a dark window every one does: timed below
+        out.append(("twilight" if r["after_sunset"] <= TWILIGHT_MIN else "dark",
+                    f"{_dur(r['after_sunset'])} after sunset"))
+    return out
+
+
+def safety_weight(fs: list[tuple[str, str]]) -> float:
+    return sum(FACTOR[k][1] or 0 for k, _ in fs if FACTOR[k][0] == "safety")
+
+
+def rank_departures(rows: list[dict], dark: bool, night_ok: bool = False) -> dict | None:
+    """The recommended departure of rows, by DEPARTURE_FACTORS: none that meets a must factor; of the
+    rest the lowest safety weight; then nearest slack (10 min steps) and the fastest (whole minutes; the
+    planned one on a tie), in a dark window first the least time after sunset. Foul current and light air
+    count only as time. None when every one meets a must."""
+    fs = {id(r): departure_factors(r, dark, night_ok) for r in rows}
+    pool = [r for r in rows if not any(FACTOR[k][0] == "must" for k, _ in fs[id(r)])]
+    if not pool:
+        return None
+
+    def key(r):
+        k = (safety_weight(fs[id(r)]),)
+        if dark:
+            k += (round(r["after_sunset"] / 10),)
+        return k + (round(r["slack_miss"] / 10), round(r["minutes"]), not r["planned"], r["depart"])
+    return min(pool, key=key)
+
+
+def window_summary(rec: dict | None, rows: list[dict], dark: bool, night_ok: bool = False) -> list[str]:
+    """Why the recommended departure was chosen, for the lines under the window (the user's rules,
+    2026-12-20: only why it was chosen, not why the others were not): its passing and slack at each
+    critical pass and its arrival; the rule that picked it from the rest; any safety factor it still
+    meets; what was checked and is no constraint for it."""
+    if rec is None:
+        return ["No departure is recommended: every one is ruled out (a shallow pass or a bridge)."] if rows else []
+    parts = [f"{g['name']} at {clock(datetime.fromisoformat(g['t']))}, {g['miss']:.0f} min from slack"
+             + (f" ({clock(datetime.fromisoformat(g['slack']))})" if g.get("slack") else "")
+             for g in rec["gates"] if g["miss"] is not None]
+    line = f"Recommended {clock(rec['depart'])}: " + ("; ".join(parts) if parts else "no critical pass to time")
+    line += f"; arrives {clock(rec['arrive'])}" + (f", {_dur(rec['after_sunset'])} after sunset"
+                                                   if rec["after_sunset"] > 0 else ", before sunset")
+    out = [line + f", {_dur(rec['minutes'])} underway."]
+    fs = {id(r): departure_factors(r, dark, night_ok) for r in rows}
+    possible = [r for r in rows if not any(FACTOR[k][0] == "must" for k, _ in fs[id(r)])]
+    w0 = safety_weight(fs[id(rec)])
+    same = [r for r in possible if safety_weight(fs[id(r)]) == w0]
+    pick = []                                   # the time rules that chose it among those as safe
+    if dark and len(same) > 1:
+        pick.append("the least time after sunset")
+    if rec["gates"] and len(same) > 1 and all(round(rec["slack_miss"] / 10) <= round(r["slack_miss"] / 10) for r in same):
+        pick.append("the nearest to slack")
+    if len(same) > 1 and all(round(rec["minutes"]) <= round(r["minutes"]) for r in same):
+        pick.append("the fastest")
+    if len(same) == 1 and len(possible) > 1:
+        out.append("The only departure with no safety factor." if w0 == 0 else "The safest departure of the day.")
+    if pick:
+        out.append(("Of the departures with no safety factor, " if w0 == 0 else "Of the safest departures, ")
+                   + " and ".join(pick) + ".")
+    if w0:
+        out.append("It still meets " + "; ".join(f"{FACTOR[k][2].lower()} ({d})" for k, d in fs[id(rec)]
+                                                 if FACTOR[k][0] == "safety")
+                   + "; every other departure meets as much or more.")
+    ok = []                                     # checked, and no constraint for it
+    for c in rec["passes"]:
+        ok.append(f"{c['name']} deep enough at {clock(c['t0'])}" + (f" (tide {c['at']:+.1f} ft)" if c.get("at") is not None else ""))
+    if not _windy(rec) and rec["tws_max"] is not None:
+        ok.append(f"wind up to {rec['tws_max']:.0f} kn" + (f", gusts {rec['gust']:.0f}" if rec["gust"] else ""))
+    if rec["motor_nm"]:
+        ok.append(f"motors {rec['motor_nm']:.1f} nm in light air")
+    if ok:
+        out.append("Also: " + "; ".join(ok) + ".")
+    return out
+
+
+def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, bridges=None,
+                     night_ok: bool = False) -> dict | None:
     """Hourly departures on the departure day, from the first full hour after sunrise, earlier and later
     than the planned one, each simulated again on the same waypoints; only those that arrive before
     sunset (the arrival day's, at the destination) are listed. When the passage is longer than the
     daylight, so that none can, every hourly departure from sunrise to sunset is listed with its time
     after sunset ("dark": True), so the one with the least time in the dark can be chosen.
-    {rows, dark}: rows with depart, arrive, minutes, after_sunset (minutes), wind range, gust, shallow
-    passes, planned/fastest. None when it offers no alternative to the planned departure."""
+    The recommended one and why (rank_departures, window_summary): {rows, dark, summary}; rows with depart,
+    arrive, minutes, after_sunset, wind, gust, shallow passes, planned/fastest/recommended. None when it
+    offers no alternative to the planned departure."""
     day = depart.astimezone(LOCAL_TZ).date()
     rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
     _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
@@ -1795,44 +2107,39 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None) -> d
     t = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     now = now_utc()
     starts = []
-    # later starts cannot arrive in daylight; when none can, departures until sunset
-    while (t < sset if dark else t + dur * 0.6 < sset) and len(starts) < WINDOW_MAX_RUNS:
+    # every hourly start from sunrise that could arrive before sunset, earlier and later than the planned one
+    # (a later one cannot unless it runs at least 2.5 times as fast); when none can, departures until sunset
+    while (t < sset if dark else t + dur * 0.4 < sset) and len(starts) < WINDOW_MAX_RUNS:
         if t >= now and abs((t - depart).total_seconds()) >= 60:
             starts.append(t)
         t += timedelta(hours=1)
-
-    def row(d, ls):
-        steps = [s for l in ls for s in l.steps]
-        tws = [s.tws for s in steps if s.wind_model != NO_WIND]
-        gst = [s.gust for s in steps if s.gust is not None]
-        return {"depart": d, "arrive": ls[-1].end, "minutes": (ls[-1].end - d).total_seconds() / 60,
-                "after_sunset": max(0.0, (ls[-1].end - sset).total_seconds() / 60),
-                "wind": f"{min(tws):.0f}–{max(tws):.0f} kn" if tws else "no wind data", "gust": max(gst) if gst else None,
-                "passes": shallow_pass_check(ls), "planned": d == depart}
-
-    rows = [row(depart, legs)]
+    rows = [depart_row(depart, legs, depart, sset, bridges)]
     for d in starts:
         alt = build_legs(wps)
         try:
             simulate(alt, d, motor_below, motor_speed)
         except SystemExit:                     # beyond the forecast
             continue
-        rows.append(row(d, alt))
-    rows = sorted((r for r in rows if dark or r["arrive"] <= sset), key=lambda r: r["depart"])
+        rows.append(depart_row(d, alt, depart, sset, bridges))
+    rows.sort(key=lambda r: r["depart"])
+    rec = rank_departures(rows, dark, night_ok)
+    summary = window_summary(rec, rows, dark, night_ok)
+    shown = [r for r in rows if dark or night_ok or r["arrive"] <= sset or r is rec]
     # a shallow pass reached while the water is too shallow: that departure does not work
-    shut = [r for r in rows if any(not c["ok"] for c in r["passes"])]
-    rows = [r for r in rows if r not in shut]
-    if not rows and shut:
+    shut = [r for r in shown if any(not c["ok"] for c in r["passes"])]
+    shown = [r for r in shown if r not in shut]
+    if not shown and shut:
         cs = {c["name"]: c for r in shut for c in r["passes"] if not c["ok"]}
         return {"rows": [], "dark": dark, "none_pass": list(cs.values())}
-    if not any(not r["planned"] for r in rows):
+    if not any(not r["planned"] for r in shown):
         return None
-    fastest = min(rows, key=lambda r: r["minutes"])
+    fastest = min(shown, key=lambda r: r["minutes"])
     nm = sum(l.dist_nm for l in legs)               # the same route for every departure
-    for r in rows:
+    for r in shown:
         r["fastest"] = r is fastest
+        r["recommended"] = r is rec
         r["sog"] = round(nm / (r["minutes"] / 60), 2) if r["minutes"] else None   # average speed over ground
-    return {"rows": rows, "dark": dark}
+    return {"rows": shown, "dark": dark, "summary": summary}
 
 
 def sog_text(kn: float | None) -> str:
@@ -1850,19 +2157,22 @@ def window_lines(win: dict | None) -> list[str]:
     dark = win.get("dark")
     if win.get("none_pass"):
         return ["**Best departure window**", "", none_pass_text(win["none_pass"])]
-    out = ["**Best departure window** (hourly from sunrise; " + ("no departure arrives before sunset)" if dark else
-                                                                  "only departures that arrive before sunset)"), ""]
+    out = ["**Best departure window**", ""] + (
+        ["The passage is longer than the daylight: none arrives before sunset.", ""] if dark else [])
     names = list(dict.fromkeys(c["name"] for r in win["rows"] for c in r["passes"]))
     out += ["| Depart | ETA | Underway | Avg SOG |" + (" After sunset |" if dark else "") + " Wind | Gusts |"
             + "".join(f" {n} |" for n in names),
             "|---|---|---|---|" + ("---|" if dark else "") + "---|---|" + "---|" * len(names)]
     for r in win["rows"]:
-        tag = ", ".join(x for x, on in (("planned", r["planned"]), ("fastest", r["fastest"])) if on)
+        tag = ", ".join(x for x, on in (("planned", r["planned"]), ("recommended", r.get("recommended")),
+                                         ("fastest", r["fastest"])) if on)
         g = f"{r['gust']:.0f} kn" if r["gust"] is not None else "–"
         out.append(f"| {local_str(r['depart'])[11:]}{f' ({tag})' if tag else ''} | {local_str(r['arrive'])[11:]} "
                    f"| {_dur(r['minutes'])} | {sog_text(r.get('sog'))} |" + (f" {_dur(r['after_sunset'])} |" if dark else "")
                    + f" {r['wind']} | {g} |"
                    + "".join(f" {pass_cell(r, n)} |" for n in names))
+    if win.get("summary"):                    # what led to the recommended departure
+        out += [""] + [f"- {x}" for x in win["summary"]]
     return out
 
 
@@ -1895,15 +2205,119 @@ def window_json(win: dict | None) -> dict | None:
     if win is None:
         return None
     names = list(dict.fromkeys(c["name"] for r in win["rows"] for c in r["passes"]))
-    return {"dark": bool(win.get("dark")),
+    return {"dark": bool(win.get("dark")), "summary": win.get("summary") or [],
             "none_pass": none_pass_text(win["none_pass"]) if win.get("none_pass") else None,
-            "rows": [{**r, "depart": r["depart"].isoformat(), "arrive": r["arrive"].isoformat(),
-                      "passes": {n: pass_cell(r, n) for n in names}} for r in win["rows"]]}
+            "rows": [{**{k: v for k, v in r.items() if k not in ("gates",)}, "depart": r["depart"].isoformat(),
+                      "arrive": r["arrive"].isoformat(), "passes": {n: pass_cell(r, n) for n in names}}
+                     for r in win["rows"]]}
 
 
-def gates_and_window(wps, legs, depart, window: bool, motor_below=None, motor_speed=None):
+SLACK_WINDOW_MIN = 30     # a proposed departure passes each critical pass within this of slack (the user, 2026-12-20)
+CRITICAL_KN = 3.0         # a narrow tidal gate is critical where its current runs this strong between the slacks
+
+
+def _narrow_gates(legs: list[Leg]) -> list[dict]:
+    """The critical passes the track goes through: the narrow tidal gates (gates.NARROW_GATE_NM or less:
+    Deception Pass, Dodd Narrows, the rapids …) whose current runs CRITICAL_KN or more between the slacks
+    around the passing (a weak one, as Thatcher Pass, is passed at any time), with the passing time and
+    the slacks before and after (gates.along_route)."""
+    from . import gates as gates_mod
+    return [g for g in gates_mod.along_route([{"lat": s.lat, "lon": s.lon, "t": s.t, "course": l.course}
+                                              for l in legs for s in l.steps])
+            if g["narrow"] and (g.get("max") or {}).get("kn", 0) >= CRITICAL_KN]
+
+
+def slack_miss_min(g: dict) -> float | None:
+    """Minutes from the gate's passing to the nearer slack (before or after); None without either."""
+    t = datetime.fromisoformat(g["t"])
+    d = [abs((t - datetime.fromisoformat(s)).total_seconds()) / 60 for s in (g["slack_before"], g["slack_after"]) if s]
+    return min(d) if d else None
+
+
+def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_ok: bool = False):
+    """The departure to propose on `day` (route.py --propose; the user's rule, 2026-12-20): of the hourly
+    departures from the first full hour after sunrise and those timed to reach each critical pass at one
+    of that day's slacks, the one rank_departures recommends (the window's rule; bridges are weighed in
+    the window, as their crossings come from the depth check made after). None it can recommend: the one
+    nearest slack (arriving before sunset where any does), with a warning.
+    -> (depart, note, warning or None)."""
+    rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
+    _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
+    now = now_utc()
+    tried: dict = {}
+
+    def run(d):
+        d = d.replace(second=0, microsecond=0)
+        if d in tried:
+            return tried[d]
+        ls = build_legs(wps)
+        try:
+            simulate(ls, d, motor_below, motor_speed)
+        except SystemExit:                       # beyond the forecast
+            tried[d] = None
+            return None
+        tried[d] = depart_row(d, ls, None, sset)
+        return tried[d]
+
+    t = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    while t < sset:
+        if t >= now:
+            run(t)
+        t += timedelta(hours=1)
+    base = next((r for r in tried.values() if r and r["gates"]), None)
+    if base:                                     # aim at each slack of the day, at each critical pass
+        from . import gates as gates_mod
+        for g in base["gates"]:
+            off = datetime.fromisoformat(g["t"]) - base["depart"]
+            st = gates_mod.station_of(g["name"])
+            slacks = []
+            for x in gates_mod.along_route([{"lat": st["lat"], "lon": st["lng"], "t": datetime.fromisoformat(g["t"]),
+                                             "course": 0.0}]) if st else []:
+                if x["name"] == g["name"]:
+                    slacks = x.get("slacks") or []
+            for sl in slacks:
+                aim = datetime.fromisoformat(sl)
+                d = aim - off
+                for _ in range(5):               # the passing time moves with the departure: correct it
+                    d = d.replace(minute=d.minute - d.minute % 5, second=0, microsecond=0)
+                    if not (rise <= d < sset) or d < now:
+                        break
+                    r = run(d)
+                    gg = next((x for x in (r or {}).get("gates", []) if x["name"] == g["name"]), None)
+                    if gg is None:
+                        break
+                    err = aim - datetime.fromisoformat(gg["t"])
+                    if abs(err) <= timedelta(minutes=5):
+                        break
+                    d += err
+    rows = [r for r in tried.values() if r and r["depart"] >= rise]
+    if not rows:
+        return None, None, None
+    dark = not any(r["arrive"] <= sset for r in rows)
+    rec = rank_departures(rows, dark, night_ok)
+    warn = None
+    if rec is None:                              # every departure meets a must factor: the nearest slack, warned
+        rec = min(rows, key=lambda r: (r["slack_miss"], r["minutes"]))
+        fs = [d for k, d in departure_factors(rec, dark, night_ok) if FACTOR[k][0] == "must"]
+        warn = (f"No departure on {day:%a %d %b} can make the passage ({'; '.join(fs)}): plan another day, "
+                "or wait for the tide.")
+    elif (fs := [(k, d) for k, d in departure_factors(rec, dark, night_ok) if FACTOR[k][0] == "safety"]):
+        warn = (f"No departure on {day:%a %d %b} avoids every safety factor: the proposed {clock(rec['depart'])} "
+                "meets " + "; ".join(f"{FACTOR[k][2].lower()} ({d})" for k, d in fs) + ". Consider another day.")
+    parts = [f"{g['name']} at {clock(datetime.fromisoformat(g['t']))}, {g['miss']:.0f} min from slack"
+             + (f" ({clock(datetime.fromisoformat(g['slack']))})" if g.get("slack") else "")
+             for g in rec["gates"] if g["miss"] is not None]
+    note = (f"Proposed departure {clock(rec['depart'])}" + (": " + "; ".join(parts) + "." if parts else
+            ": the fastest that arrives before sunset."))
+    return rec["depart"], note, warn
+
+
+def gates_and_window(wps, legs, depart, window: bool, motor_below=None, motor_speed=None, depth: bool = True,
+                     night_ok: bool = False):
     gates = tidal_gates(legs)
-    return gates, departure_window(wps, legs, depart, motor_below, motor_speed) if window else None
+    # the bridges and cables, to weigh each departure's room under them at its tide (none without the depth check)
+    bridges = bridge_table(legs) if (window and depth) else None
+    return gates, (departure_window(wps, legs, depart, motor_below, motor_speed, bridges, night_ok) if window else None)
 
 
 def tidal_gates(legs: list[Leg]) -> list[dict]:
@@ -2033,15 +2447,21 @@ def main() -> None:
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the SOG under sail, current included, would fall below KN (e.g. 2)")
     ap.add_argument("--night-ok", action="store_true", help="night sailing is fine")
+    ap.add_argument("--propose", action="store_true",
+                    help="propose the departure on the day (of --date or --depart): the fastest that passes every "
+                         "narrow tidal gate (Deception Pass, Dodd Narrows …) within 30 min of slack and arrives before sunset")
     ap.add_argument("--time-overhead", type=float, default=0.0, metavar="PCT",
                     help="add PCT %% to the time of every step (an easy pace; default 0)")
     ap.add_argument("--warn", action="append", default=[], metavar="TEXT",
                     help="warning to list first (official advisory, crosscheck finding); repeatable")
+    ap.add_argument("--prompt", metavar="TEXT", help="the request the plan was made for, shown in the plan's header")
     ap.add_argument("--note", action="append", default=[], metavar="TEXT", help="extra note; repeatable")
     ap.add_argument("--zone", action="append", default=[], metavar="PZZnnn",
                     help="NWS marine zone the route crosses: a link to its forecast goes in the Marine Weather section under the warnings; repeatable")
     ap.add_argument("--fresh", action="store_true",
                     help=f"fetch every forecast again (else answers younger than {common.FORECAST_MAX_AGE_MIN} min are reused)")
+    ap.add_argument("--assumptions", action="store_true",
+                    help="add the Assumptions section at the end (what the times and checks take for granted)")
     ap.add_argument("--legs", action="store_true",
                     help="add the Leg Details table at the end (leg by leg: time, distance, heading, wind, current)")
     ap.add_argument("--no-window", action="store_true",
@@ -2086,6 +2506,15 @@ def main() -> None:
     if a.fresh:
         common.FORECAST_FRESH = True
     wind_mod.OFF = a.no_wind
+    propose_note = propose_warn = None
+    if a.propose:                               # the user asks for a departure time: slack in the narrow passes
+        water.prepare([(w.lat, w.lon) for w in wps])
+        day = depart.astimezone(LOCAL_TZ).date()
+        wind_mod.DAYS = min(16, max(0, math.ceil((depart - now_utc()).total_seconds() / 86400)) + 6)
+        p_d, propose_note, propose_warn = propose_departure(wps, day, a.motor_below, a.motor_speed, a.night_ok)
+        if p_d is not None:
+            depart = p_d
+            print(f"Proposed departure: {local_str(depart)}", file=sys.stderr)
     started = now_utc()
     # forecast days asked from Open-Meteo: to the departure and 6 days on (a long passage, the
     # departure window, a night at anchor); up to 14 days count as one call per point, 16 as 1.14
@@ -2101,7 +2530,8 @@ def main() -> None:
         f_sp = None if a.no_depth else ex.submit(shallow_pass_warnings, legs)   # a shallow pass at low water
         f_an = ex.submit(shelter, legs, a.shelter) if a.shelter > 0 else None
         # the tidal gates, then the hourly departures of the day timed against them
-        f_gt = ex.submit(gates_and_window, wps, legs, depart, not a.no_window, a.motor_below, a.motor_speed)
+        f_gt = ex.submit(gates_and_window, wps, legs, depart, not a.no_window, a.motor_below, a.motor_speed,
+                         not a.no_depth, a.night_ok)
         # Environment Canada warnings of the Canadian marine areas the track crosses
         f_ec = ex.submit(ec_marine, legs)
         # the departure and destination marinas and those along the way
@@ -2115,14 +2545,14 @@ def main() -> None:
     cc_warns, cc_notes = f_cc.result() if f_cc else ([], [])
     bridges = f_br.result() if f_br else None
     ec_warns, ec_links, ec_notes = f_ec.result()
-    warns = warnings(wps, legs, depart, a.night_ok, a.warn + ec_warns + cc_warns, bridges)
+    warns = warnings(wps, legs, depart, a.night_ok, a.warn + ([propose_warn] if propose_warn else []) + ec_warns + cc_warns, bridges)
     warns += f_sp.result() if f_sp else []
     sp_notes = shallow_pass_notes(legs) if f_sp else []   # deep enough there: the margin, as a note
     if bridges is not None:                    # the table shows only the crossings worth a look
         bridges = shown_bridges(bridges)
     # the notes say what the skipper needs to know, never how the times were worked out (the user, 2026-12-20):
     # that is in the Assumptions
-    notes = a.note + ec_notes + cc_notes
+    notes = a.note + ([propose_note] if propose_note else []) + ec_notes + cc_notes
     if gap := no_chart_note(legs):
         notes.insert(len(a.note), gap)
     for reach in (no_wind_note(legs), forecast_reach_note(legs)):
@@ -2156,16 +2586,18 @@ def main() -> None:
     warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
     warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
     assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter,
-                        no_wind=_no_wind_extent(legs))
+                        no_wind=_no_wind_extent(legs), legs=legs)
     ntm = f_nm.result() if f_nm else None
     print(report(wps, legs, depart, a.night_ok, warns, notes, anchor, marine, bridges, gates, win, mar,
-                 show_legs=a.legs, assum=assum, ntm=ntm))
+                 show_legs=a.legs, assum=assum if a.assumptions else None, ntm=ntm, prompt=a.prompt))
     # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses
     retrieved = common.forecast_retrieved() or started
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, retrieved)
     data["marine_weather"] = marine
+    data["prompt"] = a.prompt                   # the request the plan was made for, in the header
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too
     data["assumptions"] = assum                 # the Assumptions section, at the very end
+    data["show_assumptions"] = a.assumptions    # only when asked (--assumptions); kept, for map.py --assumptions
     data["gates"] = gates
     data["pass_boxes"] = pass_boxes(legs, gates)   # on the map: when each pass can be taken that day
     if ntm and (ntm["lines"] or ntm["failed"]):
