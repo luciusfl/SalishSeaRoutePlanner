@@ -54,6 +54,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | encupdates.py | Caching, Testing |
 | notices.py | NoticesToMariners, Report, Caching, Limitations, Testing |
 | common.py, services.py, prime.py | Caching, Performance, and the files of the tools that call them |
+| profiles.py | Performance, Testing |
 
 ## Units
 The plan speaks one set of units, whatever each source uses: depths, heights and clearances in feet, distances in nautical miles, speeds in knots, directions in degrees (true inside the tools, magnetic for the headings to steer). Inside the tools, positions and distances are in metres; the constants are in common.py (`FT_PER_M` 3.28084, `M_PER_NM` 1852, `KN_PER_MS` 1.94384).
