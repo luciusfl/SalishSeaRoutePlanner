@@ -1,6 +1,6 @@
 # Data sources
 
-Which source to use when is in AGENTS.md ("Data sources"); how the tools read each one is in Design.md and the design/ folder.
+Which source to use when is in instructions/Sources.md; how the tools read each one is in Design.md and the design/ folder.
 
 Every source the planner uses, what it is used for, and which tool reads it. All are public, with no API key. The last column gives each source's request limit: the one it publishes, with the page that says so, or the one met here ("observed"), and the pace the planner keeps (one class per server in tools/services.py: `interval_s`, `at_once`, `tries`, `retry_wait_s` and `windows`, the windows counted across runs in .cache/request_log.sqlite; `python -m tools.services` lists them; the crawler's in tools/crawler.py); "None published" means none was found on the provider's pages. Every request to the CHS chart service, NONNA and the IWLS is timed: a refusal (403, 429, 503) or a host that stops answering writes a line to .cache/service_log.txt with the requests sent in the last 1, 5, 15 and 60 min, so the next stop shows whether our rate caused it. With the environment variable PLANNER_SLOWDOWN set to a factor (slow mode, for long unattended runs), every limit below is made that many times slower (design/Caching.md, "Slow mode"). How the planner keeps within the limits is in design/Caching.md, under "Rate limiter" and "Open-Meteo's allowance". Fetched data is cached in .cache/ (design/Caching.md); the ENC chart queries and the SSCOFS values stay on this computer.
 

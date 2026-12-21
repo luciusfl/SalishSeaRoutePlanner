@@ -25,7 +25,7 @@ There is no automated test suite yet. Everything was tested by hand against the 
 - Strait of Georgia (49.4 N, 123.9 W): HRRR and RRFS both have data.
 
 **currents.py**
-- **Point No Point:** SSCOFS and the NOAA station prediction differed by about 2 h in timing. Not resolved; this is the case AGENTS.md says to report (the model includes wind and river flow, and the test point was 1.9 km from the station).
+- **Point No Point:** SSCOFS and the NOAA station prediction differed by about 2 h in timing. Not resolved; this is the case instructions/Sources.md says to report (the model includes wind and river flow, and the test point was 1.9 km from the station).
 - **Active Pass:** SSCOFS and the CHS station agreed in direction; speeds 0.9 vs 1.2 kn.
 - **+90 h** (beyond SSCOFS): correctly fell back to the station prediction.
 - **Found and fixed:** near Nanaimo, SSCOFS returned nothing because the open-water mesh is coarser than the original 2 km limit, and the Dodd Narrows station was being used instead. Fixed with the 6 km element limit and the 10 km station limit.
