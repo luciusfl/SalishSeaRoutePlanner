@@ -496,15 +496,16 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             d.ellipse((x - 12, y - 12, x + 12, y + 12), fill=col, outline="white", width=3)
             d.text((x, y), str(a["n"]), font=small, fill="white", anchor="mm")
     boxes, k = [], 0
-    # the waypoint labels, then one "tacking" / "gybing" per stretch, placed the same way
-    items = [(w, f"{w['name']} · {w['time']}", TRACK) for w in wps if w.get("label", True)] + \
-            [(z, z["text"], TRACK) for z in data.get("zz_labels", [])] + \
-            [(b, "\n".join(b["lines"]), PASS_BOX) for b in data.get("pass_boxes", [])]
-    for w, text, edge in items:
+    # the pass boxes first (the largest, they need the most room), then the waypoint labels, then one
+    # "tacking" / "gybing" per stretch, placed the same way; the boxes may go farther out to reach land
+    items = [(b, "\n".join(b["lines"]), PASS_BOX, (1.2, 1.8, 2.6, 3.6, 5)) for b in data.get("pass_boxes", [])] + \
+            [(w, f"{w['name']} · {w['time']}", TRACK, (1, 1.6, 2.4)) for w in wps if w.get("label", True)] + \
+            [(z, z["text"], TRACK, (1, 1.6, 2.4)) for z in data.get("zz_labels", [])]
+    for w, text, edge, ks in items:
         x, y = xy(w["lat"], w["lon"])
         if inside(x, y):                           # no circle: it would hide the chart; the track shows the turn
 
-            def place(deg, k, x=x, y=y, text=text):   # the box's corner nearest the point, k × LEADER_PX toward deg
+            def place(deg, k, ki, x=x, y=y, text=text):   # the box's corner nearest the point, k × LEADER_PX toward deg
                 b = math.radians(deg)
                 cx, cy = x + k * LEADER_PX * math.sin(b), y - k * LEADER_PX * math.cos(b)
                 multi = "\n" in text                  # several lines: PIL anchors them by ascender / descender
@@ -513,9 +514,9 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
                 box = (l - 4, t - 3, r + 4, bt + 3)
                 ok = (box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
                       and not any(box[0] < q[2] + 6 and q[0] - 6 < box[2] and box[1] < q[3] + 6 and q[1] - 6 < box[3] for q in boxes))
-                return cx, cy, anchor, ok, (_cover(img, box) if ok else -9) - 0.1 * (k > 1)
-            order = (w.get("bearings") or []) + [float(b) for b in range(0, 360, 45)]
-            tries = [place(b, k) for k in (1, 1.6) for b in dict.fromkeys(order)]
+                return cx, cy, anchor, ok, (_cover(img, box) if ok else -9) - 0.06 * ki
+            order = (w.get("bearings") or []) + [b * 22.5 for b in range(16)]
+            tries = [place(b, k, ki) for ki, k in enumerate(ks) for b in dict.fromkeys(order)]
             cx, cy, anchor, _, _ = max(tries, key=lambda p: p[4])   # the most land, the least track; ties: land first
             d.line([(x, y), (cx, cy)], fill=edge, width=2)
             boxes.append(label(cx, cy, text, wp_font, "#101418", edge, anchor=anchor))
@@ -1202,41 +1203,104 @@ function thin() {{
 map.on('zoomend', thin); thin();
 for (const t of D.ticks) L.circleMarker([t.lat, t.lon], {{radius: 3, color: '#b52a0b', weight: 2, fillColor: '#fff', fillOpacity: 1}})
   .bindTooltip(esc(t.label), {{permanent: true, direction: 'left', className: 'tick', offset: [-4, 0]}}).addTo(map);
-// labelled: the start, the end and the waypoints the warnings and notes name (not at a pass with a box or a
-// Tidal Gates row, and an hour apart); no circles (they hide the chart).
-// The label sits {LEADER_PX} px out toward land, its nearest corner joined to the point by a line.
-D.waypoints.forEach(w => {{ if (w.label === false) return;
-  const r = ((w.bearings || [45])[0]) * Math.PI / 180, dx = Math.round({LEADER_PX} * Math.sin(r)), dy = Math.round(-{LEADER_PX} * Math.cos(r));
-  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
-  L.marker([w.lat, w.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
-    html: `<svg class="lead" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
-        + `<span class="wpl" style="transform:translate(${{tx}}, ${{ty}})">${{esc(w.name)}} · ${{esc(w.time)}}</span>`}})}}).addTo(map); }});
-
-// one label per tacking / gybing stretch, placed like the waypoint labels
-(D.zz_labels || []).forEach(z => {{
-  const r = ((z.bearings || [45])[0]) * Math.PI / 180, dx = Math.round({LEADER_PX} * Math.sin(r)), dy = Math.round(-{LEADER_PX} * Math.cos(r));
-  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
-  L.marker([z.lat, z.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
-    html: `<svg class="lead" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
-        + `<span class="wpl" style="transform:translate(${{tx}}, ${{ty}})">${{esc(z.text)}}</span>`}})}}).addTo(map); }});
-
 const anch = L.layerGroup(D.anchors.map(a => L.marker([a.lat, a.lon], {{keyboard: false, icon: L.divIcon({{className: '', iconSize: [24, 24],
   html: `<span class="an" style="background:${{({json.dumps(RATING_COLOR)})[a.rating] || '#5b6670'}}">${{a.n}}</span>`}})}})
   .bindTooltip(esc(a.tip)))).addTo(map);
-// at each pass that can be taken only part of the day: when, in a box with a line to the pass
-(D.pass_boxes || []).forEach(b => {{
-  const r = ((b.bearings || [45])[0]) * Math.PI / 180, k = 1.6;
-  const dx = Math.round(k * {LEADER_PX} * Math.sin(r)), dy = Math.round(-k * {LEADER_PX} * Math.cos(r));
-  const tx = dx >= 0 ? `${{dx}}px` : `calc(-100% + ${{dx}}px)`, ty = dy >= 0 ? `${{dy}}px` : `calc(-100% + ${{dy}}px)`;
-  L.marker([b.lat, b.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
-    html: `<svg class="lead p" width="1" height="1"><line x1="0" y1="0" x2="${{dx}}" y2="${{dy}}"/></svg>`
-        + `<span class="pbox" style="transform:translate(${{tx}}, ${{ty}})"><b>${{esc(b.lines[0])}}</b><br>${{b.lines.slice(1).map(esc).join('<br>')}}</span>`}})}}).addTo(map); }});
 if (D.vhf_label) {{
   const v = D.vhf_label, r = v.bearing * Math.PI / 180, dx = Math.round(38 * Math.sin(r)), dy = Math.round(-30 * Math.cos(r));
   L.circleMarker([v.lat, v.lon], {{radius: 3, color: '#101418', weight: 1, fillColor: '#101418', fillOpacity: 1}}).addTo(map);
   L.marker([v.lat, v.lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
     html: `<span class="vhf" style="transform:translate(calc(-50% + ${{dx}}px), calc(-50% + ${{dy}}px))">${{esc(v.text)}}</span>`}})}}).addTo(map);
 }}
+// Labels: the boxes at the passes that can be taken only part of the day (placed first: they are the
+// largest), the waypoints the warnings and notes name (the start, the end; not at a pass with a box or a
+// Tidal Gates row, and an hour apart; no circles, they hide the chart) and one per tacking / gybing stretch.
+// Each sits beside its point, its nearest corner joined to it by a line, and is placed again after every
+// zoom where it covers the least of the chart: of 16 directions and a few distances, the spot with the most
+// chart land under it (the chart's own tan pixels, read from the chart images), clear of the track, the
+// arrows, the anchorage circles, the hour marks and the labels placed before it, inside the map.
+const labels = [];
+function addLabel(lat, lon, inner, cls, lead, ks, bearings) {{
+  const m = L.marker([lat, lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+    html: `<svg class="lead${{lead}}" width="1" height="1"><line x1="0" y1="0" x2="0" y2="0"/></svg><span class="${{cls}}">${{inner}}</span>`}})}}).addTo(map);
+  labels.push({{lat, lon, m, ks, pref: ((bearings || [45])[0])}});
+}}
+(D.pass_boxes || []).forEach(b => addLabel(b.lat, b.lon, `<b>${{esc(b.lines[0])}}</b><br>${{b.lines.slice(1).map(esc).join('<br>')}}`,
+  'pbox', ' p', [1.2, 1.8, 2.6, 3.6, 5], b.bearings));
+D.waypoints.forEach(w => {{ if (w.label !== false) addLabel(w.lat, w.lon, `${{esc(w.name)}} · ${{esc(w.time)}}`, 'wpl', '', [1, 1.6, 2.4, 3.4], w.bearings); }});
+(D.zz_labels || []).forEach(z => addLabel(z.lat, z.lon, esc(z.text), 'wpl', '', [1, 1.6, 2.4], z.bearings));
+
+// the chart's pixels, for telling land (tan) from water: the chart images drawn once into one canvas
+let chart = null;
+(async () => {{
+  try {{
+    const P = L.Projection.SphericalMercator, lo = P.project(L.latLng(b[0], b[1])), hi = P.project(L.latLng(b[2], b[3]));
+    const W = Math.min(2400, Math.max(400, Math.round((hi.x - lo.x) / 40))), H = Math.max(1, Math.round(W * (hi.y - lo.y) / (hi.x - lo.x)));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d', {{willReadFrequently: true}});
+    const px = ll => {{ const p = P.project(ll); return [(p.x - lo.x) / (hi.x - lo.x) * W, (hi.y - p.y) / (hi.y - lo.y) * H]; }};
+    for (const t of D.tiles) {{
+      const im = new Image(); im.src = t.url; await im.decode();
+      const [x0, y0] = px(L.latLng(t.bounds[1][0], t.bounds[0][1])), [x1, y1] = px(L.latLng(t.bounds[0][0], t.bounds[1][1]));
+      g.drawImage(im, x0, y0, x1 - x0, y1 - y0);
+    }}
+    chart = {{W, H, px, d: g.getImageData(0, 0, W, H).data}};
+  }} catch (e) {{ chart = null; }}
+  layout();
+}})();
+function isLand(pt) {{
+  const [x, y] = chart.px(map.containerPointToLatLng(pt)), i = Math.floor(x), j = Math.floor(y);
+  if (i < 0 || j < 0 || i >= chart.W || j >= chart.H) return false;
+  const k = (j * chart.W + i) * 4, r = chart.d[k], bl = chart.d[k + 2];
+  return r > 200 && r - bl > 30;
+}}
+function layout() {{
+  const size = map.getSize(), mr = mapEl.getBoundingClientRect();
+  // what a label should not cover: points along the track and the arrows' shafts, and the boxes of the
+  // arrows' figures, the anchorage circles, the hour marks and the VHF label
+  const pts = [], rects = [];
+  const tp = trackPts().map(p => map.latLngToContainerPoint(p));
+  for (let i = 0; i + 1 < tp.length; i++) {{
+    const n = Math.max(1, Math.ceil(tp[i].distanceTo(tp[i + 1]) / 6));
+    for (let k = 0; k < n; k++) pts.push([tp[i].x + (tp[i + 1].x - tp[i].x) * k / n, tp[i].y + (tp[i + 1].y - tp[i].y) * k / n]);
+  }}
+  const shaft = (lay, all, data, dirOf, lenOf) => all.forEach((m, i) => {{ if (!lay.hasLayer(m)) return;
+    const p = map.latLngToContainerPoint(m.getLatLng()), r = dirOf(data[i]) * Math.PI / 180, l = lenOf(data[i]) * 0.85;
+    for (let k = -2; k <= 2; k++) pts.push([p.x + Math.sin(r) * l * k / 2, p.y - Math.cos(r) * l * k / 2]); }});
+  shaft(curLayer, curAll, D.currents, c => c.dir, c => Math.max(10, Math.min(60, 10 + 16 * c.kn)));
+  shaft(windLayer, windAll, D.winds, w => (w.from + 180) % 360, w => Math.max(12, Math.min(46, 8 + 1.8 * w.kn)));
+  for (const el of mapEl.querySelectorAll('.vec span, .an, .vhf, .leaflet-tooltip.tick')) {{
+    const q = el.getBoundingClientRect();
+    if (q.width) rects.push([q.left - mr.left, q.top - mr.top, q.right - mr.left, q.bottom - mr.top]);
+  }}
+  const placed = [];
+  const ov = (a, c, pad) => Math.max(0, Math.min(a[2], c[2]) + pad - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[3], c[3]) + pad - Math.max(a[1], c[1]));
+  for (const lb of labels) {{
+    const el = lb.m.getElement(); if (!el) continue;
+    const span = el.querySelector('span'), line = el.querySelector('line');
+    const w = span.offsetWidth, h = span.offsetHeight, o = map.latLngToContainerPoint([lb.lat, lb.lon]);
+    let best = null;
+    lb.ks.forEach((k, ki) => {{ for (let a = 0; a < 360; a += 22.5) {{
+      const r = a * Math.PI / 180, dx = Math.round(k * {LEADER_PX} * Math.sin(r)), dy = Math.round(-k * {LEADER_PX} * Math.cos(r));
+      const x0 = o.x + (dx >= 0 ? dx : dx - w), y0 = o.y + (dy >= 0 ? dy : dy - h), R = [x0, y0, x0 + w, y0 + h];
+      let land = 0, n = 0;
+      if (chart) for (let i = 0; i <= 8; i++) for (let j = 0; j <= 3; j++) {{ n++; land += isLand([x0 + w * i / 8, y0 + h * j / 3]); }}
+      let score = chart ? land / n : (Math.abs(((a - lb.pref + 540) % 360) - 180) < 30 ? 0.3 : 0);
+      let hit = 0;
+      for (const p of pts) if (p[0] > R[0] - 3 && p[0] < R[2] + 3 && p[1] > R[1] - 3 && p[1] < R[3] + 3) hit++;
+      score -= 0.15 * Math.min(hit, 10);
+      for (const q of rects) score -= 2 * ov(R, q, 2) / (w * h);
+      for (const q of placed) if (ov(R, q, 6) > 0) score -= 4;
+      if (R[0] < 4 || R[1] < 4 || R[2] > size.x - 4 || R[3] > size.y - 4) score -= 3;
+      score -= 0.06 * ki;
+      if (!best || score > best.score) best = {{score, dx, dy, x: R[0] - o.x, y: R[1] - o.y, R}};
+    }} }});
+    placed.push(best.R);
+    span.style.transform = `translate(${{best.x}}px, ${{best.y}}px)`;
+    line.setAttribute('x2', best.dx); line.setAttribute('y2', best.dy);
+  }}
+}}
+map.on('zoomend', layout); layout();
 }}
 </script>
 </body></html>"""
