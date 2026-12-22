@@ -989,7 +989,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}
 .figs{{display:flex;flex-wrap:wrap;gap:8px 28px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}}
 .figs b{{display:block;color:var(--ink);font-size:22px;font-weight:700}}
-.src{{color:var(--soft);margin:8px 0 0}}.dz{{margin:10px 0 0}}.dz button{{font:600 14px Archivo,system-ui,sans-serif;padding:5px 12px;border:1.5px solid var(--accent);border-radius:4px;background:transparent;color:var(--accent);cursor:pointer}}.nojs .dz{{display:none}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
+.src{{color:var(--soft);margin:8px 0 0}}.dz{{margin:10px 0 0}}.dz a{{color:light-dark(#0b57a8,#7cb4f0);font-weight:600}}.nojs .dz{{display:none}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
 .warn{{margin:18px 0 0;padding:14px 18px;border:2px solid #c21a00;border-radius:6px;background:light-dark(#fff1ec,#2a1410)}}
 .warn h2{{color:light-dark(#a31600,#ff8a6e);margin:0 0 6px;font-size:20px}}.warn li::marker{{content:"⚠  "}}
 .marine{{margin:18px 0 0}}
@@ -1048,7 +1048,7 @@ a{{color:inherit}}
 <li>Sailed<b>{sailed:.1f} nm</b></li>
 </ul>
 <p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}. Charts not for navigation.</p>
-<p class="dz"><button type="button" id="dzbtn">Open route in DeepZoom</button> <span id="dzmsg" class="small" role="status"></span></p>
+<p class="dz"><a href="{DEEPZOOM}/" id="dzbtn">Route in DeepZoom</a> <span id="dzmsg" class="small" role="status"></span></p>
 {warn_html}
 {marine_html}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
@@ -1070,7 +1070,7 @@ a{{color:inherit}}
 <script type="application/json" id="data">{payload}</script>
 <script type="application/json" id="dzdata">{dz_payload}</script>
 <script>
-// "Open route in DeepZoom": DeepZoom's Embed API in window mode (no registration, no sign-in): open
+// "Route in DeepZoom": DeepZoom's Embed API in window mode (no registration, no sign-in): open
 // DeepZoom, wait for its dz/ready, then send routeCreate with the waypoints and fly the map to the route.
 // deepzoom.com/ (not /state?...) keeps the reader's working trip; the route's fixed id replaces an older one.
 {{
@@ -1097,14 +1097,15 @@ a{{color:inherit}}
       const bad = !r.result || r.result.isError;
       msg.textContent = bad ? 'DeepZoom did not take the route: ' + ((r.error && r.error.message) ||
         (r.result && r.result.content && r.result.content[0] && r.result.content[0].text) || 'no reason given')
-        : 'The route is in DeepZoom, in its own window.';
+        : '';
       if (!bad) call('mapFlyTo', view());
     }} else if (m.id != null && pending.has(m.id)) {{ pending.get(m.id)(m); pending.delete(m.id); }}
   }});
-  btn.addEventListener('click', () => {{
+  btn.addEventListener('click', ev => {{
+    ev.preventDefault();
     win = window.open(O + '/', 'deepzoom');
     if (!win) {{ msg.textContent = 'The browser did not open DeepZoom (pop-ups blocked?).'; return; }}
-    msg.textContent = 'Opening DeepZoom…';
+    msg.textContent = '';
     clearTimeout(timer);
     timer = setTimeout(() => {{ msg.textContent = 'DeepZoom opened but did not answer: this page may not be allowed to send it the route.'; }}, 30000);
   }});
