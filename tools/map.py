@@ -32,7 +32,7 @@ import tarfile
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import wind as wind_mod
@@ -741,6 +741,31 @@ def _md(text: str) -> str:
                   _e(text))
 
 
+DEEPZOOM = "https://deepzoom.com"
+DEEPZOOM_ROUTE_ID = "route-planner"     # one id: opening a newer plan replaces the route sent before
+
+
+def deepzoom_route(route: dict, title: str) -> dict:
+    """The planned route as DeepZoom's routeCreate arguments (its Embed API): every waypoint in order,
+    exact points (manual: no autorouting of DeepZoom's own), the departure, and each leg's speed made good
+    as a speed change, so DeepZoom's passing times follow the plan's. Also the map view to fly to."""
+    legs = route["legs"]
+    wps = [legs[0]["from"]] + [l["to"] for l in legs]
+    speeds = []
+    for l in legs:
+        h = (_t(l["end"]) - _t(l["start"])).total_seconds() / 3600
+        speeds.append(round(l["dist_nm"] / h, 2) if h > 0 else 0.0)
+    args = {"id": DEEPZOOM_ROUTE_ID, "name": title, "manual": True,
+            "coords": [[round(w["lon"], 5), round(w["lat"], 5)] for w in wps],
+            "depart": _t(legs[0]["start"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "speed": speeds[0] or 5.0}
+    changes = [{"point": i, "speed": s} for i, s in enumerate(speeds) if i and s and s != speeds[i - 1]]
+    if changes:
+        args["speedChanges"] = changes
+    lats, lons = [w["lat"] for w in wps], [w["lon"] for w in wps]
+    return {"args": args, "box": [min(lats), min(lons), max(lats), max(lons)]}
+
+
 def build_map(route: dict, title: str | None = None, legs_opt: bool | None = None,
               assum_opt: bool | None = None) -> str:
     """The page: the interactive map for the artifact page, and with its print style the PDF."""
@@ -937,6 +962,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                       f"<tbody>{mrow}</tbody></table></div>" if mrow else "<p>None.</p>")
                    + (f"<p class='small'>Too shallow for the boat: {_e(shallow)}</p>" if shallow else ""))
     payload = json.dumps({**data, "tiles": tiles}).replace("</", "<\\/")
+    dz_payload = json.dumps(deepzoom_route(route, title)).replace("</", "<\\/")
     search = ("A sailing route map on a NOAA nautical chart, with the planned track, waypoints and passing times. "
               "Arrows show tidal current along the route and true wind nearby at the time the boat passes. "
               "Below the chart is a leg-by-leg table of distance, wind, boat speed, current and speed over ground.")
@@ -963,7 +989,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .eta small{{font-size:.6em;font-weight:600;color:var(--soft)}}.eta .gap{{display:inline-block;width:1.6em}}
 .figs{{display:flex;flex-wrap:wrap;gap:8px 28px;margin:14px 0 0;padding:0;list-style:none;color:var(--soft)}}
 .figs b{{display:block;color:var(--ink);font-size:22px;font-weight:700}}
-.src{{color:var(--soft);margin:8px 0 0}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
+.src{{color:var(--soft);margin:8px 0 0}}.dz{{margin:10px 0 0}}.dz button{{font:600 14px Archivo,system-ui,sans-serif;padding:5px 12px;border:1.5px solid var(--accent);border-radius:4px;background:transparent;color:var(--accent);cursor:pointer}}.nojs .dz{{display:none}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
 .warn{{margin:18px 0 0;padding:14px 18px;border:2px solid #c21a00;border-radius:6px;background:light-dark(#fff1ec,#2a1410)}}
 .warn h2{{color:light-dark(#a31600,#ff8a6e);margin:0 0 6px;font-size:20px}}.warn li::marker{{content:"⚠  "}}
 .marine{{margin:18px 0 0}}
@@ -1005,7 +1031,7 @@ a{{color:inherit}}
   .static{{padding:0}}.static figcaption{{padding:0}}.static img{{width:100%;max-width:none;height:auto;margin:0;break-inside:avoid}}.static img+img{{break-before:page}}
   h2{{font-size:15px;break-after:avoid}}table{{font-size:9.5px}}th,td{{padding:3px 5px}}tr{{break-inside:avoid}}
   .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
-  .src{{margin-top:4px}}
+  .src{{margin-top:4px}}.dz{{display:none}}
   /* page 1: ETA, warnings, NWS links, notes; then the map on its own page; then anchorages, bridge heights, leg details */
   body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.legend{{order:2;padding:0}}.rest{{order:3}}.legs{{order:4}}.assum{{order:5}}}}
 </style>
@@ -1022,6 +1048,7 @@ a{{color:inherit}}
 <li>Sailed<b>{sailed:.1f} nm</b></li>
 </ul>
 <p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}. Charts not for navigation.</p>
+<p class="dz"><button type="button" id="dzbtn">Open route in DeepZoom</button> <span id="dzmsg" class="small" role="status"></span></p>
 {warn_html}
 {marine_html}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
@@ -1041,6 +1068,48 @@ a{{color:inherit}}
 {assum_html}
 <script>{js}</script>
 <script type="application/json" id="data">{payload}</script>
+<script type="application/json" id="dzdata">{dz_payload}</script>
+<script>
+// "Open route in DeepZoom": DeepZoom's Embed API in window mode (no registration, no sign-in): open
+// DeepZoom, wait for its dz/ready, then send routeCreate with the waypoints and fly the map to the route.
+// deepzoom.com/ (not /state?...) keeps the reader's working trip; the route's fixed id replaces an older one.
+{{
+  const Z = JSON.parse(document.getElementById('dzdata').textContent), O = '{DEEPZOOM}';
+  const btn = document.getElementById('dzbtn'), msg = document.getElementById('dzmsg');
+  let win = null, nextId = 1, timer = null;
+  const pending = new Map();
+  const call = (name, args) => new Promise(res => {{
+    const id = nextId++; pending.set(id, res);
+    win.postMessage({{jsonrpc: '2.0', id, method: 'tools/call', params: {{name, arguments: args}}}}, O);
+  }});
+  const view = () => {{
+    const [s, w, n, e] = Z.box, y = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
+    const dx = Math.max(e - w, 0.01) / 360, dy = Math.max(y(n) - y(s), 0.0002) / (2 * Math.PI);
+    const zoom = Math.max(3, Math.min(14, Math.log2(Math.min(1000 / 512 / dx, 650 / 512 / dy))));
+    return {{center: [(w + e) / 2, (s + n) / 2], zoom: Math.round(zoom * 10) / 10}};
+  }};
+  addEventListener('message', async ev => {{
+    if (!win || ev.source !== win || !ev.data || ev.data.jsonrpc !== '2.0') return;
+    const m = ev.data;
+    if (m.method === 'dz/ready') {{
+      clearTimeout(timer);
+      const r = await call('routeCreate', Z.args);
+      const bad = !r.result || r.result.isError;
+      msg.textContent = bad ? 'DeepZoom did not take the route: ' + ((r.error && r.error.message) ||
+        (r.result && r.result.content && r.result.content[0] && r.result.content[0].text) || 'no reason given')
+        : 'The route is in DeepZoom, in its own window.';
+      if (!bad) call('mapFlyTo', view());
+    }} else if (m.id != null && pending.has(m.id)) {{ pending.get(m.id)(m); pending.delete(m.id); }}
+  }});
+  btn.addEventListener('click', () => {{
+    win = window.open(O + '/', 'deepzoom');
+    if (!win) {{ msg.textContent = 'The browser did not open DeepZoom (pop-ups blocked?).'; return; }}
+    msg.textContent = 'Opening DeepZoom…';
+    clearTimeout(timer);
+    timer = setTimeout(() => {{ msg.textContent = 'DeepZoom opened but did not answer: this page may not be allowed to send it the route.'; }}, 30000);
+  }});
+}}
+</script>
 <script>
 {{
 const D = JSON.parse(document.getElementById('data').textContent);
