@@ -1,4 +1,4 @@
-"""Route time / ETA calculation per AGENTS.md "Passage planning".
+"""Route time / ETA calculation per instructions/Planning.md.
 
 Steps along each leg every STEP_NM. At each step, wind (tools.wind) and current (tools.currents)
 are taken for the position and the time the boat gets there, then:

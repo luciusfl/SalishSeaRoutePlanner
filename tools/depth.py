@@ -1,4 +1,4 @@
-"""Depth, hazard and clearance check for a route leg (US waters), per AGENTS.md "Charts and depths".
+"""Depth, hazard and clearance check for a route leg (US waters), per instructions/Sources.md.
 
 Step 1  ENC Direct (NOAA chart data, m below MLLW), all chart scales:
         land crossed, depth areas crossed, soundings and hazards within BUFFER_M, bridges and

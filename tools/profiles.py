@@ -8,7 +8,7 @@ then
 Prints the wall time and where it goes (time on the stack per function of tools/, summed over
 threads; time at the top of the stack; per file or library). With --log, adds one row to the log
 (date, computer, label, wall time, the largest stages) and says how the wall time compares with the
-last row of the same label on the same computer. Every test plan is run so (AGENTS.md, "Test plans under the profiler")."""
+last row of the same label on the same computer. Every test plan is run so (AGENTS.md, "Working on the tools")."""
 from __future__ import annotations
 
 import argparse
