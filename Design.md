@@ -1,6 +1,6 @@
 # Design
 
-These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, 20 ft depth, TWA limits, report format) are in AGENTS.md; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
+These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, 20 ft depth, TWA limits, report format) are in AGENTS.md and, in full, in instructions/; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
 
 ## Routing algorithm
 
