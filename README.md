@@ -21,7 +21,7 @@ Sample plans, made from the three prompts above, are in the [SamplePlans](Sample
 **Not for navigation.** The plan uses forecasts and models, and they can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
 
 ## Free as in free beer
-The planner is free, has no ads and never will, has no trackers, does not employ fingerprinting, needs no account or sign-in (other than for Claude or ChatGPT), and uses official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. The wind forecasts are NOAA's models, fetched through Open-Meteo, and the marina details come partly from OpenStreetMap.
+The planner is free, has no ads and never will, has no trackers, does not employ fingerprinting, needs no account or sign-in (other than for Claude or ChatGPT), and uses official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. The wind forecasts are NOAA's models, fetched through Open-Meteo, and the marina details come partly from OpenStreetMap. Download of data honors rate limits as documented by the various data providers. Stale data in the local cache our automatically updated as needed.
 
 The only thing you need is the AI assistant you talk to: for the best experience, a subscription to Claude or ChatGPT of about $20 a month (pricing as of December 2026) is recommended. However, token use mostly comes from reading and writing in the conversation, so a plan run is cheap while code changes and hand-built routes cost more, so a free subscription may work.
 
@@ -36,7 +36,7 @@ The only thing you need is the AI assistant you talk to: for the best experience
 - **Anchorages along route**: anchorages and mooring buoys near the route, for shelter: the anchorages from the US Coast Pilot and the Canadian Sailing Directions, and the public mooring buoys of Washington State Parks, BC Parks and Parks Canada. Each is rated for the forecast wind, from great to not advised. An anchorage is offered only if it's deep enough at low tide, and a buoy only if the boat is short enough for it.
 - **Marinas**: Info of marinas at the start, at the end and along the way, as a fallback if things don't go to plan: VHF channel, phone, fuel, pump-out and their web site.
 
-The plan comes as a PDF file.
+The plan comes as a PDF file. If you ask it for a stand-alone single page HTML page, then it will publish this as well.
 
 ## Getting started
 [INSTALL.md](INSTALL.md) explains how to download the planner and set it up.
