@@ -21,7 +21,7 @@ Sample plans, made from the three prompts above, are in the [SamplePlans](Sample
 **Not for navigation.** The plan uses forecasts and models, and they can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
 
 ## Free as in free beer
-The planner is free, has no ads and never will, has not trackers, needs no account or sign-in (other than for Claude or ChatGPT), and uses official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. The wind forecasts are NOAA's models, fetched through Open-Meteo, and the marina details come partly from OpenStreetMap.
+The planner is free, has no ads and never will, has no trackers, does not employ fingerprinting, needs no account or sign-in (other than for Claude or ChatGPT), and uses official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. The wind forecasts are NOAA's models, fetched through Open-Meteo, and the marina details come partly from OpenStreetMap.
 
 The only thing you need is the AI assistant you talk to: for the best experience, a subscription to Claude or ChatGPT of about $20 a month (pricing as of December 2026) is recommended. However, token use mostly comes from reading and writing in the conversation, so a plan run is cheap while code changes and hand-built routes cost more, so a free subscription may work.
 
