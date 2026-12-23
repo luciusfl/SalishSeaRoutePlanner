@@ -1,6 +1,6 @@
 # Salish Sea Route Planner
 
-A new way of planning a passage. Instead of filling in forms and comparing tide tables, forecasts and charts, you talk to the planner in plain words. An AI assistant (an LLM, such as Claude) ties together everything that goes into a passage plan: your boat, the route, the wind, the tidal currents, the tidal gates, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never will complain. The intended audience are cruisers, not racers. You ask for what you want, and you can steer it in any direction. For example:
+A new way of planning a passage. Instead of filling in forms and comparing tide tables, forecasts and charts, you talk to the planner in plain words. An AI assistant (an LLM, such as Claude) ties together everything that goes into a passage plan: your boat, the route, the wind, the tidal currents, the tidal gates, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never will complain. The intended audience are cruisers, not racers. PredictWind optimized for the Salish Sea. You ask for what you want, and you can steer it in any direction. For example:
 
 > Plan a trip from Sidney to Nanaimo for tomorrow. Recommend best departure time.
 
@@ -65,3 +65,4 @@ Your plans are kept in the *plans* folder inside the planner folder, on your com
 - US waters are covered best. In Canadian waters the depth check needs the Canadian chart service, which doesn't always answer: the plan says when a leg couldn't be checked, and then you check it on the Canadian chart.
 - The wind forecast reaches about 3 days ahead in fine detail, and up to 16 days in coarse detail. Plan again close to departure: the forecast gets better.
 - Curious how it works? Ask the assistant, or read *Design.md* and the *design* folder in the planner folder (written for programmers).
+- Seattle's sailing community has plenty of technical talent, so the goal is to run this as an open-source project—inviting contributions, expanding coverage, and iterating with Claude Code or Codex.
