@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from .common import (CACHE_DIR, utf8_console, SERVER_DOWN, data_missing, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
 from .services import COOPS
+from . import currents
 from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
 
 
@@ -83,15 +84,34 @@ def _noaa(sid: str, day: datetime, interval: str) -> list[tuple[datetime, float]
     return [(datetime.strptime(r["t"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC), float(r["v"])) for r in d["predictions"]]
 
 
-def _chs(sid: str, day: datetime, code: str) -> list[tuple[datetime, float]]:
-    try:
-        rows = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": code,
-                                                    "from": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                                    "to": (day + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")})
-    except SERVER_DOWN as ex:
-        data_missing("the tide predictions of the CHS stations", CHS_API)
-        raise LookupError(str(ex)) from ex
-    return [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), float(r["value"]) * FT_PER_M) for r in rows]
+_chs_blocks: dict[tuple[str, int], list[tuple[datetime, float]]] = {}
+
+
+def _chs_block(sid: str, block: int) -> list[tuple[datetime, float]]:
+    """CHS tide predictions (wlp, ft above chart datum) for one fixed 3-day UTC block (+ 1 h), the
+    blocks of the current predictions (currents.BLOCK_DAYS): the passage, the bridges, the anchorages
+    and the minus tides share one request per station, and so do the next plans (.cache/predictions/)."""
+    key = (sid, block)
+    if key not in _chs_blocks:
+        start = currents._BLOCK_EPOCH + timedelta(days=block * currents.BLOCK_DAYS)
+        try:
+            rows = prediction_json(f"{CHS_API}/{sid}/data", {"time-series-code": "wlp",
+                                                        "from": start.strftime("%Y-%m-%dT00:00:00Z"),
+                                                        "to": (start + timedelta(hours=24 * currents.BLOCK_DAYS + 1)).strftime("%Y-%m-%dT%H:00:00Z")})
+        except SERVER_DOWN as ex:
+            data_missing("the tide predictions of the CHS stations", CHS_API)
+            raise LookupError(str(ex)) from ex
+        _chs_blocks[key] = [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), float(r["value"]) * FT_PER_M)
+                            for r in rows]
+    return _chs_blocks[key]
+
+
+def _chs(sid: str, t0: datetime, t1: datetime) -> list[tuple[datetime, float]]:
+    """CHS tide predictions from t0 to t1, from the fixed blocks that cover them."""
+    out: dict[datetime, float] = {}
+    for b in range(currents._block(t0.astimezone(UTC)), currents._block(t1.astimezone(UTC)) + 1):
+        out.update(_chs_block(sid, b))
+    return sorted(out.items())
 
 
 def _cosine(hilo: list[tuple[datetime, float]], t: datetime) -> float | None:
@@ -177,9 +197,7 @@ def _tide(st: dict, t: datetime, dist: float, how: str) -> Tide | None:
             label += " hi/lo interpolated"
     else:
         datum = "chart datum (LLWLT)"
-        if key not in _series:
-            _series[key] = _chs(st["id"], day, "wlp")
-        h = _linear(_series[key], t)
+        h = _linear(_chs(st["id"], t - timedelta(hours=1), t + timedelta(hours=1)), t)
     return Tide(t, h, datum, label) if h is not None else None
 
 
@@ -197,13 +215,17 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
         st = found[1]
         series, t = [], (start - timedelta(hours=24)).astimezone(UTC)   # padded: a low at either end has
         try:                                                              # its highs on both sides
-            while t < (end + timedelta(hours=24)).astimezone(UTC):
-                series += _noaa(st["id"], t, "hilo") if st["agency"] == "NOAA" else _chs(st["id"], t, "wlp")
+            if st["agency"] != "NOAA":
+                series = _chs(st["id"], t, end + timedelta(hours=24))
+            while st["agency"] == "NOAA" and t < (end + timedelta(hours=24)).astimezone(UTC):
+                series += _noaa(st["id"], t, "hilo")
                 t += timedelta(hours=48)
         except LookupError:
             _failed.add(st["id"])
             continue
         series = sorted(dict(series).items())
+        series = [p for i, p in enumerate(series) if i == 0 or p[1] != series[i - 1][1]]   # a flat step (CHS: 1-min
+        # values to the mm) counts once, so only the turn of the tide is a low
         lows = [(tm, h) for (_, h0), (tm, h), (_, h1) in zip(series, series[1:], series[2:])
                 if h < h0 and h <= h1 and start <= tm < end]
         out[st["id"]] = {"station": st["name"], "agency": st["agency"],

@@ -239,16 +239,16 @@ class ChartArea:
         def fetch(j):
             svc, key, lid, (s, w, n, e) = j
             env = {"xmin": w, "ymin": s, "xmax": e, "ymax": n, "spatialReference": {"wkid": 4326}}
-            return _query_envelope(svc, lid, env)
+            return _prepared_envelope(svc, lid, env, geometry=key == "coverage")
         with ThreadPoolExecutor(max_workers=PARALLEL) as ex:
             res = list(ex.map(fetch, jobs))
         merged: dict[tuple[str, str], dict] = {}
         for (svc, key, _, _), fs in zip(jobs, res):   # a feature across a tile edge comes in each tile
             m = merged.setdefault((svc, key), {})
             for f in fs:
-                a = f.get("attributes") or {}
+                a = f["raw"].get("attributes") or {}
                 m.setdefault(a.get("OBJECTID", json.dumps(a, sort_keys=True)), f)
-        self.layers = {k: _Layer(_prep(f) for f in m.values()) for k, m in merged.items()}
+        self.layers = {k: _Layer(m.values()) for k, m in merged.items()}
         self.layers.update(hazard_layers())
         self.n_features = sum(len(v) for v in self.layers.values())
 
@@ -268,14 +268,20 @@ class ChartArea:
         return out
 
 
-def _query_envelope(svc: str, lid: int, env: dict) -> list[dict]:
-    """Every feature of one layer in the box, with full geometry (paged)."""
+def _page_params(env: dict, start: int) -> dict:
+    return {"geometry": json.dumps(env), "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
+            "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
+
+
+def _query_envelope(svc: str, lid: int, env: dict, starts: list | None = None) -> list[dict]:
+    """Every feature of one layer in the box, with full geometry (paged). starts: filled with the
+    offset of each page asked."""
     out, start = [], 0
     while True:
-        p = {"geometry": json.dumps(env), "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
-             "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
-             "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
+        if starts is not None:
+            starts.append(start)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", _page_params(env, start), timeout=180)
         if "error" in d:
             raise RuntimeError(f"{svc}/{lid}: {d['error']}")
         fs = d.get("features", [])
@@ -283,6 +289,104 @@ def _query_envelope(svc: str, lid: int, env: dict) -> list[dict]:
         start += len(fs)
         if not d.get("exceededTransferLimit") or not fs:
             return out
+
+
+PREPARED_VERSION = 1      # the ready-to-use form's layout (_pack): a new one makes every square again
+
+
+def _prepared_envelope(svc: str, lid: int, env: dict, geometry: bool = False) -> list[dict]:
+    """The features of _query_envelope as _prep() makes them, from the ready-to-use form kept in the
+    answer store (prepared_get): their attributes and coordinate arrays, read about 30 times faster than
+    the answers' JSON. Used only while every page it was made from is the kept answer and still fresh
+    (the same rule as NOAA_CHARTS.query: its age, and no chart update in its box); else the pages are
+    asked as before (from the store or the server) and the form made again. raw holds the attributes,
+    and with geometry also the geometry (the coverage areas' rings, for _covers)."""
+    from . import encupdates
+    from .common import answer_fetched, answer_key, prepared_get, prepared_put
+    url = f"{ENC}/{svc}/MapServer/{lid}/query"
+    pkey = answer_key(f"prepared{PREPARED_VERSION}|{url}", env)
+    box = encupdates.query_box(_page_params(env, 0))
+    now = time.time()
+
+    def kept(start):
+        mt = answer_fetched(ENC_CACHE, ENC_MAX_AGE_DAYS, answer_key(url, _page_params(env, start)))
+        return mt if mt is not None and now - mt < ENC_MAX_AGE_DAYS * 86400 and encupdates.fresh(mt, box) else None
+
+    got = prepared_get(ENC_CACHE, ENC_MAX_AGE_DAYS, pkey)
+    if got is not None:
+        made, blob = got
+        if [kept(st) for st in made["starts"]] == made["times"]:
+            return _unpack(blob, geometry)
+    starts = []
+    feats = _query_envelope(svc, lid, env, starts)
+    times = [kept(st) for st in starts]
+    if None not in times:                     # every page kept (an answer not kept: made again next time)
+        prepared_put(ENC_CACHE, ENC_MAX_AGE_DAYS, pkey, {"starts": starts, "times": times}, _pack(feats))
+    out = [_prep(f) for f in feats]
+    if not geometry:
+        for f in out:
+            f["raw"] = {"attributes": f["raw"].get("attributes")}
+    return out
+
+
+_KINDS = ("point", "line", "polygon", "none")
+
+
+def _pack(feats: list[dict]) -> bytes:
+    """Features as arrays (npz, not compressed: unpacking is the point): kind, parts per feature, points
+    per part, the lon/lat of every point, and the attributes as JSON."""
+    import io
+    np = _np()
+    kinds, nparts, npts, coords = [], [], [], []
+    for f in feats:
+        g = f.get("geometry") or {}
+        if "x" in g:
+            k, parts = 0, [[[g["x"], g["y"]]]]
+        elif "points" in g:
+            k, parts = 0, [g["points"]]
+        elif "paths" in g:
+            k, parts = 1, [x for x in g["paths"] if x]
+        elif "rings" in g:
+            k, parts = 2, [x for x in g["rings"] if x]
+        else:
+            k, parts = 3, []
+        kinds.append(k)
+        nparts.append(len(parts))
+        for x in parts:
+            npts.append(len(x))
+            coords.extend(q[:2] for q in x)
+    b = io.BytesIO()
+    np.savez(b, kinds=np.array(kinds, dtype=np.uint8), nparts=np.array(nparts, dtype=np.int32),
+             npts=np.array(npts, dtype=np.int32), coords=np.array(coords, dtype=float).reshape(-1, 2),
+             attrs=np.frombuffer(json.dumps([f.get("attributes") for f in feats]).encode("utf-8"), dtype=np.uint8))
+    return b.getvalue()
+
+
+def _unpack(blob: bytes, geometry: bool = False) -> list[dict]:
+    """_pack's bytes as _prep() features (the bounding boxes from the arrays at once)."""
+    import io
+    np = _np()
+    z = np.load(io.BytesIO(blob))
+    attrs = json.loads(z["attrs"].tobytes())
+    coords, npts, nparts, kinds = z["coords"], z["npts"], z["nparts"], z["kinds"]
+    parts = np.split(coords, np.cumsum(npts)[:-1]) if len(npts) else []
+    pend = np.cumsum(nparts)
+    have = np.flatnonzero(nparts > 0)
+    bb = np.tile(np.array([1e9, 1e9, -1e9, -1e9]), (len(attrs), 1))
+    if len(have):
+        fpts = np.add.reduceat(npts, (pend - nparts)[have])          # points of each feature that has parts
+        starts = np.concatenate(([0], np.cumsum(fpts)[:-1])).astype(np.int64)
+        bb[have] = np.column_stack((np.minimum.reduceat(coords, starts), np.maximum.reduceat(coords, starts)))
+    pe, npl, kl, bbl = pend.tolist(), nparts.tolist(), kinds.tolist(), bb.tolist()
+    out = []
+    for i, a in enumerate(attrs):
+        ps = parts[pe[i] - npl[i]:pe[i]]
+        raw = {"attributes": a}
+        if geometry and ps:
+            raw["geometry"] = ({"points": ps[0].tolist()} if kl[i] == 0 else
+                               {("points", "paths", "rings", "none")[kl[i]]: [x.tolist() for x in ps]})
+        out.append({"kind": _KINDS[kl[i]], "parts": ps, "bbox": tuple(bbl[i]), "raw": raw})
+    return out
 
 
 def _prep(f: dict) -> dict:

@@ -60,6 +60,87 @@ def list_hash(items: list[dict], key_lat="lat", key_lon="lng") -> str:
     return hashlib.sha1(s.encode()).hexdigest()[:16]
 
 
+# ---------------------------------------------------------------- distance from one point
+
+FIELD_DB = CACHE_DIR / "pathgrid" / "water_fields.sqlite"   # local only, with the chart tiles it is made from
+FIELD_VERSION = 1
+
+
+def tiles_made(grid) -> float:
+    """When the newest painted tile of the window was written (epoch s; 0 when none is painted)."""
+    from . import pathfinder as pf
+    t = 0.0
+    for ti in range(grid.r0 // pf.TILE, (grid.r0 + grid.nrow - 1) // pf.TILE + 1):
+        for tj in range(grid.c0 // pf.TILE, (grid.c0 + grid.ncol - 1) // pf.TILE + 1):
+            f = pf._tile_file(ti, tj, CELL_M)
+            if f.exists():
+                t = max(t, f.stat().st_mtime)
+    return t
+
+
+def _field_db():
+    import sqlite3
+    FIELD_DB.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(FIELD_DB, timeout=60)
+    con.execute("create table if not exists fields (key text primary key, made real, data blob)")
+    return con
+
+
+def distance_field(key: str, lat: float, lon: float, reach_m: float, water, grid):
+    """The distance by water from the point to every cell within reach_m, on the lattice: (Grid of the
+    field's window, dist[row, col] in m as float32, inf where not reached), or None when the point is
+    not within SNAP_M of water. water, grid: the water of a window holding the point and reach_m around
+    it (water_window, with whatever passes closed); key names the point and what was closed, and the
+    field is kept under it in FIELD_DB until a painted tile of its window changes. Seeded as the
+    stations are: the nearest water cell within SNAP_M, and a point in a pocket (fewer than
+    POCKET_CELLS, closed all round) also from the open water within POCKET_REACH_M."""
+    import io
+    import numpy as np
+    from . import pathfinder as pf
+    k = math.ceil(reach_m / CELL_M) + 2
+    r, c = grid.cell(lat, lon)
+    a0, b0 = max(0, r - k), max(0, c - k)
+    a1, b1 = min(grid.nrow, r + k + 1), min(grid.ncol, c + k + 1)
+    sub = pf.Grid(grid.r0 + a0, grid.c0 + b0, a1 - a0, b1 - b0, CELL_M)
+    made = tiles_made(sub)
+    full = f"v{FIELD_VERSION}|{key}|{lat:.5f},{lon:.5f}|{reach_m:.0f}"
+    con = _field_db()
+    try:
+        row = con.execute("select made, data from fields where key = ?", (full,)).fetchone()
+        if row is not None and row[0] >= made:
+            d = np.load(io.BytesIO(row[1]))["d"]
+            return (sub, None) if d.size == 0 else (sub, np.where(d == NONE, np.inf, d.astype(np.float32) * UNIT_FIELD_M))
+        w = water[a0:a1, b0:b1]
+        seeds = []
+        snap = _snap_cell(w, sub, lat, lon)
+        if snap is not None:
+            sr, sc, m = snap
+            seeds.append((sr, sc, round(m / CELL_M * ORTH), 0))
+            pocket = _pocket(w, sr, sc)
+            if pocket is not None:
+                op = _open_water(w, sub, lat, lon, pocket)
+                if op is not None:
+                    seeds.append((op[0], op[1], round(op[2] / CELL_M * ORTH), 0))
+        if not seeds:
+            d = np.zeros(0, dtype=np.uint16)
+            out = None
+        else:
+            key_arr = spread(w, seeds, math.ceil(reach_m / CELL_M * ORTH), log=lambda *a: None)
+            units = key_arr >> _SHIFT
+            d = np.where(key_arr >= _INF, NONE, np.minimum(units, NONE - 1)).astype(np.uint16)
+            out = np.where(d == NONE, np.inf, d.astype(np.float32) * UNIT_FIELD_M)
+        b = io.BytesIO()
+        np.savez_compressed(b, d=d)
+        con.execute("insert or replace into fields values (?, ?, ?)", (full, made, b.getvalue()))
+        con.commit()
+        return (sub, None) if out is None else (sub, out)
+    finally:
+        con.close()
+
+
+UNIT_FIELD_M = CELL_M / ORTH     # a field's distance unit: a chamfer unit, 7.5 m
+
+
 # ---------------------------------------------------------------- building
 
 def _window():
@@ -77,16 +158,36 @@ def _window():
 def water_mask(log=print):
     """(water[row, col] bool over the window, Grid of the window): the painted tiles' water, with every
     stored pass line opened (a pass narrower than a cell is not closed)."""
-    import numpy as np
     from . import pathfinder as pf
     r0, c0, nrow, ncol = _window()
     grid = pf.Grid(r0, c0, nrow, ncol, CELL_M)
+    return water_window(grid, paint=True, log=log), grid
+
+
+def water_window(grid, paint: bool = False, log=print):
+    """water[row, col] over a window of the lattice (a pathfinder.Grid): the painted tiles' water, with
+    every stored pass line opened. A tile not painted is land, or painted now with paint."""
+    import numpy as np
+    from . import pathfinder as pf
+    r0, c0, nrow, ncol = grid.r0, grid.c0, grid.nrow, grid.ncol
     water = np.zeros((nrow, ncol), dtype=bool)
-    for ti, tj in pf.all_tiles(CELL_M):
-        f = pf._tile_file(ti, tj, CELL_M)
-        b = np.load(f)["base"] if f.exists() else pf.tile(ti, tj, CELL_M, log=log)["base"]   # kept tiles as they are
-        a, c = ti * pf.TILE - r0, tj * pf.TILE - c0
-        water[a:a + b.shape[0], c:c + b.shape[1]] = b == pf.WATER
+    built = set(pf.all_tiles(CELL_M))
+    for ti in range(r0 // pf.TILE, (r0 + nrow - 1) // pf.TILE + 1):
+        for tj in range(c0 // pf.TILE, (c0 + ncol - 1) // pf.TILE + 1):
+            if (ti, tj) not in built:
+                continue
+            f = pf._tile_file(ti, tj, CELL_M)
+            if f.exists():
+                b = np.load(f)["base"]                       # kept tiles as they are
+            elif paint:
+                b = pf.tile(ti, tj, CELL_M, log=log)["base"]
+            else:
+                continue
+            a, c = ti * pf.TILE - r0, tj * pf.TILE - c0
+            ya, xa = max(0, -a), max(0, -c)
+            yb, xb = min(b.shape[0], nrow - a), min(b.shape[1], ncol - c)
+            if ya < yb and xa < xb:
+                water[a + ya:a + yb, c + xa:c + xb] = b[ya:yb, xa:xb] == pf.WATER
     try:
         passes = json.loads(pf.PASSES.read_text(encoding="utf-8"))["passes"]
     except (OSError, ValueError, KeyError):
@@ -100,7 +201,7 @@ def water_mask(log=print):
                 r, c = round(ca[0] + (cb[0] - ca[0]) * i / n), round(ca[1] + (cb[1] - ca[1]) * i / n)
                 if grid.inside(r, c):
                     water[r, c] = True
-    return water, grid
+    return water
 
 
 def _snap_cell(water, grid, lat, lon, max_m=SNAP_M):

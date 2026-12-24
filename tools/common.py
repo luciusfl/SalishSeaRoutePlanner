@@ -924,6 +924,10 @@ def _answer_db_ready(folder: Path, max_age_days: float) -> None:
         con.execute("pragma journal_mode=wal")
         con.execute("create table if not exists answers (key text primary key, fetched real, data blob)")
         con.execute("delete from answers where fetched < ?", (time.time() - STORED_KEEP * max_age_days * 86400,))
+        # the answers in a ready-to-use form (prepared_get): kept with the fetch times of the answers made from
+        con.execute("create table if not exists prepared (key text primary key, fetched text, data blob)")
+        con.execute("delete from prepared where cast(json_extract(fetched, '$.times[0]') as real) < ?",
+                    (time.time() - STORED_KEEP * max_age_days * 86400,))
         con.commit()
         _move_loose_answers(folder, con, max_age_days)
     finally:
@@ -974,6 +978,37 @@ def _answer_get(folder: Path, max_age_days: float, key: str):
         return row[0], json.loads(zlib.decompress(row[1]))
     except (ValueError, zlib.error):
         return None
+
+
+def answer_key(url: str, params: dict) -> str:
+    """The answer store's key of a query (stored_json's)."""
+    import hashlib
+    return hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
+
+
+def answer_fetched(folder: Path, max_age_days: float, key: str) -> float | None:
+    """When the answer kept for key was fetched (epoch s), without reading the answer; None if none."""
+    row = _answer_db(folder, max_age_days).execute("select fetched from answers where key = ?", (key,)).fetchone()
+    return None if row is None else row[0]
+
+
+def prepared_get(folder: Path, max_age_days: float, key: str) -> tuple[dict, bytes] | None:
+    """({"times": fetch times of the answers it was made from, ...}, bytes) of a ready-to-use form kept for key, or None.
+    The caller checks those answers are still the kept ones (answer_fetched) before using it."""
+    row = _answer_db(folder, max_age_days).execute("select fetched, data from prepared where key = ?", (key,)).fetchone()
+    return None if row is None else (json.loads(row[0]), row[1])
+
+
+def prepared_put(folder: Path, max_age_days: float, key: str, made: dict, data: bytes) -> None:
+    """Keep a ready-to-use form of kept answers (made by the caller from them); made: {"times": their
+    fetch times (the first decides when it is deleted, as the answers are), and what else the caller needs}."""
+    import sqlite3
+    con = _answer_db(folder, max_age_days)
+    try:
+        con.execute("insert or replace into prepared values (?, ?, ?)", (key, json.dumps(made), data))
+        con.commit()
+    except sqlite3.OperationalError:            # the store busy past its timeout: made again next time
+        pass
 
 
 def _answer_put(folder: Path, max_age_days: float, key: str, data) -> None:

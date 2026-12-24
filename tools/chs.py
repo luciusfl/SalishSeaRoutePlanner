@@ -613,63 +613,113 @@ def land_name_near(lat: float, lon: float, radius_m: float = 1852) -> str:
 # the minimum depth, as NCEI and BlueTopo are in US waters.
 NONNA_WCS = "https://nonna-geoserver.data.chs-shc.ca/geoserver/wcs"
 NONNA_COVERAGE = "nonna__NONNA 10 Coverage"
-NONNA_PAD_M = 30
 
 
 def _merc(lat, lon):
     return lon * 20037508.342789 / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137
 
 
-def nonna_depths(pts: list[tuple[float, float]], radius_m: float = 0) -> list[float | None]:
-    """NONNA depth (m below chart datum, positive) at each point, the shallowest cell within
-    radius_m; None where NONNA has no data. One request per run of nearby points (boxes of at
-    most 2 km)."""
+NONNA_SQUARE_M = 4096.0          # fixed squares of Web Mercator m (about 2.7 km on the ground at 49 N, 214 cells a side)
+NONNA_DIR = CACHE_DIR / "enc" / "nonna"   # local only, like the chart answers
+NONNA_MAX_AGE_DAYS = 180         # surveys are added a few times a year
+NONNA_EMPTY_DAYS = 7             # a square the service answered without a grid: asked again after a week
+_nonna_mem: dict[tuple[int, int], tuple | None] = {}
+_nonna_locks: dict[tuple[int, int], threading.Lock] = {}
+_nonna_lock = threading.Lock()
+
+
+def _nonna_square(i: int, j: int):
+    """One fixed NONNA square (i, j) of NONNA_SQUARE_M: (elevation float32 with NaN, inverse transform,
+    m per cell in Mercator) or None where NONNA has no grid; kept in .cache/enc/nonna/ (an npz per
+    square), so each square is fetched once and every later leg and plan reads it from disk. While the
+    service does not answer, a kept square past its age is used; with none, None for this run."""
     import io
     import numpy as np
-    from .common import http_bytes
-    out: list[float | None] = [None] * len(pts)
-    order = list(range(len(pts)))
-    groups, cur = [], []
-    for k in order:
-        if cur:
-            y0, x0 = pts[cur[0]]
-            from .common import distance_m
-            if distance_m(y0, x0, *pts[k]) > 2000:
-                groups.append(cur)
-                cur = []
-        cur.append(k)
-    if cur:
-        groups.append(cur)
-    try:
-        import rasterio
-        from rasterio.io import MemoryFile
-    except ImportError:
-        return out
-    for g in groups:
-        xy = [_merc(*pts[k]) for k in g]
-        pad = (NONNA_PAD_M + radius_m) / math.cos(math.radians(pts[g[0]][0]))
-        x0, x1 = min(p[0] for p in xy) - pad, max(p[0] for p in xy) + pad
-        y0, y1 = min(p[1] for p in xy) - pad, max(p[1] for p in xy) + pad
+    key = (i, j)
+    with _nonna_lock:
+        if key in _nonna_mem:
+            return _nonna_mem[key]
+        lock = _nonna_locks.setdefault(key, threading.Lock())
+    with lock:
+        if key in _nonna_mem:
+            return _nonna_mem[key]
+        path = NONNA_DIR / f"{i}_{j}.npz"
+        kept = None
+        if path.exists():
+            with np.load(path) as z:
+                kept = (z["elev"], tuple(z["transform"])) if z["elev"].size else (None, None)
+            age = (time.time() - path.stat().st_mtime) / 86400
+            if age < (NONNA_MAX_AGE_DAYS if kept[0] is not None else NONNA_EMPTY_DAYS):
+                return _nonna_set(key, *kept)
+        from .common import http_bytes
+        x0, y0 = i * NONNA_SQUARE_M, j * NONNA_SQUARE_M
         params = [("service", "WCS"), ("request", "GetCoverage"), ("version", "2.0.1"), ("CoverageId", NONNA_COVERAGE),
-                  ("format", "image/tiff"), ("subset", f"X({x0},{x1})"), ("subset", f"Y({y0},{y1})")]
+                  ("format", "image/tiff"), ("subset", f"X({x0},{x0 + NONNA_SQUARE_M})"),
+                  ("subset", f"Y({y0},{y0 + NONNA_SQUARE_M})")]
         try:
             data = http_bytes(NONNA_WCS, params, timeout=120)
         except Exception:
-            continue
-        if not data.startswith((b"II*", b"MM\x00*")):
-            continue
-        with MemoryFile(data) as mf, mf.open() as ds:
-            arr = ds.read(1).astype(float)
-            arr[(arr > 1e30) | (arr < -1e5)] = np.nan
-            inv = ~ds.transform
-            k_m = abs(ds.transform.a) * math.cos(math.radians(pts[g[0]][0]))   # ground m per cell
-            rc = max(0, int(math.ceil(radius_m / max(k_m, 1e-6))))
-            for k, (x, y) in zip(g, xy):
+            if kept is not None:
+                return _nonna_set(key, *kept)
+            with _nonna_lock:
+                _nonna_mem[key] = None      # not asked again in this run
+            return None
+        elev, tr = None, None
+        if data.startswith((b"II*", b"MM\x00*")):
+            from rasterio.io import MemoryFile
+            with MemoryFile(data) as mf, mf.open() as ds:
+                elev = ds.read(1).astype(np.float32)
+                elev[(elev > 1e30) | (elev < -1e5)] = np.nan
+                t = ds.transform
+                tr = (t.a, t.b, t.c, t.d, t.e, t.f)
+            if not np.isfinite(elev).any():
+                elev, tr = None, None
+        NONNA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp.npz")
+        np.savez_compressed(tmp, elev=elev if elev is not None else np.zeros(0, np.float32),
+                            transform=np.array(tr if tr else (0,) * 6, float))
+        tmp.replace(path)
+        return _nonna_set(key, elev, tr)
+
+
+def _nonna_set(key, elev, tr):
+    from affine import Affine
+    val = None if elev is None else (elev, ~Affine(*tr), abs(tr[0]))
+    with _nonna_lock:
+        _nonna_mem[key] = val
+    return val
+
+
+def nonna_depths(pts: list[tuple[float, float]], radius_m: float = 0) -> list[float | None]:
+    """NONNA depth (m below chart datum, positive) at each point, the shallowest cell within
+    radius_m; None where NONNA has no data. Read from the fixed squares (_nonna_square), every
+    square the point's circle touches, so a point by a square's edge sees both sides."""
+    import numpy as np
+    try:
+        import rasterio  # noqa: F401
+    except ImportError:
+        return [None] * len(pts)
+    out: list[float | None] = [None] * len(pts)
+    for k, (lat, lon) in enumerate(pts):
+        x, y = _merc(lat, lon)
+        r_merc = radius_m / math.cos(math.radians(lat))          # ground m to Mercator m
+        best = None
+        for i in range(int(math.floor((x - r_merc) / NONNA_SQUARE_M)), int(math.floor((x + r_merc) / NONNA_SQUARE_M)) + 1):
+            for j in range(int(math.floor((y - r_merc) / NONNA_SQUARE_M)), int(math.floor((y + r_merc) / NONNA_SQUARE_M)) + 1):
+                sq = _nonna_square(i, j)
+                if sq is None:
+                    continue
+                elev, inv, cell = sq
+                rc = int(math.ceil(r_merc / cell)) if r_merc else 0
                 c, r = inv * (x, y)
-                r, c = int(r), int(c)
-                win = arr[max(0, r - rc):r + rc + 1, max(0, c - rc):c + rc + 1]
+                r, c = int(math.floor(r)), int(math.floor(c))
+                r0, c0 = max(0, r - rc), max(0, c - rc)
+                win = elev[r0:max(r0, r + rc + 1), c0:max(c0, c + rc + 1)]
                 if win.size and np.isfinite(win).any():
-                    out[k] = float(-np.nanmax(win))          # the shallowest: highest elevation
+                    v = float(np.nanmax(win))                  # the shallowest: highest elevation
+                    best = v if best is None else max(best, v)
+        if best is not None:
+            out[k] = -best
     return out
 
 

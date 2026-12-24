@@ -22,6 +22,7 @@ import argparse
 import base64
 import html
 import io
+import functools
 import json
 import math
 import os
@@ -30,6 +31,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import threading
 import time
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -50,7 +52,6 @@ CURRENT_SPACING_NM = 0.5     # current arrow every ... along the route
 WIND_SPACING_NM = 2.0        # wind arrows every ... along the route
 WIND_OFFSET_NM = 1.2         # ... at this distance either side of the route
 MARGIN_NM = 1.5              # chart margin around everything drawn
-MIN_M_PER_PX = 12            # finest chart resolution (MCS renders ENC detail to about this)
 MAX_PIXELS = 12_000_000      # total chart pixels; coarser resolution for long routes
 TILE_PX = 2000               # MCS export image limit is larger; keeps each request quick
 STATIC_W = 1200             # static picture: width in px (the page width when printed; fonts 15-17 px ≈ 7 pt)
@@ -398,7 +399,9 @@ def _vhf_label(route: dict, n_wps: int) -> dict | None:
 
 # ================================================================ static picture
 
+@functools.lru_cache(maxsize=None)
 def _font(size: int, bold: bool = True):
+    """The labels' font, loaded once per size (finding and reading the file each time cost seconds a plan)."""
     from PIL import ImageFont
     for name in (("arialbd.ttf", "DejaVuSans-Bold.ttf") if bold else ("arial.ttf", "DejaVuSans.ttf")):
         try:
@@ -427,9 +430,21 @@ def kept_chart(bbox_merc: tuple[float, float, float, float], w: int, h: int) -> 
     updates (the user, 2026-12-23: the latest charts are not needed for the pictures). Which CHS depths
     it shows (CHS_USED) is kept with it. None when the server gives none."""
     import hashlib
-    from .services import CHART_ANY_AGE_DAYS
     a, b, c, d = bbox_merc
     key = hashlib.sha1(f"{a:.2f},{b:.2f},{c:.2f},{d:.2f},{w},{h}".encode()).hexdigest()
+    with _chart_lock:
+        lock = _chart_locks.setdefault(key, threading.Lock())
+    with lock:                                  # two pages wanting one square: fetched once
+        return _kept_chart(bbox_merc, w, h, key)
+
+
+_chart_lock = threading.Lock()
+_chart_locks: dict[str, threading.Lock] = {}
+
+
+def _kept_chart(bbox_merc, w: int, h: int, key: str) -> bytes | None:
+    from .services import CHART_ANY_AGE_DAYS
+    a, b, c, d = bbox_merc
     f = CHART_IMG_DIR / f"{key}.png"
     meta = f.with_suffix(".json")
     try:
@@ -464,6 +479,52 @@ def kept_chart(bbox_merc: tuple[float, float, float, float], w: int, h: int) -> 
     except OSError:
         pass
     return png
+
+
+def square_level(m_per_px: float) -> int:
+    """The level k of the fixed chart squares (MIN_M_PER_PX x √2^k Mercator m per px) nearest m_per_px."""
+    return max(0, round(2 * math.log2(max(m_per_px, 1e-9) / MIN_M_PER_PX)))
+
+
+def square_box(k: int, i: int, j: int) -> tuple[float, float, float, float]:
+    """The Web Mercator box of square (i, j) at level k: the boxes chart_tiles and the overnight
+    download ask, so the kept pictures are shared."""
+    side = TILE_PX * MIN_M_PER_PX * 2 ** (k / 2)
+    return (i * side, j * side, (i + 1) * side, (j + 1) * side)
+
+
+def _chart_stitched(bbox_merc: tuple[float, float, float, float], w: int, h: int):
+    """The chart picture of a Web Mercator box at w x h px cut from the fixed squares (kept_chart),
+    at the square level nearest its scale, joined and scaled to w x h: the printed atlas pages
+    share the pictures of the map page and the overnight download, and a missing square fetched
+    here serves the next plan too. A square the server gives none of stays the background colour;
+    None when it gives none at all."""
+    from PIL import Image
+    a, b, c, d = bbox_merc
+    k = square_level((c - a) / w)
+    res = MIN_M_PER_PX * 2 ** (k / 2)
+    side = TILE_PX * res
+    W, H = max(1, round((c - a) / res)), max(1, round((d - b) / res))
+    out = Image.new("RGB", (W, H), "#e8eef2")
+    jobs = [(i, j) for i in range(math.floor(a / side), math.ceil(c / side))
+            for j in range(math.floor(b / side), math.ceil(d / side))]
+    got = 0
+    for i, j in jobs:
+        sx0, sy0, sx1, sy1 = square_box(k, i, j)
+        png = kept_chart((sx0, sy0, sx1, sy1), TILE_PX, TILE_PX)
+        if png is None:
+            continue
+        got += 1
+        im = Image.open(io.BytesIO(png))
+        # the part of the square inside the box, in the square's px (y down from its top)
+        l, r = max(a, sx0), min(c, sx1)
+        t, btm = min(d, sy1), max(b, sy0)
+        crop = (round((l - sx0) / res), round((sy1 - t) / res), round((r - sx0) / res), round((sy1 - btm) / res))
+        if crop[2] > crop[0] and crop[3] > crop[1]:
+            out.paste(im.crop(crop).convert("RGB"), (round((l - a) / res), round((d - t) / res)))
+    if not got:
+        return None
+    return out if (W, H) == (w, h) else out.resize((w, h), Image.LANCZOS)
 
 
 def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
@@ -620,6 +681,24 @@ def _cover(img, box) -> float:
     return (land - 2 * track) / max(n, 1)
 
 
+def chart_label() -> str:
+    """The charts' source, units and caution, as the interactive map and every chart picture show it
+    in the bottom right corner (the user, 2026-12-24: no "Chart:" before it)."""
+    return (f"{'NOAA ENC, CHS ENC' if CHS_USED['any'] else 'NOAA ENC'} · "
+            f"{'depths in ft, CHS chart in m' if CHS_USED['metres'] else 'depths in ft'} · not for navigation")
+
+
+def _stamp(img):
+    """chart_label() in the bottom right corner of a chart picture, on white, as on the interactive map."""
+    from PIL import ImageDraw
+    d, f = ImageDraw.Draw(img), _font(13, bold=False)
+    W, H = img.size
+    l, t, r, b = d.textbbox((W - 6, H - 5), chart_label(), font=f, anchor="rb")
+    d.rectangle((l - 5, t - 3, W, H), fill="white")
+    d.text((W - 6, H - 5), chart_label(), font=f, fill="#333333", anchor="rb")
+    return img
+
+
 def _jpeg(img) -> tuple[str, int, int]:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=82, optimize=True)
@@ -729,7 +808,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     if not atlas:
         _draw(img, xy, data)
         n = max(1, math.ceil(img.height / STATIC_SLICE_H - 0.15))     # a sliver under 15 % joins the last slice
-        return [_jpeg(img.crop((0, round(img.height * i / n), img.width, round(img.height * (i + 1) / n))))
+        return [_jpeg(_stamp(img.crop((0, round(img.height * i / n), img.width, round(img.height * (i + 1) / n)))))
                 for i in range(n)]
 
     # overview: the route's box widened to the page's shape, so it fills one printed page
@@ -742,7 +821,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     half_w = max(ox1 - ox0, (oy1 - oy0) * STATIC_W / STATIC_SLICE_H) / 2
     half_h = half_w * STATIC_SLICE_H / STATIC_W
     ov = (mx - half_w, my - half_h, mx + half_w, my + half_h)
-    ov_img = _chart_image(ov, STATIC_W, STATIC_SLICE_H)
+    ov_img = _chart_stitched(ov, STATIC_W, STATIC_SLICE_H)
     if ov_img is not None:
         img = ov_img
         r_ov = (ov[2] - ov[0]) / STATIC_W
@@ -759,17 +838,17 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
         l, t, r, bb = d.textbbox((tx, ty), str(i + 1), font=_font(20))
         d.rectangle((l - 4, t - 3, r + 4, bb + 3), fill="#1d3557")
         d.text((tx, ty), str(i + 1), font=_font(20), fill="white")
-    out = [_jpeg(img)]
+    out = [_jpeg(_stamp(img))]
 
     def page(i_box):
         i, (a, b, c, e) = i_box
-        chart_p = _chart_image((a, b, c, e), STATIC_W, STATIC_SLICE_H) or Image.new("RGB", (STATIC_W, STATIC_SLICE_H), "#e8eef2")
+        chart_p = _chart_stitched((a, b, c, e), STATIC_W, STATIC_SLICE_H) or Image.new("RGB", (STATIC_W, STATIC_SLICE_H), "#e8eef2")
         r = (c - a) / STATIC_W
         def pxy(lat, lon):
             x, y = _merc(lat, lon)
             return (x - a) / r, (e - y) / r
         _draw(chart_p, pxy, data, page_no=f"Map {i + 1} of {len(pages)}")
-        return _jpeg(chart_p)
+        return _jpeg(_stamp(chart_p))
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         out += list(ex.map(page, enumerate(pages)))
@@ -849,6 +928,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     wps = [legs[0]["from"]] + [l["to"] for l in legs]
     name = lambda w, i: w.get("name") or f"WP{i + 1}"
     title = title or f"{name(wps[0], 0)} to {name(wps[-1], len(wps) - 1)}"
+    if route.get("day"):                        # a day of a trip of several days (route.py --day)
+        title += f" (Day {route['day']})"
     depart, arrive = _t(legs[0]["start"]), _t(legs[-1]["end"])
     set_trip(depart, arrive)
     mins = round((arrive - depart).total_seconds() / 60)
@@ -1150,7 +1231,7 @@ a{{color:inherit}}
 <li>Distance<b>{straight:.1f} nm</b></li>
 <li>Sailed<b>{sailed:.1f} nm</b></li>
 </ul>
-<p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}. Charts not for navigation.</p>
+<p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}.</p>
 <p class="dz"><a href="{DEEPZOOM}/" id="dzbtn">Route in DeepZoom</a> <span id="dzmsg" class="small" role="status"></span></p>
 {warn_html}
 {marine_html}
@@ -1240,7 +1321,7 @@ map.on('dragstart dblclick keydown', () => {{ moved = true; }});
 addEventListener('resize', () => {{ sizeMap(); map.invalidateSize(); if (!moved) map.fitBounds(fit); }});
 map.setMaxBounds(L.latLngBounds([[b[0], b[1]], [b[2], b[3]]]).pad(0.2));
 for (const t of D.tiles) L.imageOverlay(t.url, t.bounds, {{interactive: false}}).addTo(map);
-map.attributionControl.setPrefix('').addAttribution('{"Charts: NOAA ENC, CHS ENC" if CHS_USED["any"] else "Chart: NOAA ENC"} · {"depths in ft, CHS chart in m" if CHS_USED["metres"] else "depths in ft"} · not for navigation');
+map.attributionControl.setPrefix('').addAttribution('{_e(chart_label())}');
 
 const halo = (pts, o) => [L.polyline(pts, {{color: '#fff', weight: o.weight + 4, opacity: 0.9, dashArray: o.dashArray}}),
                          L.polyline(pts, o)];

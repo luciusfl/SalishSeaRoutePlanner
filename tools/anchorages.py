@@ -59,6 +59,7 @@ CLI:
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import re
@@ -427,6 +428,7 @@ def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | No
 
 
 OUTLINE_TILE_DEG = {"Land_Area": 0.25, "Coverage_area": 1.0}   # fixed squares, so every route reuses them
+OUTLINE_SQUARES_KEPT = 128   # the outline squares kept in memory during a run (a plan meets about 40)
 
 
 def _enc_tiled(svc: str, suffix: str, south: float, west: float, north: float, east: float,
@@ -438,9 +440,7 @@ def _enc_tiled(svc: str, suffix: str, south: float, west: float, north: float, e
     out, seen = [], set()
     for i in range(math.floor(south / t), math.ceil(north / t)):
         for j in range(math.floor(west / t), math.ceil(east / t)):
-            env = {"xmin": j * t, "ymin": i * t, "xmax": (j + 1) * t, "ymax": (i + 1) * t,
-                   "spatialReference": {"wkid": 4326}}
-            for f in _enc_query(svc, suffix, env, "esriGeometryEnvelope", offset, any_age=True):
+            for f in _enc_square(svc, suffix, i, j, t, offset):
                 a = f.get("attributes") or {}
                 k = a.get("OBJECTID") or a.get("objectid") or json.dumps(f.get("geometry"))[:300]
                 if k in seen:
@@ -448,6 +448,16 @@ def _enc_tiled(svc: str, suffix: str, south: float, west: float, north: float, e
                 seen.add(k)
                 out.append(f)
     return out
+
+
+@functools.lru_cache(maxsize=OUTLINE_SQUARES_KEPT)
+def _enc_square(svc: str, suffix: str, i: int, j: int, t: float, offset: float | None) -> tuple:
+    """One square of _enc_tiled, kept in memory for the run: the land rasters of a plan (the anchorages',
+    the marinas' and the stations' distances by water) meet the same squares, each read from the
+    answer store once."""
+    env = {"xmin": j * t, "ymin": i * t, "xmax": (j + 1) * t, "ymax": (i + 1) * t, "spatialReference": {"wkid": 4326}}
+    return tuple(_enc_query(svc, suffix, env, "esriGeometryEnvelope", offset, any_age=True))
+
 
 
 def charted_anchorages() -> list[dict]:
@@ -740,6 +750,83 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
 PASS_TRACK_M = 150         # a track point this close to a pass's area goes through it (as route.py's PASS_NEAR_M)
 
 
+def lattice_distances(points: list, cand: list[dict], radius_nm: float) -> dict:
+    """{anchorage id: (nm by water to the track, track index where it joins) or None (not within
+    radius_nm by water)} for the anchorages the path finder's 75 m lattice holds: each from its own
+    distance map (stationmap.distance_field, kept), on the painted tiles' water with the narrow passes
+    the track does not take closed (pass_closures), but the one the anchorage lies in open. A track point
+    counts from the nearest reached cell within TRACK_SNAP_CELLS (the track runs close to shore where a
+    75 m cell is land). An anchorage the lattice doesn't hold (no painted tile, or no water within
+    stationmap.SNAP_M) is left out, for water_distance."""
+    import numpy as np
+    from . import pathfinder as pf, stationmap as sm
+    if not cand:
+        return {}
+    lats = [p[0] for p in points] + [r["lat"] for r in cand]
+    lons = [p[1] for p in points] + [r["lon"] for r in cand]
+    d = (radius_nm + 0.5) / 60
+    c = math.cos(math.radians(sum(lats) / len(lats)))
+    try:
+        grid = pf.Grid.around(min(lats) - d, min(lons) - d / c, max(lats) + d, max(lons) + d / c)
+    except LookupError:
+        return {}
+    water = sm.water_window(grid)
+    if not water.any():
+        return {}
+    closures = pass_closures(points, (~water, grid.cell, grid.nrow, grid.ncol), cell_m=sm.CELL_M)
+    reach_m = radius_nm * M_PER_NM
+    k = math.ceil(reach_m / sm.CELL_M) + 2
+    out = {}
+
+    def one(r):
+        # the anchorage's own window (its reach around it), with the passes it doesn't lie in closed
+        y, x = grid.cell(r["lat"], r["lon"])
+        a0, a1 = max(0, y - k), min(grid.nrow, y + k + 1)
+        b0, b1 = max(0, x - k), min(grid.ncol, x + k + 1)
+        if a0 >= a1 or b0 >= b1:
+            return r["id"], False
+        wg = pf.Grid(grid.r0 + a0, grid.c0 + b0, a1 - a0, b1 - b0, sm.CELL_M)
+        w = water[a0:a1, b0:b1].copy()
+        shut = [i for i, (p, m) in enumerate(closures)
+                if not _in_pass(r["lat"], r["lon"], p) and m[a0:a1, b0:b1].any()]
+        for i in shut:
+            w &= ~closures[i][1][a0:a1, b0:b1]
+        names = ",".join(sorted(str(closures[i][0].get("name")) for i in shut))
+        got = sm.distance_field(f"{r['id']}|closed:{names}", r["lat"], r["lon"], reach_m, w, wg)
+        if got is None or got[1] is None:
+            return r["id"], False
+        sub, dist = got
+        best = None
+        for i, (la, lo, _) in enumerate(points):
+            if distance_m(la, lo, r["lat"], r["lon"]) > reach_m:
+                continue
+            y, x = sub.cell(la, lo)
+            a0, a1 = max(0, y - TRACK_SNAP_CELLS), min(sub.nrow, y + TRACK_SNAP_CELLS + 1)
+            b0, b1 = max(0, x - TRACK_SNAP_CELLS), min(sub.ncol, x + TRACK_SNAP_CELLS + 1)
+            if a0 >= a1 or b0 >= b1:
+                continue
+            win = dist[a0:a1, b0:b1]
+            if not np.isfinite(win).any():
+                continue
+            yy, xx = np.mgrid[a0:a1, b0:b1]
+            tot = win + np.hypot(yy - y, xx - x) * sm.CELL_M      # from the track point to that cell
+            m = float(tot.min())
+            if best is None or m < best[0]:
+                best = (m, i)
+        if best is None or best[0] > reach_m:
+            return r["id"], None
+        return r["id"], (round(best[0] / M_PER_NM, 1), best[1])
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for rid, v in ex.map(one, cand):
+            if v is not False:
+                out[rid] = v
+    return out
+
+
+TRACK_SNAP_CELLS = 2       # a track point reaches the water cells this near it (150 m)
+
+
 def _in_pass(lat: float, lon: float, p: dict, near_m: float = 0.0) -> bool:
     """The point lies in the narrow pass p (gates.narrow_passes): within its gate's radius of the
     station, or in its area (within near_m of it)."""
@@ -762,7 +849,7 @@ def _in_pass(lat: float, lon: float, p: dict, near_m: float = 0.0) -> bool:
     return False
 
 
-def pass_closures(points: list, land) -> list[tuple[dict, "object"]]:
+def pass_closures(points: list, land, cell_m: float = WATER_CELL_M) -> list[tuple[dict, "object"]]:
     """The narrow passes (gates.narrow_passes) the track does not go through, each with its cells on
     the land raster: (pass, mask). On the way by water to an anchorage these count as land, so an
     anchorage is offered only where the boat gets to it without a tidal pass the route does not take
@@ -786,9 +873,9 @@ def pass_closures(points: list, land) -> list[tuple[dict, "object"]]:
         m = np.zeros((nr, nc), dtype=bool)
         if "radius_m" in p:
             r0, c0 = to_cell(p["lat"], p["lon"])
-            k = int(p["radius_m"] / WATER_CELL_M) + 1
+            k = int(p["radius_m"] / cell_m) + 1
             rr, cc = np.mgrid[-k:k + 1, -k:k + 1]
-            inside = (rr ** 2 + cc ** 2) * WATER_CELL_M ** 2 <= p["radius_m"] ** 2
+            inside = (rr ** 2 + cc ** 2) * cell_m ** 2 <= p["radius_m"] ** 2
             rr, cc = rr[inside] + r0, cc[inside] + c0
             ok = (rr >= 0) & (rr < nr) & (cc >= 0) & (cc < nc)
             m[rr[ok], cc[ok]] = True
@@ -1244,10 +1331,14 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
         if straight <= radius_nm and not at_end:
             cand.append(r)
 
+    # the distance by water from each anchorage's own map on the path finder's lattice (lattice_distance);
+    # the search on the land raster (water_distance) only for one the lattice doesn't hold
+    by_map = lattice_distances(points, cand, radius_nm)
+    rest = [r for r in cand if r["id"] not in by_map]
     land = None
-    if cand:                                   # one land raster for the whole route, shared
-        lats = [p[0] for p in points] + [r["lat"] for r in cand]
-        lons = [p[1] for p in points] + [r["lon"] for r in cand]
+    if rest:                                   # one land raster for the whole route, shared
+        lats = [p[0] for p in points] + [r["lat"] for r in rest]
+        lons = [p[1] for p in points] + [r["lon"] for r in rest]
         d = (radius_nm + 0.3) / 60
         c = math.cos(math.radians(sum(lats) / len(lats)))
         land = land_raster(min(lats) - d, min(lons) - d / c, max(lats) + d, max(lons) + d / c)
@@ -1267,13 +1358,13 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
             lands[shut] = (m,) + tuple(land[1:])
         return lands[shut]
 
-    lands_of = {r["id"]: land_for(r) for r in cand}  # built here, not in the threads below
+    lands_of = {r["id"]: land_for(r) for r in rest}  # built here, not in the threads below
 
     def reach(r):
         return r, water_distance(r["lat"], r["lon"], points, radius_nm, lands_of[r["id"]])
 
     with ThreadPoolExecutor(max_workers=6) as ex:
-        reached = list(ex.map(reach, cand))
+        reached = [(r, by_map[r["id"]]) for r in cand if r["id"] in by_map] + list(ex.map(reach, rest))
     found = []
     for r, w in reached:
         if w is None:

@@ -2279,12 +2279,17 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, brid
     rec = rank_departures(rows, dark, night_ok)
     summary = window_summary(rec, rows, dark, night_ok)
     shown = [r for r in rows if dark or night_ok or r["arrive"] <= sset or r is rec]
-    # a shallow pass reached while the water is too shallow: that departure does not work
+    # a shallow pass reached while the water is too shallow, or a bridge or cable with too little room
+    # under it at the tide then: that departure does not work (the must factors)
     shut = [r for r in shown if any(not c["ok"] for c in r["passes"])]
-    shown = [r for r in shown if r not in shut]
+    low = [r for r in shown if r["bridges_low"] and r not in shut]
+    shown = [r for r in shown if r not in shut and r not in low]
     if not shown and shut:
         cs = {c["name"]: c for r in shut for c in r["passes"] if not c["ok"]}
         return {"rows": [], "dark": dark, "none_pass": list(cs.values())}
+    if not shown and low:
+        names = list(dict.fromkeys(x.rsplit(" at ", 1)[0] for r in low for x in r["bridges_low"]))
+        return {"rows": [], "dark": dark, "none_bridge": names}
     if not any(not r["planned"] for r in shown):
         return None
     fastest = min(shown, key=lambda r: r["minutes"])
@@ -2309,8 +2314,8 @@ def window_lines(win: dict | None) -> list[str]:
     if win is None:
         return []
     dark = win.get("dark")
-    if win.get("none_pass"):
-        return ["**Best departure window**", "", none_pass_text(win["none_pass"])]
+    if none_text(win):
+        return ["**Best departure window**", "", none_text(win)]
     out = ["**Best departure window**", ""] + (
         ["The passage is longer than the daylight: none arrives before sunset.", ""] if dark else [])
     names = list(dict.fromkeys(c["name"] for r in win["rows"] for c in r["passes"]))
@@ -2462,12 +2467,31 @@ def none_pass_text(cs: list[dict]) -> str:
             "sunrise, timed as planned); the Notes give the ways through it.")
 
 
+def none_bridge_text(names: list[str]) -> str:
+    """No departure of the window passes a bridge or cable with room enough under it: say so."""
+    b = boat_mod.current()
+    return (f"No departure on this day passes under {' and '.join(names)} with room for the "
+            f"{b.air_draft_ft:.0f} ft air draft and the {tide_mod.BRIDGE_MARGIN_FT:.0f} ft margin: the tide is too high "
+            "there whenever the boat would reach it (departure after sunrise, timed as planned); see Bridge Height.")
+
+
+def none_text(win: dict | None) -> str | None:
+    """The window's text when no departure of the day works (a shallow pass or a bridge), else None."""
+    if not win:
+        return None
+    if win.get("none_pass"):
+        return none_pass_text(win["none_pass"])
+    if win.get("none_bridge"):
+        return none_bridge_text(win["none_bridge"])
+    return None
+
+
 def window_json(win: dict | None) -> dict | None:
     if win is None:
         return None
     names = list(dict.fromkeys(c["name"] for r in win["rows"] for c in r["passes"]))
     return {"dark": bool(win.get("dark")), "summary": win.get("summary") or [],
-            "none_pass": none_pass_text(win["none_pass"]) if win.get("none_pass") else None,
+            "none_pass": none_text(win),
             "rows": [{**{k: v for k, v in r.items() if k not in ("gates",)}, "depart": r["depart"].isoformat(),
                       "arrive": r["arrive"].isoformat(), "passes": {n: pass_cell(r, n) for n in names}}
                      for r in win["rows"]]}
@@ -2495,12 +2519,14 @@ def slack_miss_min(g: dict) -> float | None:
     return min(d) if d else None
 
 
-def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_ok: bool = False):
+def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_ok: bool = False, bridges=None):
     """The departure to propose on `day` (route.py --propose; the user's rule, 2026-12-20): of the hourly
     departures from the first full hour after sunrise and those timed to reach each critical pass at one
-    of that day's slacks, the one rank_departures recommends (the window's rule; bridges are weighed in
-    the window, as their crossings come from the depth check made after). None it can recommend: the one
-    nearest slack (arriving before sunset where any does), with a warning.
+    of that day's slacks, the one rank_departures recommends (the window's rule). bridges: the route's
+    bridges and cables (bridge_table), weighed as in the window; the first proposal is made without them,
+    as they come from the depth check made after it, and main() proposes again with them when the
+    departure proposed has too little room under one. None it can recommend: the one nearest slack
+    (arriving before sunset where any does), with a warning.
     -> (depart, note, warning or None)."""
     rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
     _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
@@ -2517,7 +2543,7 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
         except SystemExit:                       # beyond the forecast
             tried[d] = None
             return None
-        tried[d] = depart_row(d, ls, None, sset)
+        tried[d] = depart_row(d, ls, None, sset, bridges)
         return tried[d]
 
     t = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
@@ -2708,6 +2734,7 @@ def main() -> None:
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the SOG under sail, current included, would fall below KN (e.g. 2)")
     ap.add_argument("--night-ok", action="store_true", help="night sailing is fine")
+    ap.add_argument("--day", type=int, metavar="N", help="this plan is day N of a trip of several days: \"(Day N)\" after the title")
     ap.add_argument("--propose", action="store_true",
                     help="propose the departure on the day (of --date or --depart): the fastest that passes every "
                          "narrow tidal gate (Deception Pass, Dodd Narrows …) within 30 min of slack and arrives before sunset")
@@ -2781,6 +2808,17 @@ def main() -> None:
     # departure window, a night at anchor); up to 14 days count as one call per point, 16 as 1.14
     wind_mod.DAYS = min(16, max(0, math.ceil((depart - started).total_seconds() / 86400)) + 6)
     legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
+    if a.propose and propose_note and not a.no_depth:
+        # the bridges and cables are known only now, from the depth check: a proposed departure with too
+        # little room under one is proposed again with them weighed, and the passage timed again
+        brs = bridge_table(legs)
+        if _bridges_low(brs, legs):
+            p_d, propose_note, propose_warn = propose_departure(wps, day, a.motor_below, a.motor_speed, a.night_ok, brs)
+            if p_d is not None and p_d != depart:
+                depart = p_d
+                print(f"Proposed departure, with the bridges weighed: {local_str(depart)}", file=sys.stderr)
+                wind_mod.DAYS = min(16, max(0, math.ceil((depart - started).total_seconds() / 86400)) + 6)
+                legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
     set_trip(depart, legs[-1].end)
     # The steps below only read the timed legs and wait mostly on web services: run them at once.
     with ThreadPoolExecutor(max_workers=5) as ex:
@@ -2837,8 +2875,8 @@ def main() -> None:
     # legs' (the user, 2026-12-23)
     LEAD_NOTES[:] = pass_options(wps, legs, depart, anchor, a.motor_below, a.motor_speed)
     warns += pass_warnings(gates, legs)          # the pilots' cautions for the passes on the route
-    if win and win.get("none_pass"):             # no departure that day gets through a shallow pass
-        warns.append(none_pass_text(win["none_pass"]))
+    if none_text(win):                           # no departure that day gets through a shallow pass or under a bridge
+        warns.append(none_text(win))
     try:
         mar = f_mr.result() if f_mr else None
     except Exception as ex:                     # the marinas are a convenience: never stop the plan
@@ -2859,6 +2897,7 @@ def main() -> None:
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, retrieved)
     data["marine_weather"] = marine
     data["prompt"] = a.prompt                   # the request the plan was made for, in the header
+    data["day"] = a.day                         # the day of a trip of several days, after the title
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too
     data["assumptions"] = assum                 # the Assumptions section, at the very end
     data["show_assumptions"] = a.assumptions    # only when asked (--assumptions); kept, for map.py --assumptions
