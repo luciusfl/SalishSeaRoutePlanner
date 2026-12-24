@@ -20,6 +20,7 @@ CLI:  python -m tools.prime
 from __future__ import annotations
 
 import argparse
+import json
 import threading
 import time
 
@@ -241,6 +242,51 @@ def start_overnight() -> str:
     return f"the overnight download started (process {p.pid}; log .cache/busy/overnight.log)"
 
 
+RESUME_AFTER_DONE_DAYS = 30          # a finished download is started again by a plan after this many days
+
+
+def _state_file():
+    from .common import BUSY_DIR
+    return BUSY_DIR / "overnight.state"     # how the last download ended: {"state": "done" | "stopped", "t"}
+
+
+def _set_state(state: str | None) -> None:
+    f = _state_file()
+    try:
+        if state is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"state": state, "t": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def resume_overnight() -> str | None:
+    """Called when a plan starts: the overnight download started again where it stopped when it isn't
+    running (the computer was turned off or restarted), unless it was stopped on request (`--stop`,
+    `--no-overnight`), finished less than RESUME_AFTER_DONE_DAYS ago, or the disk has less than MIN_FREE_GB
+    free. It waits while the plan runs (common.background_mode). Returns what was done, or None."""
+    import shutil
+    if overnight_running():
+        return None
+    try:
+        st = json.loads(_state_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        st = {}
+    if st.get("state") == "stopped":
+        return None
+    if st.get("state") == "done" and time.time() - st.get("t", 0) < RESUME_AFTER_DONE_DAYS * 86400:
+        return None
+    from .common import CACHE_DIR
+    try:
+        if shutil.disk_usage(CACHE_DIR).free < MIN_FREE_GB * 1e9:
+            return None
+        return start_overnight()
+    except OSError:
+        return None
+
+
 def _stop_file():
     from .common import BUSY_DIR
     return BUSY_DIR / "stop-overnight"
@@ -287,6 +333,7 @@ def overnight(log=print) -> dict:
         if stop.exists():
             stop.unlink(missing_ok=True)
             done["stopped"] = True
+            _set_state("stopped")           # on request: the plans leave it stopped
         return done["stopped"]
 
     # 1. outlines: what the route finder and the stations by water wait for
@@ -376,7 +423,11 @@ def main() -> None:
         return
     if a.overnight:
         t0 = time.time()
+        if not overnight_running():
+            _set_state(None)                 # started by hand: a stop on request is over
         r = overnight(_log("night", t0))
+        if not r["stopped"]:
+            _set_state("done")
         print(f"{'Stopped' if r['stopped'] else 'Done'} after {(time.time() - t0) / 3600:.1f} h: {r['outlines']} outline "
               f"squares, {r['pictures']} picture squares ({r['pictures_new']} new).")
         return
@@ -396,7 +447,10 @@ def main() -> None:
         print(f"Station maps ({', '.join(due)}): building ...")
         stationmap.build(log=lambda m: None)
     if not a.no_overnight:                   # the plans can be made now; the rest comes slowly (the user, 2026-12-23)
+        _set_state(None)
         print(start_overnight())
+    else:
+        _set_state("stopped")
 
 
 if __name__ == "__main__":

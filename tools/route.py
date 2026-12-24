@@ -2773,6 +2773,12 @@ def main() -> None:
     MOTOR_SOG = max(0.0, a.motor_sog)
     utf8_console()
     boat_mod.select(a.boat)
+    try:                                         # the background chart download, if the computer was off
+        from . import prime
+        if (r := prime.resume_overnight()):
+            print(f"Background chart download: {r}", file=sys.stderr)
+    except Exception:
+        pass
     wps = parse_waypoints(a.waypoints)
     given = wps                                  # start and end as given: the marinas there
     if a.find:
