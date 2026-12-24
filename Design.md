@@ -37,6 +37,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 |---|---|
 | route.py | Timing, Checks, Report, Routing, Weather, TidesAndCurrents, AnchoragesAndMarinas, Charts, NoticesToMariners, Caching, Performance, Limitations, Testing |
 | pathfinder.py | Routing, Caching, Performance, Limitations, Testing |
+| lineeditor.py | Routing, Testing |
 | depth.py | Charts, Routing, Checks, Caching, Testing |
 | chs.py | Charts, Routing, Caching, Checks, Performance, Report, Testing |
 | map.py | Report, Checks, Testing |

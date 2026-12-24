@@ -27,7 +27,7 @@ Always use the most precise model that covers the time each spot on the track is
 - NAM was retired on 2026-11-03 and no longer has data. Do not use it.
 - Crosscheck with official forecasts:
   - NWS hourly point forecast (kt, dir, gust): built-in browser on forecast.weather.gov, JS fetch('/MapClick.php?lat=..&lon=..&FcstType=digitalDWML'), parse XML. It runs stronger than the zone text.
-  - NWS zone text: browser, shmrn.php?mz=pzzNNN&syn=pzz100 for each US marine zone the route crosses (e.g. pzz135 = Puget Sound and Hood Canal). WebFetch returns stale copies; api.weather.gov is blocked.
+  - NWS zone text: browser, shmrn.php?mz=pzzNNN&syn=pzz100 for each US marine zone the route crosses (e.g. pzz135 = Puget Sound and Hood Canal). WebFetch returns stale copies; api.weather.gov is blocked for WebFetch (route.py reads the zone outlines from it to find the zones crossed).
   - Canadian waters: Environment Canada marine forecast, weather.gc.ca/marine/forecast_e.html?mapID=02&siteID=NNNNN for each area the route crosses (e.g. 14305 = Strait of Georgia south of Nanaimo); route.py reads the warnings itself (tools/ecmarine.py). Read the forecast text when the warnings' period may not cover the passage.
 
 ### Tidal currents (tools/currents.py)
