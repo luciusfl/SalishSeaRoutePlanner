@@ -287,6 +287,12 @@ def resume_overnight() -> str | None:
         return None
 
 
+def _pictures(map_mod) -> int:
+    """The chart pictures kept (WebP, and PNG not converted yet)."""
+    d = map_mod.CHART_IMG_DIR
+    return sum(1 for _ in d.glob("*.webp")) + sum(1 for _ in d.glob("*.png")) if d.exists() else 0
+
+
 def _stop_file():
     from .common import BUSY_DIR
     return BUSY_DIR / "stop-overnight"
@@ -335,6 +341,15 @@ def overnight(log=print) -> dict:
             done["stopped"] = True
             _set_state("stopped")           # on request: the plans leave it stopped
         return done["stopped"]
+
+    # 0. the chart pictures kept as PNG made into lossless WebP (the same pixels, a third of the room)
+    olds = sorted(map_mod.CHART_IMG_DIR.glob("*.png")) if map_mod.CHART_IMG_DIR.exists() else []
+    for k, f in enumerate(olds, 1):
+        if stopped():
+            return done
+        map_mod.convert_kept_png(f)
+        if k % 100 == 0 or k == len(olds):
+            log(f"pictures made into WebP: {k}/{len(olds)}")
 
     # 1. outlines: what the route finder and the stations by water wait for
     for suffix in ("Coverage_area", "Land_Area"):
@@ -391,13 +406,13 @@ def overnight(log=print) -> dict:
                 log(f"less than {MIN_FREE_GB} GB free on the disk: no more pictures")
                 done["stopped"] = True
                 return done
-            before = len(list(map_mod.CHART_IMG_DIR.glob("*.png"))) if map_mod.CHART_IMG_DIR.exists() else 0
+            before = _pictures(map_mod)
             try:
                 map_mod.kept_chart(box, map_mod.TILE_PX, map_mod.TILE_PX)
             except Exception as ex:
                 log(f"picture {res:.0f} m/px square {m}: {str(ex)[:80]}")
             done["pictures"] += 1
-            done["pictures_new"] += len(list(map_mod.CHART_IMG_DIR.glob("*.png"))) - before
+            done["pictures_new"] += _pictures(map_mod) - before
             if m % 10 == 0 or m == len(jobs):
                 log(f"pictures {res:.0f} m/px: {m}/{len(jobs)} squares ({done['pictures_new']} new so far, "
                     f"{(time.time() - t0) / 3600:.1f} h)")

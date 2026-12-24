@@ -175,7 +175,7 @@ def _with_canada(png: bytes, bbox_merc, w: int, h: int) -> bytes:
     mm = m[:us.shape[0], :us.shape[1]]
     us[mm] = cn[mm]
     out = io.BytesIO()
-    Image.fromarray(us).save(out, format="PNG", optimize=True)
+    Image.fromarray(us).save(out, format="PNG")         # made into lossless WebP by kept_chart
     CHS_USED["any"] = True
     return out.getvalue()
 
@@ -203,7 +203,7 @@ def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict
             return None
         s, w = _unmerc(a, b)
         n, e = _unmerc(c, d)
-        return {"url": "data:image/png;base64," + base64.b64encode(img).decode(), "bounds": [[s, w], [n, e]]}
+        return {"url": f"data:{_mime(img)};base64," + base64.b64encode(img).decode(), "bounds": [[s, w], [n, e]]}
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         return [t for t in ex.map(fetch, jobs) if t]
@@ -442,12 +442,53 @@ _chart_lock = threading.Lock()
 _chart_locks: dict[str, threading.Lock] = {}
 
 
+WEBP_METHOD = 4      # lossless WebP's effort (0-6): 4 makes a 2000 px square in about 0.6 s here, a third of the PNG
+
+
+def _mime(img: bytes) -> str:
+    return "image/webp" if img[:4] == b"RIFF" and img[8:12] == b"WEBP" else "image/png"
+
+
+def to_webp(img: bytes) -> bytes:
+    """A chart picture as lossless WebP: the same pixels as the PNG the server sends, about a third of its size."""
+    from PIL import Image
+    out = io.BytesIO()
+    im = Image.open(io.BytesIO(img))
+    im = im.convert("RGB") if im.mode not in ("RGB", "RGBA") else im
+    im.save(out, format="WEBP", lossless=True, method=WEBP_METHOD)
+    return out.getvalue()
+
+
+def _store(f: Path, data: bytes, mtime: float | None = None) -> None:
+    CHART_IMG_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, f)
+    if mtime is not None:                       # a converted picture keeps its download's age
+        os.utime(f, (mtime, mtime))
+
+
+def convert_kept_png(f: Path) -> Path | None:
+    """One kept PNG picture made into lossless WebP beside it, its age kept, the PNG deleted. None if it fails."""
+    w = f.with_suffix(".webp")
+    try:
+        mtime = f.stat().st_mtime
+        _store(w, to_webp(f.read_bytes()), mtime)
+        f.unlink()
+        return w
+    except (OSError, ValueError):
+        return None
+
+
 def _kept_chart(bbox_merc, w: int, h: int, key: str) -> bytes | None:
     from .services import CHART_ANY_AGE_DAYS
     a, b, c, d = bbox_merc
-    f = CHART_IMG_DIR / f"{key}.png"
+    f = CHART_IMG_DIR / f"{key}.webp"
+    old_png = f.with_suffix(".png")              # kept before the store was WebP: made into WebP when met
     meta = f.with_suffix(".json")
     try:
+        if not f.exists() and old_png.exists():
+            convert_kept_png(old_png)
         if f.exists() and time.time() - f.stat().st_mtime < CHART_ANY_AGE_DAYS * 86400:
             used = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
             for k, v in used.items():
@@ -466,19 +507,17 @@ def _kept_chart(bbox_merc, w: int, h: int, key: str) -> bytes | None:
     before = dict(CHS_USED)
     for k in CHS_USED:
         CHS_USED[k] = False
-    png = _with_canada(img, bbox_merc, w, h)
+    pic = to_webp(_with_canada(img, bbox_merc, w, h))
     used = dict(CHS_USED)
     for k in CHS_USED:
         CHS_USED[k] = before[k] or used[k]
     try:
-        CHART_IMG_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_bytes(png)
-        os.replace(tmp, f)
+        _store(f, pic)
         meta.write_text(json.dumps(used), encoding="utf-8")
+        old_png.unlink(missing_ok=True)
     except OSError:
         pass
-    return png
+    return pic
 
 
 def square_level(m_per_px: float) -> int:
@@ -951,10 +990,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     alts = ([("Overview of the route with the numbered outline of each map page" if i == 0 else
               f"{alt}, map {i} of {len(still) - 1}") for i in range(len(still))] if atlas else
             [alt + (", part %d of %d" % (i + 1, len(still)) if len(still) > 1 else "") for i in range(len(still or []))])
-    still_html = ('<figure class="static">'
+    still_html = (PRINT_MAPS_START + '<figure class="static">'
                   + "".join(f'<img src="{u}" width="{w}" height="{h}" alt="{a}">'
                             for (u, w, h), a in zip(still, alts))
-                  + '</figure>') if still else ""
+                  + '</figure>' + PRINT_MAPS_END) if still else ""
     js, css = leaflet_assets()
     # the legend: each symbol drawn as on the map (inline SVG, also in the PDF), its meaning beside it
     def sym(body, w=30):
@@ -1178,7 +1217,7 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .notes{{margin:18px 0 0}}.notes ul{{margin:6px 0 0;padding-left:20px}}
 .marine h2{{margin:0 0 2px;font-size:20px}}.marine .small{{margin:0 0 6px}}.marine a{{color:light-dark(#0b57a8,#7cb4f0)}}
 #map{{height:max(440px,72vh);width:95%;margin:12px auto;background:#e8eef2;border:1px solid var(--rule)}}
-.legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}.legend>span{{white-space:nowrap;margin-right:10px}}
+.legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}#map{{position:relative}}.wheelhint{{position:absolute;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;font-size:20px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s}}.wheelhint.on{{opacity:1}}.legend>span{{white-space:nowrap;margin-right:10px}}
 .legend .sym{{vertical-align:-2px;margin-right:2px}}
 .vec{{position:relative;pointer-events:auto}}
 .vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
@@ -1211,7 +1250,7 @@ a{{color:inherit}}
   .figs{{margin-top:6px}}.figs b{{font-size:15px}}.warn{{padding:8px 12px;margin-top:10px}}.warn h2{{font-size:15px}}
   .marine{{margin-top:8px;break-inside:avoid}}.marine h2{{font-size:15px}}
   .marine li{{margin:1px 0}}
-  .static{{padding:0}}.static figcaption{{padding:0}}.static img{{width:100%;max-width:none;height:auto;margin:0;break-inside:avoid}}.static img+img{{break-before:page}}
+  .static{{padding:0}}.printnote{{break-before:auto!important;font-style:italic;margin:8px 0}}.static figcaption{{padding:0}}.static img{{width:100%;max-width:none;height:auto;margin:0;break-inside:avoid}}.static img+img{{break-before:page}}
   h2{{font-size:15px;break-after:avoid}}table{{font-size:9.5px}}th,td{{padding:3px 5px}}tr{{break-inside:avoid}}
   .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
   .src{{margin-top:4px}}.dz{{display:none}}
@@ -1310,10 +1349,26 @@ function sizeMap() {{
   return mapEl.clientHeight > innerHeight;
 }}
 const tall = sizeMap();
-// a map taller than the screen would catch the page scroll: wheel zoom and one-finger drag stay off
-// there (zoom with a double-click, Shift + double-click, pinch or the + and - keys; pan with the mouse).
-// No +/- buttons.
-const map = L.map('map', {{zoomSnap: 0.25, zoomControl: false, scrollWheelZoom: !tall, dragging: !(tall && L.Browser.mobile)}});
+// the wheel scrolls the page, also over the map (the user, 2026-12-24): Ctrl + wheel zooms it (a touchpad pinch
+// comes as Ctrl + wheel too), a wheel without Ctrl shows a hint; and a double-click, Shift + double-click,
+// pinch or the + and - keys zoom. A map taller than the screen keeps one-finger drag off on phones, so the
+// page scrolls there. No +/- buttons.
+const map = L.map('map', {{zoomSnap: 0.25, zoomControl: false, scrollWheelZoom: false, dragging: !(tall && L.Browser.mobile)}});
+{{
+  const hint = L.DomUtil.create('div', 'wheelhint', mapEl);
+  hint.textContent = (/Mac|iPhone|iPad/.test(navigator.platform) ? 'Hold \u2318 and scroll to zoom' : 'Hold Ctrl and scroll to zoom');
+  let hideT = 0;
+  mapEl.addEventListener('wheel', e => {{
+    if (e.ctrlKey || e.metaKey) {{
+      e.preventDefault();
+      const step = Math.max(-1, Math.min(1, -e.deltaY / (e.deltaMode ? 3 : 100)));
+      map.setZoomAround(map.mouseEventToContainerPoint(e), map.getZoom() + step * 0.5);
+      hint.classList.remove('on');
+    }} else {{
+      hint.classList.add('on'); clearTimeout(hideT); hideT = setTimeout(() => hint.classList.remove('on'), 1200);
+    }}
+  }}, {{passive: false}});
+}}
 map.fitBounds(fit);
 let moved = false;
 map.on('dragstart dblclick keydown', () => {{ moved = true; }});
@@ -1512,7 +1567,7 @@ def _browser() -> str:
 PDF_TRIES = 2      # headless Edge now and then hangs on a page it prints fine the next time (2026-12-24)
 
 
-def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 120) -> Path:
+def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 60) -> Path:
     """Print the map page to PDF (letter, portrait) with a headless Edge/Chrome. The page's print
     style shows the static picture instead of the interactive map. A browser that hangs (stopped
     after timeout_s) or writes no PDF is tried again with a fresh profile, PDF_TRIES in all."""
@@ -1554,25 +1609,33 @@ def prompt_of(pdf: str | Path) -> str | None:
     return " ".join(m.group(1).split()) if m else None
 
 
+PRINT_MAPS_START, PRINT_MAPS_END = "<!--print-maps-->", "<!--/print-maps-->"
+PRINT_NOTE = '<p class="static printnote">For printed maps, use the PDF.</p>'
+
+
+def page_without_print_maps(page: str) -> str:
+    """The page as kept and shown (the HTML file, the artifact): without the printed map pages, which
+    only the PDF needs (the user, 2026-12-24: a third or more of the page); printing it says where they are."""
+    i, j = page.find(PRINT_MAPS_START), page.find(PRINT_MAPS_END)
+    return page if i < 0 or j < 0 else page[:i] + PRINT_NOTE + page[j + len(PRINT_MAPS_END):]
+
+
 def write_outputs(page: str, pdf_file: str | Path | None = None, html_file: str | Path | None = None) -> dict:
-    """The plan's files: the PDF (printed from the page) and, if asked, the page itself (for the
-    artifact page). Without html_file the page is printed from a temporary file, deleted after."""
+    """The plan's files: the PDF, printed from the whole page in a temporary file (deleted after), and,
+    if asked, the page itself without the printed map pages (for the artifact page and the HTML file)."""
     out = {}
     if html_file:
         Path(html_file).parent.mkdir(parents=True, exist_ok=True)
-        Path(html_file).write_text(page, encoding="utf-8")
+        Path(html_file).write_text(page_without_print_maps(page), encoding="utf-8")
         out["html"] = Path(html_file).resolve()
     if pdf_file:
-        if html_file:
-            out["pdf"] = write_pdf(html_file, pdf_file)
-        else:
-            tmp = Path(tempfile.mkdtemp(prefix="routeplan_"))
-            try:
-                src = tmp / "plan.html"
-                src.write_text(page, encoding="utf-8")
-                out["pdf"] = write_pdf(src, pdf_file)
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+        tmp = Path(tempfile.mkdtemp(prefix="routeplan_"))
+        try:
+            src = tmp / "plan.html"
+            src.write_text(page, encoding="utf-8")
+            out["pdf"] = write_pdf(src, pdf_file)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
     return out
 
 
