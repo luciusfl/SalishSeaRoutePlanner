@@ -195,13 +195,20 @@ def distance(lat1: float, lon1: float, lat2: float, lon2: float, max_m: float) -
 
 
 def nearest(items: list[dict], lat: float, lon: float, max_m: float, ok=None,
-            key_lat: str = "lat", key_lon: str = "lng") -> tuple[float, dict, float] | None:
+            key_lat: str = "lat", key_lon: str = "lng", kind: str | None = None) -> tuple[float, dict, float] | None:
     """(distance by water m, item, straight distance m) of the item nearest by water within max_m,
     or None. ok(item) -> bool: skip items it rejects (e.g. stations without the datums needed);
-    it is asked only of the candidates that get measured."""
+    it is asked only of the candidates that get measured. kind: the station map to read first
+    (tools/stationmap.py: "tide", "current", "noaa:MHW+MLLW" ...); without an answer there, the search below."""
     key = ("n", round(lat, 4), round(lon, 4), id(items), max_m, ok)
     if key in _memo:
         return _memo[key]
+    if kind is not None:
+        from . import stationmap
+        got = stationmap.lookup(kind, items, lat, lon, max_m, ok, key_lat, key_lon)
+        if got is not stationmap.MISS:
+            _memo[key] = got
+            return got
     if _no_land:                                  # the land outlines could not be had in this run
         return None
     cands = sorted((distance_m(lat, lon, it[key_lat], it[key_lon]), i) for i, it in enumerate(items))

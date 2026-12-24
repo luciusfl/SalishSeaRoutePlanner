@@ -389,77 +389,22 @@ def _use_proxy() -> bool:
     return _proxied
 
 
-BUSY_DIR = CACHE_DIR / "busy"   # local only: one file per running plan (mark_busy); the background download yields to them
-BUSY_BEAT_S = 20                 # a plan's file is touched this often ...
-BUSY_STALE_S = 90                # ... and taken as gone when older (the plan ended without removing it)
+BUSY_DIR = CACHE_DIR / "busy"   # local only: the background jobs' logs and heartbeat files
+BUSY_STALE_S = 90                # a heartbeat file older than this: its job ended without removing it
 BACKGROUND_GAP_S = 3.0           # the background download: at least this long between its requests
-_background = {"on": False, "last": 0.0, "waited": 0.0}
+_background = {"on": False, "last": 0.0}
 _bg_lock = threading.Lock()
 
 
-def mark_busy() -> None:
-    """Mark this process as a plan (or another tool someone waits for) while it runs: a file in
-    BUSY_DIR, touched every BUSY_BEAT_S and removed at exit. While one is fresh, the background
-    download (background_mode) asks nothing, so the plan has the servers to itself."""
-    import atexit
-    import os
-    try:
-        BUSY_DIR.mkdir(parents=True, exist_ok=True)
-        f = BUSY_DIR / f"{os.getpid()}.txt"
-        f.write_text(" ".join(sys.argv)[:300], encoding="utf-8")
-    except OSError:
-        return
-
-    def beat():
-        while True:
-            time.sleep(BUSY_BEAT_S)
-            try:
-                os.utime(f)
-            except OSError:
-                return
-
-    threading.Thread(target=beat, daemon=True, name="busy-beat").start()
-
-    def gone():
-        try:
-            f.unlink()
-        except OSError:
-            pass
-    atexit.register(gone)
-
-
-def plans_running() -> int:
-    """How many other processes marked busy (mark_busy) are running now."""
-    import os
-    n = 0
-    try:
-        for f in BUSY_DIR.glob("*.txt"):
-            if f.stem == str(os.getpid()):
-                continue
-            try:
-                if time.time() - f.stat().st_mtime < BUSY_STALE_S:
-                    n += 1
-                else:
-                    f.unlink()                       # left by a plan that ended without removing it
-            except OSError:
-                pass
-    except OSError:
-        pass
-    return n
-
-
 def background_mode() -> None:
-    """This process is the background download: before every request it waits while a plan runs
-    (plans_running), then keeps BACKGROUND_GAP_S since its last request, one request at a time."""
+    """This process is the background download: it keeps BACKGROUND_GAP_S between its requests, one
+    at a time. It does not wait for plans: it runs at idle priority (prime._low_priority), so the
+    computer's scheduler gives a plan the time it needs (the user, 2026-12-23)."""
     _background["on"] = True
 
 
 def _background_wait() -> None:
     with _bg_lock:                               # one request at a time
-        t0 = time.time()
-        while plans_running():
-            time.sleep(5)
-        _background["waited"] += time.time() - t0
         gap = _background["last"] + BACKGROUND_GAP_S - time.time()
         if gap > 0:
             time.sleep(gap)

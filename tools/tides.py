@@ -7,8 +7,6 @@ The nearest station of either agency is used.
 
 CLI:  python -m tools.tides LAT LON [--start ISO] [--hours 24] [--step 1]
       python -m tools.tides LAT LON --datums
-      python -m tools.tides --bridges   (the reference level of every charted bridge and cable, kept in
-                                         .cache/bridge_datums.json: no plan works one out again)
 """
 from __future__ import annotations
 
@@ -140,7 +138,7 @@ def tide_at(lat: float, lon: float, t: datetime | str) -> Tide | None:
     skipped = []
     for _ in range(4):
         ok = _Skip(_failed) if _failed else None
-        found = water.nearest(tide_stations(), lat, lon, MAX_STATION_KM * 1000, ok=ok)
+        found = water.nearest(tide_stations(), lat, lon, MAX_STATION_KM * 1000, ok=ok, kind="tide")
         if found is not None:
             dist, st, _s = found
             how = "by water"
@@ -192,7 +190,8 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
     from . import water
     out: dict[str, dict] = {}
     for la, lo in points:
-        found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None)
+        found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None,
+                              kind="tide")
         if found is None or found[1]["id"] in out:
             continue
         st = found[1]
@@ -224,7 +223,7 @@ def datums(lat: float, lon: float, need: tuple[str, ...] = ("MHHW", "MHW", "MLLW
     straight_km (default DATUM_STRAIGHT_KM), so labelled.
     Returns e.g. {"station": ..., "distance_km": ..., "MHHW": 11.36, "MHW": 10.5, "NAVD88": 2.34}.
     """
-    from . import water
+    from . import stationmap, water
     key = tuple(need)
     if key not in _datum_ok:
         def ok(st, need=need):
@@ -232,7 +231,7 @@ def datums(lat: float, lon: float, need: tuple[str, ...] = ("MHHW", "MHW", "MLLW
             return all(n in vals for n in need)
         _datum_ok[key] = ok
     noaa = _noaa_tide_stations()
-    found = water.nearest(noaa, lat, lon, max_km * 1000, ok=_datum_ok[key])
+    found = water.nearest(noaa, lat, lon, max_km * 1000, ok=_datum_ok[key], kind=stationmap.kind_of("noaa", need))
     line = ""
     if found is None:
         # a channel narrower than the raster's cells (Swinomish Channel) closes it: the nearest in a
@@ -267,7 +266,7 @@ def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_k
     all of `need` (HHWLT, MHHW, MWL, HAT ...): the reference of the clearances on Canadian charts
     (HHWLT), on the same datum as the CHS tide predictions. Returns e.g.
     {"station": "Point Atkinson", "distance_km": 3.1, "HHWLT": 16.4}."""
-    from . import water
+    from . import stationmap, water
     key = tuple(need)
     if key not in _chs_heights_ok:
         def ok(st, need=need):
@@ -275,7 +274,7 @@ def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_k
             return all(n in vals for n in need)
         _chs_heights_ok[key] = ok
     chs = [s for s in tide_stations() if s["agency"] == "CHS"]
-    found = water.nearest(chs, lat, lon, max_km * 1000, ok=_chs_heights_ok[key])
+    found = water.nearest(chs, lat, lon, max_km * 1000, ok=_chs_heights_ok[key], kind=stationmap.kind_of("chs", need))
     label = ""
     if found is None:
         # no way by water on the 50 m raster (a channel narrower than a cell, as under the Johnson Street
@@ -313,102 +312,14 @@ def _datum_values(sid: str) -> dict:
     return {x["name"]: x["value"] for x in (d.get("datums") or [])}
 
 
-BRIDGE_DATUMS = "bridge_datums.json"   # in .cache/, in git: the reference level at each charted bridge and cable
-BRIDGE_DATUM_M = 300                   # a lookup this near an entry uses it (route.MERGE_M: one structure)
-BRIDGE_DATUM_DAYS = 365                # an entry is worked out again after this
-_bd_lock = __import__("threading").Lock()
-_bd: dict = {}
-
-
-def _bd_load() -> list:
-    if "entries" not in _bd:
-        import json
-        p = CACHE_DIR / BRIDGE_DATUMS
-        try:
-            _bd["entries"] = json.loads(p.read_text(encoding="utf-8"))["entries"] if p.exists() else []
-        except (OSError, ValueError, KeyError):
-            _bd["entries"] = []
-    return _bd["entries"]
-
-
-def _bd_save() -> None:
-    import json
-    import os
-    p = CACHE_DIR / BRIDGE_DATUMS
-    tmp = p.with_suffix(f".{os.getpid()}.tmp")
-    rows = sorted((e for e in _bd["entries"] if not e.get("run_only")), key=lambda e: (e["ref"], e["lat"], e["lon"]))
-    tmp.write_text('{"entries": [\n' + ",\n".join(json.dumps(e, separators=(",", ":")) for e in rows) + "\n]}\n",
-                   encoding="utf-8")
-    os.replace(tmp, p)
-
-
 def bridge_datum(lat: float, lon: float, ref: str) -> dict:
     """The reference level of a bridge or overhead cable: ref "MHW" (US: datums(need=("MHW", "MLLW")),
-    ft above MLLW) or "HHWLT" (Canadian: chs_datums, ft above chart datum). Kept in
-    .cache/bridge_datums.json, one entry per structure: a lookup within BRIDGE_DATUM_M of an entry
-    uses it, so no plan works out a station by water for a bridge again (python -m tools.tides
-    --bridges fills it for every charted one). An entry older than BRIDGE_DATUM_DAYS is worked out
-    again; when that fails it is used as kept. Raises LookupError where no station is found (kept too)."""
-    from datetime import date
-    today = date.today().isoformat()
-    with _bd_lock:
-        near = [e for e in _bd_load() if e["ref"] == ref and distance_m(lat, lon, e["lat"], e["lon"]) <= BRIDGE_DATUM_M]
-        hit = min(near, key=lambda e: distance_m(lat, lon, e["lat"], e["lon"])) if near else None
-        if hit and (date.today() - date.fromisoformat(hit["at"])).days < BRIDGE_DATUM_DAYS:
-            if "none" in hit:
-                raise LookupError(hit["none"])
-            return {k: v for k, v in hit.items() if k not in ("lat", "lon", "ref", "at", "run_only")}
-        try:
-            d = chs_datums(lat, lon) if ref == "HHWLT" else datums(lat, lon, need=("MHW", "MLLW"))
-            new = {"lat": round(lat, 5), "lon": round(lon, 5), "ref": ref, "at": today, **d}
-        except LookupError as ex:
-            new = {"lat": round(lat, 5), "lon": round(lon, 5), "ref": ref, "at": today, "none": str(ex)}
-        except SERVER_DOWN:
-            if hit is None:
-                raise
-            new = None                           # due, and the server does not answer: the entry as kept
-        if new is not None:
-            from . import water
-            if water._no_land:               # worked out in a straight line, not by water: this run only
-                new["run_only"] = True
-            if hit is not None:
-                _bd["entries"].remove(hit)
-            _bd["entries"].append(new)
-            try:
-                _bd_save()
-            except OSError:
-                pass
-            hit = new
-        if "none" in hit:
-            raise LookupError(hit["none"])
-        return {k: v for k, v in hit.items() if k not in ("lat", "lon", "ref", "at", "run_only")}
-
-
-def fill_bridge_datums(log=print) -> tuple[int, int]:
-    """Work out bridge_datum for every charted bridge and overhead cable with a clearance (NOAA ENC, all
-    scales, and the Canadian charts: depth.clearance_features), at its centre. Returns (entries, new)."""
-    from . import depth
-    before = len(_bd_load())
-    n = 0
-    for (scale, key), layer in depth.clearance_features().items():
-        for f in layer:
-            a = f["raw"]["attributes"]
-            if (a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))) is None:
-                continue
-            cy, cx = (f["bbox"][1] + f["bbox"][3]) / 2, (f["bbox"][0] + f["bbox"][2]) / 2
-            try:
-                bridge_datum(cy, cx, "HHWLT" if scale == "chs" else "MHW")
-            except LookupError:
-                pass
-            n += 1
-            if n % 50 == 0:
-                log(f"{n} structures, {len(_bd_load())} entries")
-    return len(_bd_load()), len(_bd_load()) - before
+    ft above MLLW) or "HHWLT" (Canadian: chs_datums, ft above chart datum), from the station the
+    station map (tools/stationmap.py) gives nearest by water. Raises LookupError where none is found."""
+    return chs_datums(lat, lon) if ref == "HHWLT" else datums(lat, lon, need=("MHW", "MLLW"))
 
 
 def main() -> None:
-    from .common import mark_busy
-    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("lat", type=float, nargs="?")
     ap.add_argument("lon", type=float, nargs="?")
@@ -416,15 +327,8 @@ def main() -> None:
     ap.add_argument("--hours", type=float, default=24)
     ap.add_argument("--step", type=float, default=1.0)
     ap.add_argument("--datums", action="store_true", help="print datums (ft above MLLW) and exit")
-    ap.add_argument("--bridges", action="store_true",
-                    help="work out the reference level (MHW, HHWLT) of every charted bridge and cable and keep it "
-                         "in .cache/bridge_datums.json, so plans never look one up")
     a = ap.parse_args()
     utf8_console()
-    if a.bridges:
-        n, new = fill_bridge_datums()
-        print(f"{n} entries in .cache/{BRIDGE_DATUMS} ({new} new)")
-        return
     if a.lat is None or a.lon is None:
         ap.error("LAT LON needed")
     if a.datums:

@@ -470,7 +470,7 @@ def station_current(lat: float, lon: float, t: datetime | str) -> Current | None
     """Prediction of the station nearest by water (NOAA or CHS), within MAX_STATION_DIST_M by
     water: a station across land is not used (tools/water.py). CHS speeds are knots (the IWLS says so, and they match the CHS tables)."""
     from . import water
-    found = water.nearest(current_stations(), lat, lon, MAX_STATION_DIST_M)
+    found = water.nearest(current_stations(), lat, lon, MAX_STATION_DIST_M, kind="current")
     if found is None:
         return None
     dist, st, _ = found

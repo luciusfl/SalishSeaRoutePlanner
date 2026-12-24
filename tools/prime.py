@@ -364,7 +364,7 @@ def main() -> None:
     ap.add_argument("--no-depth-tiles", action="store_true", help="leave out the depth check's chart tiles")
     ap.add_argument("--overnight", action="store_true",
                     help="the slow background download of the chart outlines and the map's chart pictures for the "
-                         "whole region; waits while a plan runs; carries on where it stopped")
+                         "whole region, at idle priority; carries on where it stopped")
     ap.add_argument("--no-overnight", action="store_true", help="don't start the overnight download when done")
     ap.add_argument("--stop", action="store_true", help="stop a running --overnight download at its next square")
     a = ap.parse_args()
@@ -377,10 +377,8 @@ def main() -> None:
     if a.overnight:
         t0 = time.time()
         r = overnight(_log("night", t0))
-        from .common import _background
         print(f"{'Stopped' if r['stopped'] else 'Done'} after {(time.time() - t0) / 3600:.1f} h: {r['outlines']} outline "
-              f"squares, {r['pictures']} picture squares ({r['pictures_new']} new); waited for plans "
-              f"{_background['waited'] / 60:.0f} min.")
+              f"squares, {r['pictures']} picture squares ({r['pictures_new']} new).")
         return
     r = prime(names=not a.no_names, depth_tiles=not a.no_depth_tiles)
     m, s = divmod(r["seconds"], 60)
@@ -389,6 +387,14 @@ def main() -> None:
              if r["partial"] else "") + ".")
     for e in r["errors"]:
         print("  " + e[:200])
+    from . import stationmap
+    try:
+        due = stationmap.due()
+    except Exception as ex:                  # a station list or datum the server would not give: build later
+        due, _ = [], print(f"  station maps not checked: {str(ex)[:120]}")
+    if due:                                  # in git; built again only when a station list changed
+        print(f"Station maps ({', '.join(due)}): building ...")
+        stationmap.build(log=lambda m: None)
     if not a.no_overnight:                   # the plans can be made now; the rest comes slowly (the user, 2026-12-23)
         print(start_overnight())
 

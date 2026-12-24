@@ -945,6 +945,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     if br:                                     # no section when the route crosses no bridge or cable
         ft = lambda v, sign=False: (f"{v:+.1f} ft" if sign else f"{v:.1f} ft") if v is not None else "–"
         def gap(r):
+            if r.get("remark") and (r.get("gap_ft") is None or r["gap_ft"] <= 0):
+                return "<b>opens</b>"                # a span that opens: its closed clearance is no gap
             if r.get("gap_ft") is None:
                 return f"<b class='r-bad'>{_e(r['status'].lower())}</b>"
             return f"<b class='{'r-good' if r['gap_ft'] > 0 else 'r-bad'}'>{r['gap_ft']:+.1f} ft</b>"
@@ -1486,8 +1488,6 @@ def write_outputs(page: str, pdf_file: str | Path | None = None, html_file: str 
 
 
 def main() -> None:
-    from .common import mark_busy
-    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("route_json")
     ap.add_argument("-o", "--out", help="write the interactive map page (for the artifact page) to this file")

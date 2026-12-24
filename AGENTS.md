@@ -29,13 +29,13 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 |---|---|
 | tools/route.py | The plan: `python -m tools.route --depart "YYYY-MM-DD HH:MM" "lat,lon,Name" ... ` (or `--date` for sunrise). Common options: `--find` (route via pathfinder), `--propose`, `--zone PZZnnn`, `--warn`, `--note`, `--prompt`, `--pdf FILE`, `--map FILE`, `--json FILE`, `--legs`, `--assumptions`, `--motor-sog 2`, `--night-ok`, `--time-overhead PCT`, `--no-depth`, `--no-wind`. Rebuild only the look: `python -m tools.map route.json --pdf plan.pdf -o map.html`. |
 | tools/pathfinder.py | Finds the route on a 75 m grid of the charts keeping the minimum depth; `--build` paints due tiles. |
-| tools/prime.py | Fills the chart caches (setup); `--overnight` downloads the chart outlines and map pictures of the whole region slowly in the background, pausing while a plan runs (`--stop` ends it). |
+| tools/prime.py | Fills the chart caches (setup); `--overnight` downloads the chart outlines and map pictures of the whole region slowly in the background at idle priority (`--stop` ends it); builds the station maps when a station list changed. |
 | tools/lineeditor.py | Pass lines drawn by hand: `build` makes the editor page (high-resolution chart per pass, click to place waypoints), `check FILE --apply` checks the drawn lines (depth, route through) and writes them into .cache/passes.json. |
 | tools/map.py | PDF and map page from route.py's JSON. |
 | tools/boat.py, polar.py | Active boat; polar speeds. |
 | tools/wind.py, crosscheck.py, ecmarine.py | Wind (HRRR → RRFS → GFS); model vs NWS crosscheck; Environment Canada warnings. |
 | tools/currents.py, tides.py, gates.py | SSCOFS / station currents; tide heights and datums; tidal gates. |
-| tools/depth.py, encupdates.py, chs.py, water.py | Leg depth and clearance check; chart update check; Canadian charts; distance by water. |
+| tools/depth.py, encupdates.py, chs.py, water.py, stationmap.py | Leg depth and clearance check; chart update check; Canadian charts; distance by water; nearest station by water, read from a map. |
 | tools/anchorages.py, marinas.py, crawler.py | Anchorages and park buoys; marinas; marina web sites. |
 | tools/notices.py, magvar.py, services.py, profiles.py, common.py | Notices to Mariners; magnetic variation; server limits; profiling; HTTP, caching, `position_link()`. |
 

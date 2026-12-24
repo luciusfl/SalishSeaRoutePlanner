@@ -1490,8 +1490,6 @@ def parse_points(args: list[str]) -> list[Point]:
 
 
 def main() -> None:
-    from .common import mark_busy
-    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("points", nargs="*", help='start, via points and end: "lat,lon,name" or a waypoints JSON file')
     ap.add_argument("-o", "--out", help='write the waypoints to this JSON file ({"waypoints": [...]}) for route.py')

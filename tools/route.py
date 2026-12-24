@@ -1386,7 +1386,8 @@ def bridge_lines(rows: list[dict]) -> list[str]:
     tag = lambda r: " HHWLT" if ca and r.get("ref") == "HHWLT" else ""
     for r in rows:
         link = f"[{bridge_name(r)}]({position_link(r['lat'], r['lon'], bridge_name(r))})"
-        gap = (f"**{r['gap_ft']:+.1f} ft**" if r["gap_ft"] is not None else r["status"].lower())
+        gap = ("opens" if r.get("remark") and (r["gap_ft"] is None or r["gap_ft"] <= 0)   # a span that opens: no gap
+               else f"**{r['gap_ft']:+.1f} ft**" if r["gap_ft"] is not None else r["status"].lower())
         refc = r["ref"] if r.get("ref") in ("lake level", "floating") else f"{f(r['ref_ft'])}{tag(r)}"
         marg = f"−{r['margin_ft']:.0f} ft" if r["margin_ft"] else "–"
         charted = f(r['charted_ft']) + (f" ({r['charted_src']})" if r.get("charted_src") else "")
@@ -1689,8 +1690,8 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     for r in bridges or []:
         what = f"{bridge_name(r)} ({r['leg']}, {local_str(r['time'])})"
         if r["status"] == "TOO LOW" and r.get("remark"):
-            out.append(f"{what}: clearance {r['clearance_ft']:.1f} ft closed at passage time, {-r['gap_ft']:.1f} ft less than "
-                       f"the {r['air_ft']:.0f} ft air draft: the span must open; see Bridge Height for its opening rules.")
+            out.append(f"{what}: {r['clearance_ft']:.1f} ft closed at passage time, under the {r['air_ft']:.0f} ft air draft: "
+                       f"the span must be open; see Bridge Height for its opening rules.")
         elif r["status"] == "TOO LOW":
             out.append(f"{what}: clearance {r['clearance_ft']:.1f} ft at passage time, {-r['gap_ft']:.1f} ft less than "
                        f"the {r['air_ft']:.0f} ft air draft. Do not pass; see Bridge Height.")
@@ -2689,8 +2690,6 @@ NO_ROOM_ROUNDS = 3
 
 
 def main() -> None:
-    from .common import mark_busy
-    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("waypoints", nargs="+", help='"lat,lon,name" items and/or a JSON file {"waypoints": [...]}')
     g = ap.add_mutually_exclusive_group(required=True)

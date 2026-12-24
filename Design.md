@@ -45,6 +45,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | currents.py | TidesAndCurrents, Caching, Testing |
 | gates.py | Checks, Timing, Routing, AnchoragesAndMarinas |
 | water.py | TidesAndCurrents, Charts, Checks, Report, Caching, Performance |
+| stationmap.py | TidesAndCurrents, Routing, Caching, Performance |
 | wind.py | TidesAndCurrents, Caching, Testing |
 | crosscheck.py | Weather |
 | ecmarine.py | Weather, Testing |
