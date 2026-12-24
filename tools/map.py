@@ -1006,18 +1006,18 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     warn_html = ("<section class='warn' role='alert'><h2>Warnings</h2><ul>"
                  + "".join(f"<li>{_md(w)}</li>" for w in warns) + "</ul></section>") if warns else ""
     marine = route.get("marine_weather") or []
-    # Windy at the destination from the arrival hour: the page only, not the PDF (print hides .wx; the user, 2026-12-23)
-    # Windy along the route at the passing time, Windy 1, 2, ...: the page only, like the destination's
-    # all on one line, "Windy 1, Windy 2, …" (the user, 2026-12-23)
-    along = ", ".join(f"<a href='{_e(windy_link(la, lo, t))}' target='_blank' rel='noopener'>Windy {k}</a>"
-                      for k, (la, lo, t) in enumerate(windy_points(route), 1))
-    dest_wx = f"<li class='wx'>{along}</li>" if along else ""
-    dest_wx += (f"<li class='wx'><a href='{_e(windy_link(wps[-1]['lat'], wps[-1]['lon'], legs[-1]['end']))}' "
-               "target='_blank' rel='noopener'>Destination Forecast</a></li>")
-    marine_html = (f"<section class='marine{'' if marine else ' wx'}'><h2>Marine Weather</h2><ul>"
-                   + "".join(f"<li><a href='{_e(m['url'])}' target='_blank' rel='noopener'>{_e(m['zone'])}"
-                             f"{' ' + _e(m['name']) if m.get('name') else ''}</a></li>" for m in marine)
-                   + dest_wx + "</ul></section>")
+    # Windy at the destination from the arrival hour, and along the route at the passing time, Windy 1, 2, ...:
+    # on the page and in the PDF, where a link can be clicked too (the user, 2026-12-24)
+    # two rows, the same gap between every item (the user, 2026-12-24): the NOAA zone forecasts, then
+    # Windy 1, Windy 2 … and Destination Forecast, no separator characters
+    wx = [f"<li><a href='{_e(windy_link(la, lo, t))}' target='_blank' rel='noopener'>Windy {k}</a></li>"
+          for k, (la, lo, t) in enumerate(windy_points(route), 1)]
+    wx.append(f"<li><a href='{_e(windy_link(wps[-1]['lat'], wps[-1]['lon'], legs[-1]['end']))}' "
+              "target='_blank' rel='noopener'>Destination Forecast</a></li>")
+    zones = "".join(f"<li><a href='{_e(m['url'])}' target='_blank' rel='noopener'>{_e(m['zone'])}"
+                    f"{' ' + _e(m['name']) if m.get('name') else ''}</a></li>" for m in marine)
+    marine_html = ("<section class='marine'><h2>Marine Weather</h2>"
+                   + (f"<ul>{zones}</ul>" if zones else "") + f"<ul>{''.join(wx)}</ul></section>")
     br = route.get("bridges")
     if br:                                     # only the crossings worth a look, also on a rebuild of an older track
         from .route import shown_bridges
@@ -1107,7 +1107,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    f"<tbody>{grow}</tbody></table></div>")
     anc = route.get("anchorages")
 
-    def windy(x):                              # the page only, not the PDF (print hides .wx; the user, 2026-12-23)
+    def windy(x):                              # on the page and in the PDF (the user, 2026-12-24)
         u = windy_link(x["lat"], x["lon"], x.get("arrive"))
         return f"<a href='{_e(u)}' target='_blank' rel='noopener'>Windy</a>" if u else ""
     from .route import MINUS_TIDE_FT          # red only when more than 1.0 ft below the chart datum
@@ -1174,13 +1174,12 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .src{{color:var(--soft);margin:8px 0 0}}.dz{{margin:10px 0 0}}.dz a{{color:light-dark(#0b57a8,#7cb4f0);font-weight:600}}.nojs .dz{{display:none}}.prompt{{margin:-4px 0 10px;font-style:italic;color:var(--soft)}}
 .warn{{margin:18px 0 0;padding:14px 18px;border:2px solid #c21a00;border-radius:6px;background:light-dark(#fff1ec,#2a1410)}}
 .warn h2{{color:light-dark(#a31600,#ff8a6e);margin:0 0 6px;font-size:20px}}.warn li::marker{{content:"⚠  "}}
-.marine{{margin:18px 0 0}}
+.marine{{margin:18px 0 0}}.marine ul{{display:flex;flex-wrap:wrap;gap:2px 18px;list-style:none;padding:0;margin:0 0 2px}}
 .notes{{margin:18px 0 0}}.notes ul{{margin:6px 0 0;padding-left:20px}}
 .marine h2{{margin:0 0 2px;font-size:20px}}.marine .small{{margin:0 0 6px}}.marine a{{color:light-dark(#0b57a8,#7cb4f0)}}
 #map{{height:max(440px,72vh);width:95%;margin:12px auto;background:#e8eef2;border:1px solid var(--rule)}}
 .legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}.legend>span{{white-space:nowrap;margin-right:10px}}
 .legend .sym{{vertical-align:-2px;margin-right:2px}}
-@media print{{.wx{{display:none}}}}
 .vec{{position:relative;pointer-events:auto}}
 .vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
 .vec span{{position:absolute;left:7px;top:3px;font:700 12px/1 Archivo,system-ui,sans-serif;white-space:nowrap;
@@ -1211,7 +1210,7 @@ a{{color:inherit}}
   @page{{size:letter;margin:7mm 5.4mm}}body{{font-size:11px}}.band{{padding:6px 0}}h1{{font-size:26px}}.boat{{font-size:13px;margin-bottom:6px}}.eta{{font-size:17px}}
   .figs{{margin-top:6px}}.figs b{{font-size:15px}}.warn{{padding:8px 12px;margin-top:10px}}.warn h2{{font-size:15px}}
   .marine{{margin-top:8px;break-inside:avoid}}.marine h2{{font-size:15px}}
-  .marine ul{{display:flex;flex-wrap:wrap;gap:0 18px;list-style:none;padding:0}}.marine li{{margin:1px 0}}
+  .marine li{{margin:1px 0}}
   .static{{padding:0}}.static figcaption{{padding:0}}.static img{{width:100%;max-width:none;height:auto;margin:0;break-inside:avoid}}.static img+img{{break-before:page}}
   h2{{font-size:15px;break-after:avoid}}table{{font-size:9.5px}}th,td{{padding:3px 5px}}tr{{break-inside:avoid}}
   .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
@@ -1510,30 +1509,39 @@ def _browser() -> str:
     raise RuntimeError("No Edge or Chrome found to print the PDF")
 
 
+PDF_TRIES = 2      # headless Edge now and then hangs on a page it prints fine the next time (2026-12-24)
+
+
 def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 120) -> Path:
     """Print the map page to PDF (letter, portrait) with a headless Edge/Chrome. The page's print
-    style shows the static picture instead of the interactive map."""
+    style shows the static picture instead of the interactive map. A browser that hangs (stopped
+    after timeout_s) or writes no PDF is tried again with a fresh profile, PDF_TRIES in all."""
     src, out = Path(html_file).resolve(), Path(pdf_file).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.unlink(missing_ok=True)
-    prof = tempfile.mkdtemp(prefix="routepdf_")
-    try:
-        subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
-                        "--no-pdf-header-footer", "--virtual-time-budget=10000", f"--print-to-pdf={out}",
-                        src.as_uri()], capture_output=True, timeout=timeout_s)
-        # Edge on Windows can hand off to a background process and return before the file is written
-        t_end, last = time.monotonic() + timeout_s, -1
-        while time.monotonic() < t_end:
-            size = out.stat().st_size if out.exists() else -1
-            if size > 0 and size == last:
-                break
-            last = size
-            time.sleep(1)
-    finally:
-        shutil.rmtree(prof, ignore_errors=True)
-    if not out.exists() or out.stat().st_size == 0:
-        raise RuntimeError(f"The browser wrote no PDF ({out})")
-    return out
+    for attempt in range(1, PDF_TRIES + 1):
+        out.unlink(missing_ok=True)
+        prof = tempfile.mkdtemp(prefix="routepdf_")
+        try:
+            subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
+                            "--no-pdf-header-footer", "--virtual-time-budget=10000", f"--print-to-pdf={out}",
+                            src.as_uri()], capture_output=True, timeout=timeout_s)
+            # Edge on Windows can hand off to a background process and return before the file is written
+            t_end, last = time.monotonic() + timeout_s, -1
+            while time.monotonic() < t_end:
+                size = out.stat().st_size if out.exists() else -1
+                if size > 0 and size == last:
+                    break
+                last = size
+                time.sleep(1)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            shutil.rmtree(prof, ignore_errors=True)
+        if out.exists() and out.stat().st_size > 0:
+            return out
+        if attempt < PDF_TRIES:
+            print(f"The browser wrote no PDF (try {attempt} of {PDF_TRIES}): printing again", file=sys.stderr)
+    raise RuntimeError(f"The browser wrote no PDF ({out})")
 
 
 def prompt_of(pdf: str | Path) -> str | None:
