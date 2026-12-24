@@ -31,13 +31,14 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import wind as wind_mod
 from .common import (CACHE_DIR, bearing_deg, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, position_link,
-                     utf8_console)
+                     utf8_console, SERVER_DOWN)
 from .services import NOAA_CHARTS, blank_image
 
 LEAFLET_VERSION = "1.9.4"
@@ -183,23 +184,22 @@ def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict
     x0, y0 = _merc(lat0, lon0)
     x1, y1 = _merc(lat1, lon1)
     w_m, h_m = x1 - x0, y1 - y0
+    # fixed squares (the user, 2026-12-23): a resolution of MIN_M_PER_PX x √2^k and squares of TILE_PX
+    # aligned on whole multiples of their size, so a later route through the same water reuses them
+    # (kept_chart); the squares cover the box, a little beyond it
     res = max(MIN_M_PER_PX, math.sqrt(w_m * h_m / MAX_PIXELS))
-    nx, ny = math.ceil(w_m / res / TILE_PX), math.ceil(h_m / res / TILE_PX)
+    res = MIN_M_PER_PX * 2 ** (math.ceil(2 * math.log2(res / MIN_M_PER_PX) - 1e-9) / 2)   # steps of √2
+    side = TILE_PX * res
     jobs = []
-    for i in range(nx):
-        for j in range(ny):
-            tx0, tx1 = x0 + w_m * i / nx, x0 + w_m * (i + 1) / nx
-            ty0, ty1 = y0 + h_m * j / ny, y0 + h_m * (j + 1) / ny
-            size = f"{round((tx1 - tx0) / res)},{round((ty1 - ty0) / res)}"
-            jobs.append(((tx0, ty0, tx1, ty1), size))
+    for i in range(math.floor(x0 / side), math.ceil(x1 / side)):
+        for j in range(math.floor(y0 / side), math.ceil(y1 / side)):
+            jobs.append(((i * side, j * side, (i + 1) * side, (j + 1) * side), f"{TILE_PX},{TILE_PX}"))
 
     def fetch(job):
         (a, b, c, d), size = job
-        img = NOAA_CHARTS.image(MCS_EXPORT, {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857,
-                                             "size": size, "format": "png8", "transparent": "false", "f": "image"})
+        img = kept_chart((a, b, c, d), *map(int, size.split(",")))
         if img is None:
             return None
-        img = _with_canada(img, (a, b, c, d), *map(int, size.split(",")))
         s, w = _unmerc(a, b)
         n, e = _unmerc(c, d)
         return {"url": "data:image/png;base64," + base64.b64encode(img).decode(), "bounds": [[s, w], [n, e]]}
@@ -418,13 +418,59 @@ def _thin(items: list, xy, min_px: float) -> list:
     return kept
 
 
-def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
-    """One NOAA chart image of a Web Mercator box at w x h px (PIL image), or None."""
-    from PIL import Image
+CHART_IMG_DIR = CACHE_DIR / "chartimg"   # chart pictures (NOAA, with the CHS chart put in): local only
+
+
+def kept_chart(bbox_merc: tuple[float, float, float, float], w: int, h: int) -> bytes | None:
+    """The chart picture of a Web Mercator box at w x h px (PNG: NOAA's, the CHS chart put in where
+    _canada_mask says), kept in CHART_IMG_DIR for services.CHART_ANY_AGE_DAYS whatever NOAA's chart
+    updates (the user, 2026-12-23: the latest charts are not needed for the pictures). Which CHS depths
+    it shows (CHS_USED) is kept with it. None when the server gives none."""
+    import hashlib
+    from .services import CHART_ANY_AGE_DAYS
     a, b, c, d = bbox_merc
-    img = NOAA_CHARTS.image(MCS_EXPORT, {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857,
-                                         "size": f"{w},{h}", "format": "png8", "transparent": "false", "f": "image"})
-    return Image.open(io.BytesIO(_with_canada(img, bbox_merc, w, h))).convert("RGB") if img else None
+    key = hashlib.sha1(f"{a:.2f},{b:.2f},{c:.2f},{d:.2f},{w},{h}".encode()).hexdigest()
+    f = CHART_IMG_DIR / f"{key}.png"
+    meta = f.with_suffix(".json")
+    try:
+        if f.exists() and time.time() - f.stat().st_mtime < CHART_ANY_AGE_DAYS * 86400:
+            used = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+            for k, v in used.items():
+                CHS_USED[k] = CHS_USED.get(k) or v
+            return f.read_bytes()
+    except (OSError, ValueError):
+        pass
+    try:
+        img = NOAA_CHARTS.image(MCS_EXPORT, {"bbox": f"{a},{b},{c},{d}", "bboxSR": 3857, "imageSR": 3857,
+                                             "size": f"{w},{h}", "format": "png8", "transparent": "false", "f": "image"})
+    except SERVER_DOWN as ex:                  # timed out or refused: the page is drawn without the chart
+        print(f"chart picture not had ({str(ex)[:80]}): drawn without it", file=sys.stderr)
+        img = None
+    if img is None:
+        return None
+    before = dict(CHS_USED)
+    for k in CHS_USED:
+        CHS_USED[k] = False
+    png = _with_canada(img, bbox_merc, w, h)
+    used = dict(CHS_USED)
+    for k in CHS_USED:
+        CHS_USED[k] = before[k] or used[k]
+    try:
+        CHART_IMG_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_bytes(png)
+        os.replace(tmp, f)
+        meta.write_text(json.dumps(used), encoding="utf-8")
+    except OSError:
+        pass
+    return png
+
+
+def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
+    """One chart image of a Web Mercator box at w x h px (PIL image, kept_chart), or None."""
+    from PIL import Image
+    png = kept_chart(bbox_merc, w, h)
+    return Image.open(io.BytesIO(png)).convert("RGB") if png else None
 
 
 def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) -> None:
@@ -767,6 +813,35 @@ def deepzoom_route(route: dict, title: str) -> dict:
     return {"args": args, "box": [min(lats), min(lons), max(lats), max(lons)]}
 
 
+def windy_points(route: dict) -> list[tuple[float, float, str]]:
+    """Points along the route for Windy links, at the time the boat passes them (the user, 2026-12-23):
+    one in the middle under 30 nm; 2 (three equal parts) to 50 nm; 3 (four parts) to 70 nm; 5 (six parts)
+    beyond. Distance along the course lines; position and time of the step at each split."""
+    track = _track(route)
+    if not track:
+        return []
+    total = sum(st["dist_nm"] for st in track)
+    n = 1 if total < 30 else 2 if total < 50 else 3 if total <= 70 else 5
+    out = []
+    for k in range(1, n + 1):
+        at = total * k / (n + 1)
+        st = min(track, key=lambda x: abs(x["cum"] - at))
+        out.append((st["lat"], st["lon"], st.get("t")))
+    return out
+
+
+def windy_link(lat: float, lon: float, arrive: str | None) -> str:
+    """Windy's forecast for a point, no sign-in: the map at the boat's arrival (the hour, UTC) with the
+    point's forecast panel open, which runs on from there and covers the 12 hours of the stay. Windy's
+    links carry no end time. Format (Windy's community guide): /lat/lon?overlay,YYYY-MM-DD-HH,lat,lon,zoom."""
+    when = ""
+    try:
+        when = datetime.fromisoformat(arrive).astimezone(timezone.utc).strftime("%Y-%m-%d-%H,") if arrive else ""
+    except (TypeError, ValueError):
+        pass
+    return f"https://www.windy.com/{lat:.3f}/{lon:.3f}?wind,{when}{lat:.3f},{lon:.3f},11"
+
+
 def build_map(route: dict, title: str | None = None, legs_opt: bool | None = None,
               assum_opt: bool | None = None) -> str:
     """The page: the interactive map for the artifact page, and with its print style the PDF."""
@@ -800,8 +875,17 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                             for (u, w, h), a in zip(still, alts))
                   + '</figure>') if still else ""
     js, css = leaflet_assets()
-    legend = ("Zig-zag: tacking or gybing. Arrows (kn, at passing time): green=tidal current, black=wind. "
-              f"Red marks: full hours ({depart.astimezone(LOCAL_TZ).strftime('%Z')}).")
+    # the legend: each symbol drawn as on the map (inline SVG, also in the PDF), its meaning beside it
+    def sym(body, w=30):
+        return (f'<svg class="sym" width="{w}" height="14" viewBox="0 0 {w} 14" aria-hidden="true">'
+                f'<g fill="none" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>')
+    haloed = lambda shape, col, wd: (shape.format(c="#fff", w=wd + 3) + shape.format(c=col, w=wd))
+    zz_svg = sym(haloed('<polyline points="2,7 6,3 12,11 18,3 24,11 28,7" stroke="{c}" stroke-width="{w}"/>', TRACK, 2.6))
+    arrow_svg = lambda col: sym(haloed('<path d="M3 7H26M20 3L26 7L20 11" stroke="{c}" stroke-width="{w}"/>', col, 2.2))
+    tick_svg = sym('<circle cx="7" cy="7" r="4" fill="#fff" stroke="#b52a0b" stroke-width="2"/>', 14)
+    legend = (f"<span>{zz_svg} tacking or gybing</span> <span>Arrows (kn, at passing time):</span> "
+              f"<span>{arrow_svg(CUR)} tidal current</span> <span>{arrow_svg('#111111')} wind</span> "
+              f"<span>{tick_svg} full hours ({_e(depart.astimezone(LOCAL_TZ).strftime('%Z'))})</span>")
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
                     key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
 
@@ -829,7 +913,9 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     assum = (route.get("assumptions") or []) if show_a else []
     assum_html = ("<section class=\"band assum\">\n<h2>Assumptions</h2><ul>"
                   + "".join(f"<li>{_e(x)}</li>" for x in assum) + "</ul>\n</section>") if assum else ""
-    notes = "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
+    # the ways through a shallow pass first (route.pass_options), then the legs' notes
+    notes = "".join(f"<li>{_md(n)}</li>" for n in route.get("lead_notes", []))
+    notes += "".join(f"<li>{_e(l['summary']['leg'])}: {_md(n)}</li>" for l in legs for n in l["notes"])
     ntm = route.get("notices") or {}             # Notices to Mariners on the track: only when there is one
     ntm_items = (ntm.get("lines") or []) + (ntm.get("failed") or [])
     ntm_html = ("<section class='notes'><h2>Notices to Mariners</h2><ul>"
@@ -839,10 +925,18 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     warn_html = ("<section class='warn' role='alert'><h2>Warnings</h2><ul>"
                  + "".join(f"<li>{_md(w)}</li>" for w in warns) + "</ul></section>") if warns else ""
     marine = route.get("marine_weather") or []
-    marine_html = ("<section class='marine'><h2>Marine Weather</h2><ul>"
+    # Windy at the destination from the arrival hour: the page only, not the PDF (print hides .wx; the user, 2026-12-23)
+    # Windy along the route at the passing time, Windy 1, 2, ...: the page only, like the destination's
+    # all on one line, "Windy 1, Windy 2, …" (the user, 2026-12-23)
+    along = ", ".join(f"<a href='{_e(windy_link(la, lo, t))}' target='_blank' rel='noopener'>Windy {k}</a>"
+                      for k, (la, lo, t) in enumerate(windy_points(route), 1))
+    dest_wx = f"<li class='wx'>{along}</li>" if along else ""
+    dest_wx += (f"<li class='wx'><a href='{_e(windy_link(wps[-1]['lat'], wps[-1]['lon'], legs[-1]['end']))}' "
+               "target='_blank' rel='noopener'>Destination Forecast</a></li>")
+    marine_html = (f"<section class='marine{'' if marine else ' wx'}'><h2>Marine Weather</h2><ul>"
                    + "".join(f"<li><a href='{_e(m['url'])}' target='_blank' rel='noopener'>{_e(m['zone'])}"
                              f"{' ' + _e(m['name']) if m.get('name') else ''}</a></li>" for m in marine)
-                   + "</ul></section>") if marine else ""
+                   + dest_wx + "</ul></section>")
     br = route.get("bridges")
     if br:                                     # only the crossings worth a look, also on a rebuild of an older track
         from .route import shown_bridges
@@ -929,6 +1023,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    "<th>Current then</th><th>Max</th><th>Next Slack</th></tr></thead>"
                    f"<tbody>{grow}</tbody></table></div>")
     anc = route.get("anchorages")
+
+    def windy(x):                              # the page only, not the PDF (print hides .wx; the user, 2026-12-23)
+        u = windy_link(x["lat"], x["lon"], x.get("arrive"))
+        return f"<a href='{_e(u)}' target='_blank' rel='noopener'>Windy</a>" if u else ""
     from .route import MINUS_TIDE_FT          # red only when more than 1.0 ft below the chart datum
     anc_html = ""
     if anc is not None:
@@ -937,12 +1035,12 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             f"<td><a href='{_e(c['link'])}' target='_blank' rel='noopener'>{_e(c['name'])}</a></td>"
             f"<td><b class='r-{_e(x['rating'].replace(' ', '-'))}'>{_e(x['rating'])}</b></td><td>{_e(c['wind'])}</td>"
             f"<td>{_e(c['why'])}</td><td{" class='minus'" if (x.get('minus_tide') or {}).get('ft', 0) < MINUS_TIDE_FT else ''}>{_e(c.get('minus', '–'))}</td>"
-            f"<td>{_md(c['notes'])}</td></tr>"
+            f"<td class='wx'>{windy(x)}</td><td>{_md(c['notes'])}</td></tr>"
             for x in anc["offered"] for c in [x["cells"]])
         skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
         anc_html = (f"<h2 style='margin-top:24px'>Anchorages along route</h2>"
                     + (f"<div class='scroll'><table class='stack'><thead><tr><th>#</th><th>Anchorage</th>"
-                       f"<th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Minus tide</th><th>Notes</th>"
+                       f"<th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Minus tide</th><th class='wx'>Weather</th><th>Notes</th>"
                        f"</tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
                     + (f"<p class='small'>Not offered: {_e(skipped)}</p>" if skipped else ""))
     mr = route.get("marinas")
@@ -997,7 +1095,9 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .notes{{margin:18px 0 0}}.notes ul{{margin:6px 0 0;padding-left:20px}}
 .marine h2{{margin:0 0 2px;font-size:20px}}.marine .small{{margin:0 0 6px}}.marine a{{color:light-dark(#0b57a8,#7cb4f0)}}
 #map{{height:max(440px,72vh);width:95%;margin:12px auto;background:#e8eef2;border:1px solid var(--rule)}}
-.legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}
+.legend{{margin:6px 0 0;padding:0 max(4vw,16px)}}.legend>span{{white-space:nowrap;margin-right:10px}}
+.legend .sym{{vertical-align:-2px;margin-right:2px}}
+@media print{{.wx{{display:none}}}}
 .vec{{position:relative;pointer-events:auto}}
 .vec svg{{position:absolute;left:calc(var(--l)*-1);top:calc(var(--l)*-1);transform:rotate(var(--r));overflow:visible}}
 .vec span{{position:absolute;left:7px;top:3px;font:700 12px/1 Archivo,system-ui,sans-serif;white-space:nowrap;
@@ -1057,7 +1157,7 @@ a{{color:inherit}}
 </header>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}
-<p class="small legend">{_e(legend)}</p>
+<p class="small legend">{legend}</p>
 <section class="band rest">
 {win_html}
 {gt_html}
@@ -1386,6 +1486,8 @@ def write_outputs(page: str, pdf_file: str | Path | None = None, html_file: str 
 
 
 def main() -> None:
+    from .common import mark_busy
+    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("route_json")
     ap.add_argument("-o", "--out", help="write the interactive map page (for the artifact page) to this file")

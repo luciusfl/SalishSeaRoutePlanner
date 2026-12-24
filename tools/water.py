@@ -26,7 +26,7 @@ import heapq
 import math
 import threading
 
-from .common import distance_m
+from .common import SERVER_DOWN, data_missing, distance_m
 
 FINE_M = 50.0              # raster cell up to COARSE_FROM_M of search
 COARSE_M = 200.0           # raster cell for longer searches (datums)
@@ -117,6 +117,7 @@ class _Raster:
 
 _rasters: list[_Raster] = []
 _memo: dict[tuple, object] = {}
+_no_land: list[str] = []      # why the land outlines could not be had in this run (nearest: none asked again)
 
 
 def _box(lat, lon, r_m):
@@ -201,19 +202,30 @@ def nearest(items: list[dict], lat: float, lon: float, max_m: float, ok=None,
     key = ("n", round(lat, 4), round(lon, 4), id(items), max_m, ok)
     if key in _memo:
         return _memo[key]
+    if _no_land:                                  # the land outlines could not be had in this run
+        return None
     cands = sorted((distance_m(lat, lon, it[key_lat], it[key_lon]), i) for i, it in enumerate(items))
     best = None
     tried = 0
-    for d, i in cands:
-        if d > max_m or (best is not None and d >= best[0]) or tried >= MAX_CANDIDATES:
-            break
-        it = items[i]
-        if ok is not None and not ok(it):
-            continue
-        tried += 1
-        w = distance(lat, lon, it[key_lat], it[key_lon], best[0] if best else max_m)
-        if w is not None and (best is None or w < best[0]):
-            best = (w, it, d)
+    try:
+        for d, i in cands:
+            if d > max_m or (best is not None and d >= best[0]) or tried >= MAX_CANDIDATES:
+                break
+            it = items[i]
+            if ok is not None and not ok(it):
+                continue
+            tried += 1
+            w = distance(lat, lon, it[key_lat], it[key_lon], best[0] if best else max_m)
+            if w is not None and (best is None or w < best[0]):
+                best = (w, it, d)
+    except SERVER_DOWN as ex:
+        # the chart server gave no usable land outlines (timed out, refused, a garbled answer): no way
+        # by water is known, so callers take the nearest station in a straight line, so labelled; the
+        # rest of the run asks no more (each try would wait as long again)
+        _no_land.append(str(ex)[:80])
+        data_missing("the NOAA land outlines (tide and current stations were taken in a straight line, not by water)",
+                     "https://gis.charttools.noaa.gov/")
+        return None
     _memo[key] = best
     return best
 

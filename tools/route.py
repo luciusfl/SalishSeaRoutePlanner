@@ -22,7 +22,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   and anchorage turn-offs all use the slower timing),
   --warn TEXT (repeatable; official advisories, crosscheck findings: listed first, above the table),
   --note TEXT (repeatable; extra notes after the leg notes),
-  --zone PZZnnn (repeatable; link to that NWS marine zone forecast in the "Marine Weather" section under the warnings; the Environment Canada areas crossed are added there, with their warnings),
+  --zone PZZnnn (repeatable; the NWS zones the track crosses are found from their outlines (nws_zone_outlines) and linked in the "Marine Weather" section under the warnings; this adds another; the Environment Canada areas crossed are added there, with their warnings),
   --shelter NM (anchorages for shelter at most NM off the track by water, default 4; 0 = none)
   --marinas NM (marinas within NM of the track by water, with the departure and destination marinas; default 2; 0 = none)
   --find (find the route first with tools.pathfinder: the points given are start, via points, end)
@@ -499,6 +499,7 @@ def zigzag(leg: Leg, grid: str | None) -> None:
 def check(leg: Leg, grid: str) -> None:
     r = depth_mod.check_leg(leg.a.lat, leg.a.lon, leg.b.lat, leg.b.lon, grid=grid)
     leg.depth = {"status": r.status, "reasons": r.reasons, "grid_min_ft": r.grid_min_ft_mllw,
+                 "grid_min_at": list(r.grid_min_at) if r.grid_min_at else None,
                  "chart": r.decision_chart, "summary": r.summary()}
     # FAIL / UNDECIDED: a warning (warnings()), not a note as well
     # NO CHART DATA (Canadian chart service down, or outside every chart): one note for the route
@@ -586,25 +587,25 @@ def bridge_table(legs) -> list[dict]:
             if tide and tide.datum != "MLLW":
                 # Canadian waters: clearance above HHWLT, the CHS tide above chart datum, both from CHS
                 try:
-                    dat = tide_mod.chs_datums(best["lat"], best["lon"])
+                    dat = tide_mod.bridge_datum(best["lat"], best["lon"], "HHWLT")
                     clear = low + dat["HHWLT"] - tide.height_ft - tide_mod.BRIDGE_MARGIN_FT
                     row.update(ref="HHWLT", ref_ft=dat["HHWLT"], ref_station=dat["station"],
                                tide_ft=round(tide.height_ft, 1), tide_station=tide.station,
                                clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
                                status="OK" if clear > air else "TOO LOW")
-                except LookupError:
+                except (LookupError, *common.SERVER_DOWN):
                     row["status"] = "BY HAND"
             elif not tide:
                 row["status"] = "BY HAND"
             else:
                 try:
-                    dat = tide_mod.datums(best["lat"], best["lon"], need=("MHW", "MLLW"))
+                    dat = tide_mod.bridge_datum(best["lat"], best["lon"], "MHW")
                     clear = low + dat["MHW"] - tide.height_ft - tide_mod.BRIDGE_MARGIN_FT
                     row.update(ref="MHW" if rec else "MHW (assumed)", ref_ft=dat["MHW"], ref_station=dat["station"],
                                tide_ft=round(tide.height_ft, 1), tide_station=tide.station,
                                clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
                                status="OK" if clear > air else "TOO LOW")
-                except LookupError:
+                except (LookupError, *common.SERVER_DOWN):
                     row["status"] = "BY HAND"
         opens = row["type"] == "bridge" and (_opens(cat) or _opens((rec or {}).get("kind")))
         row["remark"] = opening_remark(row, rec) if opens else None
@@ -1054,7 +1055,8 @@ def line_notes(legs) -> list[str]:
     return [f"{name}: taken on the line through the pass, which keeps {p['line_depth_ft']:g} ft at MLLW: less than "
             f"the {b.min_depth_ft:g} ft kept elsewhere, at least the {b.pass_depth_ft:g} ft (draft + "
             f"{b.pass_margin_ft:g} ft) a narrow pass needs."
-            for name, (p, ls) in line_legs(legs).items() if p["line_depth_ft"] < b.min_depth_ft]
+            for name, (p, ls) in line_legs(legs).items() if p["line_depth_ft"] < b.min_depth_ft
+            and not p.get("margin_exempt")]             # an exception: its own warning says what was found
 
 
 def _on_line(lat: float, lon: float, p: dict, max_m: float = 15) -> bool:
@@ -1148,21 +1150,33 @@ _pass_tides: dict = {}        # (pass, day) -> [(time, tide ft)] every 10 min: s
 
 
 def shallow_pass_check(legs) -> list[dict]:
-    """The passes of .cache/passes.json with a least depth that the track goes through (a step within
-    PASS_NEAR_M of one of its areas), each {name, t0, t1, least, tide_need, at, ok, spans, no_tide}:
+    """The passes of .cache/passes.json the track goes through: with a least depth (a step within
+    PASS_NEAR_M of one of its areas), or with a stored line (a step in its channel, the line's depth or
+    the pass depth, the lower, as its least depth), each {name, t0, t1, least, tide_need, at, ok, spans, no_tide}:
     ok is False when its least depth + the predicted tide falls short of draft + anchorage margin at
     passing time or within PASS_SOON_H of it (the ETA is not that exact); at the lowest tide while
     passing; spans the times of that day when the water is too shallow."""
-    need = boat_mod.current().anchor_depth_ft
+    b = boat_mod.current()
+    need = b.anchor_depth_ft
     out = []
     for p in pass_records():
-        if "least_depth_ft" not in p or "areas" not in p:
+        if "least_depth_ft" in p and "areas" in p:
+            inside = [s for l in legs for s in l.steps if _near_area(s.lat, s.lon, p["areas"], PASS_NEAR_M)]
+            least = p["least_depth_ft"]
+        elif len(p.get("line") or []) > 1:
+            # a pass with a stored line (the user, 2026-12-23): its channel needs only the pass depth at
+            # chart datum (depth.PASS_CORRIDOR_M around the line), so the tide at passing is checked too
+            inside = [s for l in legs for s in l.steps
+                      if depth_mod._off_line_m(s.lat, s.lon, p["line"]) <= depth_mod.PASS_CORRIDOR_M]
+            least = min(float(p.get("line_depth_ft") or b.min_depth_ft), b.pass_depth_ft)
+        else:
             continue
-        inside = [s for l in legs for s in l.steps if _near_area(s.lat, s.lon, p["areas"], PASS_NEAR_M)]
         if not inside:
             continue
+        exc = p.get("line_exception") or {}
+        if exc.get("least_ft") is not None:          # the skipper's exception: the shallowest depth its check found
+            least = min(least, float(exc["least_ft"]))
         mid = inside[len(inside) // 2]
-        least = p["least_depth_ft"]
         tide_need = need - least
         t0, t1 = inside[0].t, inside[-1].t
         day = t0.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1177,9 +1191,11 @@ def shallow_pass_check(legs) -> list[dict]:
                 samples.append((t, tide.height_ft))
             _pass_tides[key] = samples
         samples = _pass_tides[key]
-        c = {"name": p["name"], "datum": p["datum"], "t0": t0, "t1": t1, "least": least, "tide_need": tide_need,
+        datum = p.get("datum") or ("LLWLT" if mid.lat > 49.0 and mid.lon < -123.0 else "MLLW")
+        c = {"name": p["name"], "datum": datum, "t0": t0, "t1": t1, "least": least, "tide_need": tide_need,
              "lat": mid.lat, "lon": mid.lon,
-             "no_tide": not samples, "ok": True, "at": None, "spans": []}
+             "no_tide": not samples, "ok": True, "at": None, "spans": [], "shallow": "least_depth_ft" in p,
+             "exception": exc or None}
         if samples:
             low = [(t, h) for t, h in samples if h < tide_need]
             c["ok"] = not any(t0 - timedelta(hours=PASS_SOON_H) <= t <= t1 + timedelta(hours=PASS_SOON_H) for t, _ in low)
@@ -1259,7 +1275,7 @@ def pass_boxes(legs, gates) -> list[dict]:
     Each {name, lat, lon, passed, kind, lines}."""
     out = []
     for c in shallow_pass_check(legs):
-        if c["no_tide"]:
+        if c["no_tide"] or not (c["shallow"] or c["spans"]):   # a line's pass deep enough all day: no box
             continue
         day = c["t0"].astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
         samples = _pass_tides[(c["name"], day)]
@@ -1301,6 +1317,8 @@ def shallow_pass_notes(legs) -> list[str]:
     for c in shallow_pass_check(legs):
         if c["no_tide"] or not c["ok"] or c["at"] is None:
             continue                            # no tide or too shallow: the warning says it
+        if not c["shallow"] and not c["spans"]:
+            continue                            # a line's pass deep enough all day: nothing to know
         samples = _pass_tides[(c["name"], c["t0"].astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0))]
         i = min(range(len(samples)), key=lambda k: abs(samples[k][0] - c["t0"]))
         lo = hi = i                             # the stretch with enough water around the passing
@@ -1496,11 +1514,87 @@ def ec_marine(legs: list[Leg]) -> tuple[list[str], list[dict], list[str]]:
         return [], [], [f"Environment Canada marine forecasts could not be read ({str(ex)[:60]}): check them before leaving."]
 
 
-def marine_weather(zones: list[str]) -> list[dict]:
+NWS_ZONE_API = "https://api.weather.gov/zones/marine/{z}"
+NWS_ZONE_FILE = "nws_zones.json"     # in .cache/, in git: the outlines of NWS_ZONES, fetched again yearly
+ZONE_SIMPLIFY_M = 100                # outline points kept at least this far apart (the coast's detail is not needed)
+
+
+def _thin(ring: list, min_m: float) -> list:
+    """The ring with points closer than min_m to the last kept one dropped (its first and last kept)."""
+    out = [ring[0]]
+    for p in ring[1:-1]:
+        if distance_m(out[-1][1], out[-1][0], p[1], p[0]) >= min_m:
+            out.append(p)
+    return out + [ring[-1]]
+
+
+def nws_zone_outlines() -> dict[str, list]:
+    """{zone: [ring, ...]} (rings of [lon, lat], outer rings and holes alike) of the US marine zones of
+    the Salish Sea, from the NWS API, thinned to ZONE_SIMPLIFY_M and kept in .cache/nws_zones.json for
+    a year; the copy kept is used when the server does not answer."""
+    path = common.CACHE_DIR / NWS_ZONE_FILE
+    if path.exists() and common.is_fresh(path, 365):
+        return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        out = {}
+        for z in NWS_ZONES:
+            g = common.http_json(NWS_ZONE_API.format(z=z), timeout=60)["geometry"]
+            polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+            out[z] = [[[round(x, 5), round(y, 5)] for x, y in _thin(r, ZONE_SIMPLIFY_M)] for p in polys for r in p]
+    except Exception:
+        if not path.exists():
+            raise
+        common.stale_used("the NWS marine zone outlines", common.fetched_at(path), "api.weather.gov")
+        return json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    common.record_fetch(path, 365)
+    return out
+
+
+def _inside(rings: list, lon, lat):
+    """Boolean array: which of the points (numpy arrays lon, lat) lie inside the rings (even-odd rule,
+    so a hole is outside)."""
+    import numpy as np
+    hit = np.zeros(len(lon), bool)
+    for r in rings:
+        a = np.asarray(r, float)
+        x0, y0, x1, y1 = a[:-1, 0], a[:-1, 1], a[1:, 0], a[1:, 1]
+        for i in np.flatnonzero((lon >= a[:, 0].min()) & (lon <= a[:, 0].max())
+                                & (lat >= a[:, 1].min()) & (lat <= a[:, 1].max())):
+            cross = (y0 > lat[i]) != (y1 > lat[i])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                xs = x0 + (lat[i] - y0) * (x1 - x0) / (y1 - y0)
+            hit[i] ^= bool(np.count_nonzero(cross & (lon[i] < xs)) % 2)
+    return hit
+
+
+def zones_crossed(points: list[tuple[float, float]]) -> list[str]:
+    """The US marine zones the track (lat, lon) points lie in, in the order the track reaches them."""
+    import numpy as np
+    if not points:
+        return []
+    lat = np.array([p[0] for p in points])
+    lon = np.array([p[1] for p in points])
+    first = {}
+    for z, rings in nws_zone_outlines().items():
+        ins = np.flatnonzero(_inside(rings, lon, lat))
+        if len(ins):
+            first[z] = ins[0]
+    return sorted(first, key=first.get)
+
+
+def marine_weather(zones: list[str], legs: list | None = None) -> list[dict]:
     """The NWS marine forecast of each zone on the route, in order: [{"zone", "name", "url"}], for the
-    "Marine Weather" section under the warnings."""
+    "Marine Weather" section under the warnings: the zones the track crosses (zones_crossed), then any
+    other named with --zone. When the outlines cannot be had, only the zones named."""
+    found = []
+    if legs:
+        try:
+            found = zones_crossed([(s.lat, s.lon) for l in legs for s in l.steps])
+        except Exception as ex:
+            print(f"NWS marine zones not found ({str(ex)[:60]}): only those named with --zone listed", file=sys.stderr)
     return [{"zone": z, "name": NWS_ZONES.get(z, ""), "url": NWS_ZONE_URL.format(z=z.lower())}
-            for z in dict.fromkeys(z.strip().upper() for z in zones)]
+            for z in dict.fromkeys(found + [z.strip().upper() for z in zones])]
 
 
 def day_str(t: datetime) -> str:
@@ -1579,6 +1673,19 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
             out.append(f"{name}: not shown to keep {min_ft:.0f} ft ({why}). Add waypoints or check the leg on the chart.")
         if any(s.sog <= MIN_SOG + 1e-9 for s in l.steps):
             out.append(f"{name}: current stronger than boat speed on part of the leg.")
+    out += keel_warnings(legs)
+    for c in shallow_pass_check(legs):           # a line the skipper accepted though its check found something
+        e = c.get("exception")
+        if not e:
+            continue
+        finds = []
+        for f in e.get("findings", [])[:3]:
+            what = f["what"].split(": ", 1)[-1] if f["what"].split(":", 1)[0] in ("FAIL", "UNDECIDED") else f["what"]
+            what = what.split(" MLLW at ")[0] + (" MLLW" if " MLLW at " in what else "")   # the link gives the place
+            finds.append(f"{what} ([leg {f['leg']}]({position_link(f['at'][0], f['at'][1], c['name'] + ' leg ' + str(f['leg']))}))"
+                         if f.get("at") else what)
+        out.append(f"{c['name']}: its line was drawn by the skipper and accepted though the chart check found "
+                   + "; ".join(finds) + ". Keep to the chart there.")
     for r in bridges or []:
         what = f"{bridge_name(r)} ({r['leg']}, {local_str(r['time'])})"
         if r["status"] == "TOO LOW" and r.get("remark"):
@@ -1599,6 +1706,50 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
         elif r["status"] == "BY HAND" and (r.get("charted_ft") is None or r["charted_ft"] - BY_HAND_SPARE_FT < r["air_ft"]):
             out.append(f"{what}: charted {r['charted_ft']:.0f} ft; no MLLW tide or datum here: compute the clearance by hand "
                        "(Canadian waters: HHWLT and the CHS tide).")
+    return out
+
+
+KEEL_MIN_FT = 4.0      # less water than this under the keel anywhere on the route: a warning (the user, 2026-12-23)
+
+
+def keel_warnings(legs) -> list[str]:
+    """A warning for each leg (outside the passes, whose tide shallow_pass_warnings checks at passing) where
+    the least depth known on it (the depth grid's minimum, else the depth the leg was checked to keep:
+    the minimum depth, or the pass depth in a pass's channel) plus the lowest predicted tide while on it
+    leaves less than KEEL_MIN_FT under the keel: where (the grid minimum's position, else the leg's middle)
+    and why (a minus tide, a shallow spot on the grid)."""
+    b = boat_mod.current()
+    out = []
+    for l in legs:
+        if not l.depth or l.depth.get("status") != "PASS" or l.narrow or not l.steps:
+            continue                               # failed legs have their own warning; a pass its own check
+        if depth_mod.in_pass_channel(l.a.lat, l.a.lon, l.b.lat, l.b.lon):
+            continue
+        least = l.depth.get("grid_min_ft")
+        base = least if least is not None else b.min_depth_ft
+        if base - b.draft_ft - KEEL_MIN_FT > 15:   # no tide reaches that low: no tide asked
+            continue
+        lows = []
+        for st in (l.steps[0], l.steps[len(l.steps) // 2], l.steps[-1]):
+            t = tide_mod.tide_at(st.lat, st.lon, st.t)
+            if t is not None and t.datum == "MLLW":
+                lows.append((t.height_ft, st))
+        if not lows:
+            continue
+        h, st = min(lows, key=lambda x: x[0])
+        keel = base + h - b.draft_ft
+        if keel >= KEEL_MIN_FT:
+            continue
+        at = l.depth.get("grid_min_at") or (st.lat, st.lon)
+        why = []
+        if h < 0:
+            why.append(f"{'an extreme ' if h <= -2 else 'a '}minus tide ({h:+.1f} ft at {clock(st.t)})")
+        if least is not None and least < b.min_depth_ft + 2:
+            why.append(f"a shallow spot of {least:.1f} ft at MLLW on the depth grid")
+        out.append(f"{l.a.name or 'start'} → {l.b.name or 'end'}: only {keel:.1f} ft under the keel "
+                   f"([here]({position_link(at[0], at[1], 'Least water under the keel')})), "
+                   f"{base + h:.1f} ft of water for the {b.draft_ft:g} ft draft"
+                   + (f": {' and '.join(why)}." if why else "."))
     return out
 
 
@@ -1822,8 +1973,9 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
     if marine:
         out += ["**Marine Weather:**"]
         out += [f"- [{m['zone']}{' ' + m['name'] if m['name'] else ''}]({m['url']})" for m in marine] + [""]
-    # notes right under the NWS links, as on the map page: leg notes, then the route's
-    notes = [f"- {l.a.name or 'start'} → {l.b.name or 'end'}: {n}" for l in legs for n in l.notes]
+    # notes right under the NWS links, as on the map page: the ways through a shallow pass, the leg notes, the route's
+    notes = [f"- {n}" for n in LEAD_NOTES]
+    notes += [f"- {l.a.name or 'start'} → {l.b.name or 'end'}: {n}" for l in legs for n in l.notes]
     notes += [f"- {n}" for n in extra_notes or []]
     if notes:
         out += ["**Notes:**"] + notes + [""]
@@ -1914,6 +2066,7 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
     out["retrieved"] = (retrieved or now_utc()).isoformat()   # when the forecasts were fetched (the page may be built later)
     out["warnings"] = warns or []
     out["extra_notes"] = extra_notes or []
+    out["lead_notes"] = list(LEAD_NOTES)         # first in the Notes, before the legs' (pass_options)
     b = boat_mod.current()
     out["boat"] = {"name": b.name, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
                    "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary()}
@@ -2191,6 +2344,113 @@ def pass_cell(r: dict, name: str) -> str:
     return clock(c["t0"]) + (f", tide {c['at']:+.1f} ft" if c["at"] is not None else "")
 
 
+def _when(x):
+    """A time kept as a datetime or as ISO text."""
+    if x is None or isinstance(x, datetime):
+        return x
+    try:
+        return datetime.fromisoformat(x)
+    except ValueError:
+        return None
+
+
+LEAD_NOTES: list[str] = []  # the notes before the legs' (pass_options), set by main
+
+OPTION_TRIES = 4            # pass_options: departures tried, each 30 min earlier than the last
+OPTION_MAX_H = 8            # ... and no more than this much earlier than planned
+OPTION_ANCHOR_NM = 5        # an anchorage this near the pass's entrance to wait for the tide in
+
+
+def _pass_ok(legs, name):
+    """The pass of shallow_pass_check named name on these legs, or None when the track misses it."""
+    return next((c for c in shallow_pass_check(legs) if c["name"] == name), None)
+
+
+def pass_options(wps, legs, depart, anchor=None, motor_below=None, motor_speed=None) -> list[str]:
+    """For each shallow pass reached with too little water as planned (shallow_pass_check), the notes
+    with the ways through it (the user, 2026-12-23): leave earlier (the latest departure that passes,
+    timed again, also before sunrise), motor at cruising speed from the start (timed again; said when it
+    does not help either), and anchor overnight near the pass and go through the next morning (the
+    first time after sunrise the water stays enough while passing). Not: plan another day."""
+    out = []
+    b = boat_mod.current()
+    who = b.vessel_name or b.name
+    for c in shallow_pass_check(legs):
+        if c["ok"] or c["no_tide"]:
+            continue
+        name, need = c["name"], c["tide_need"]
+        tide = f"tide {c['at']:+.1f} ft; " if c["at"] is not None else ""
+        head = f"{name} is too shallow when {who} reaches it ({clock(c['t0'])}, {tide}it needs {need:+.1f} ft)."
+        # 1. leave earlier: by how much the pass comes too late (the low-water span over the passing,
+        # PASS_SOON_H either side), then 30 min more each try
+        soon = timedelta(hours=PASS_SOON_H)
+        late = [sp for sp in c["spans"] if sp[0] <= c["t1"] + soon and sp[1] >= c["t0"] - soon]
+        shift = (c["t1"] + soon - late[0][0]) if late else timedelta(hours=1)
+        shift = timedelta(minutes=30 * math.ceil(max(shift, timedelta(minutes=30)) / timedelta(minutes=30)))
+        early = None
+        now = now_utc()
+        for k in range(OPTION_TRIES):
+            d = depart - shift - timedelta(minutes=30 * k)
+            if d < now or depart - d > timedelta(hours=OPTION_MAX_H):
+                break
+            alt = build_legs(wps)
+            try:
+                simulate(alt, d, motor_below, motor_speed)
+            except SystemExit:
+                break
+            x = _pass_ok(alt, name)
+            if x and x["ok"]:
+                early = (d, x, alt[-1].end)
+                break
+        if early:
+            d, x, eta = early
+            rise, _ = sun_times(wps[0].lat, wps[0].lon, d.astimezone(LOCAL_TZ).date())
+            dark = f", {_dur((rise - d).total_seconds() / 60)} before sunrise" if d < rise else ""
+            out.append(f"{head} Leave by {clock(d, zone=True)}{dark}: through {name} {clock_span(x['t0'], x['t1'])} "
+                       f"with enough water, ETA {day_str(eta)}.")
+        else:
+            out.append(f"{head} Leaving up to {OPTION_MAX_H} h earlier does not get through it with enough water.")
+        # 2. motor at cruising speed from the start
+        alt = build_legs(wps)
+        try:
+            simulate(alt, depart, motor_below, motor_speed, motor_sog=SUNSET_SOG_MAX)
+            x = _pass_ok(alt, name)
+        except SystemExit:
+            x = None
+        kn = motor_speed or b.motor_speed_kn
+        if x and x["ok"]:
+            out.append(f"Or motor at {kn:g} kn from the start: through {name} {clock_span(x['t0'], x['t1'])} with enough "
+                       f"water, ETA {day_str(alt[-1].end)}.")
+        elif x:
+            out.append(f"Motoring at {kn:g} kn from the start does not help: {name} is reached at {clock(x['t0'])}, "
+                       f"still with too little water" + (f" (tide {x['at']:+.1f} ft)." if x["at"] is not None else "."))
+        # 3. anchor near it and go through the next morning
+        near = [y for y in ((anchor or {}).get("offered") or []) if y["rating"] in ("great", "good")
+                and distance_m(y["lat"], y["lon"], c["lat"], c["lon"]) <= OPTION_ANCHOR_NM * M_PER_NM
+                and _when(y.get("abeam")) is not None and _when(y["abeam"]) <= c["t1"]]
+        if near:
+            y = min(near, key=lambda y: ({"great": 0, "good": 1}[y["rating"]],
+                                          distance_m(y["lat"], y["lon"], c["lat"], c["lon"])))
+            nxt = c["t0"].astimezone(LOCAL_TZ).date() + timedelta(days=1)
+            rise, sset = sun_times(c["lat"], c["lon"], nxt)
+            span = c["t1"] - c["t0"] + timedelta(hours=PASS_SOON_H)
+            t, go = rise, None
+            while t + span <= sset:
+                hs = [tide_mod.tide_at(c["lat"], c["lon"], t + timedelta(minutes=10 * i))
+                      for i in range(int(span / timedelta(minutes=10)) + 1)]
+                if all(h is not None and h.height_ft >= need for h in hs):
+                    go = t
+                    break
+                t += timedelta(minutes=10)
+            nm = distance_m(y["lat"], y["lon"], c["lat"], c["lon"]) / M_PER_NM
+            if go:
+                out.append(f"Or anchor overnight at [{y['name']}]({y['link']}) ({y['rating']}, {nm:.1f} nm from {name}) "
+                           f"and go through it from {go.astimezone(LOCAL_TZ):%a} {clock(go, zone=True).split()[-2]} "
+                           f"{clock(go, zone=True).split()[-1]}, when the tide "
+                           f"stays above {need:+.1f} ft while passing.")
+    return out
+
+
 def none_pass_text(cs: list[dict]) -> str:
     """No departure of the window reaches the shallow pass with water enough: say so, and when it is too shallow."""
     b = boat_mod.current()
@@ -2198,7 +2458,7 @@ def none_pass_text(cs: list[dict]) -> str:
              + too_shallow_when(c["spans"]) + ")" for c in cs]
     return (f"No departure on this day reaches {' and '.join(parts)} with the {b.anchor_depth_ft:.0f} ft of water "
             f"{b.vessel_name or b.name} needs: it cannot be passed within the trip's constraints (departure after "
-            "sunrise, timed as planned). Wait for the tide before it, or plan another day.")
+            "sunrise, timed as planned); the Notes give the ways through it.")
 
 
 def window_json(win: dict | None) -> dict | None:
@@ -2429,6 +2689,8 @@ NO_ROOM_ROUNDS = 3
 
 
 def main() -> None:
+    from .common import mark_busy
+    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("waypoints", nargs="+", help='"lat,lon,name" items and/or a JSON file {"waypoints": [...]}')
     g = ap.add_mutually_exclusive_group(required=True)
@@ -2457,7 +2719,7 @@ def main() -> None:
     ap.add_argument("--prompt", metavar="TEXT", help="the request the plan was made for, shown in the plan's header")
     ap.add_argument("--note", action="append", default=[], metavar="TEXT", help="extra note; repeatable")
     ap.add_argument("--zone", action="append", default=[], metavar="PZZnnn",
-                    help="NWS marine zone the route crosses: a link to its forecast goes in the Marine Weather section under the warnings; repeatable")
+                    help="another NWS marine zone to link in the Marine Weather section (the zones the track crosses are found by themselves); repeatable")
     ap.add_argument("--fresh", action="store_true",
                     help=f"fetch every forecast again (else answers younger than {common.FORECAST_MAX_AGE_MIN} min are reused)")
     ap.add_argument("--assumptions", action="store_true",
@@ -2569,9 +2831,12 @@ def main() -> None:
     if (bt := boat_mod.current()).polar_missing:
         notes.insert(len(a.note), f"The polar file {bt.polar_missing} was not found: the times assume "
                                   f"{bt.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail.")
-    marine = marine_weather(a.zone) + ec_links
+    marine = marine_weather(a.zone, legs) + ec_links
     anchor = f_an.result() if f_an else None
     gates, win = f_gt.result()
+    # a shallow pass reached with too little water: the ways through it, first in the notes, before the
+    # legs' (the user, 2026-12-23)
+    LEAD_NOTES[:] = pass_options(wps, legs, depart, anchor, a.motor_below, a.motor_speed)
     warns += pass_warnings(gates, legs)          # the pilots' cautions for the passes on the route
     if win and win.get("none_pass"):             # no departure that day gets through a shallow pass
         warns.append(none_pass_text(win["none_pass"]))

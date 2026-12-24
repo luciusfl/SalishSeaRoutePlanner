@@ -389,6 +389,83 @@ def _use_proxy() -> bool:
     return _proxied
 
 
+BUSY_DIR = CACHE_DIR / "busy"   # local only: one file per running plan (mark_busy); the background download yields to them
+BUSY_BEAT_S = 20                 # a plan's file is touched this often ...
+BUSY_STALE_S = 90                # ... and taken as gone when older (the plan ended without removing it)
+BACKGROUND_GAP_S = 3.0           # the background download: at least this long between its requests
+_background = {"on": False, "last": 0.0, "waited": 0.0}
+_bg_lock = threading.Lock()
+
+
+def mark_busy() -> None:
+    """Mark this process as a plan (or another tool someone waits for) while it runs: a file in
+    BUSY_DIR, touched every BUSY_BEAT_S and removed at exit. While one is fresh, the background
+    download (background_mode) asks nothing, so the plan has the servers to itself."""
+    import atexit
+    import os
+    try:
+        BUSY_DIR.mkdir(parents=True, exist_ok=True)
+        f = BUSY_DIR / f"{os.getpid()}.txt"
+        f.write_text(" ".join(sys.argv)[:300], encoding="utf-8")
+    except OSError:
+        return
+
+    def beat():
+        while True:
+            time.sleep(BUSY_BEAT_S)
+            try:
+                os.utime(f)
+            except OSError:
+                return
+
+    threading.Thread(target=beat, daemon=True, name="busy-beat").start()
+
+    def gone():
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    atexit.register(gone)
+
+
+def plans_running() -> int:
+    """How many other processes marked busy (mark_busy) are running now."""
+    import os
+    n = 0
+    try:
+        for f in BUSY_DIR.glob("*.txt"):
+            if f.stem == str(os.getpid()):
+                continue
+            try:
+                if time.time() - f.stat().st_mtime < BUSY_STALE_S:
+                    n += 1
+                else:
+                    f.unlink()                       # left by a plan that ended without removing it
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return n
+
+
+def background_mode() -> None:
+    """This process is the background download: before every request it waits while a plan runs
+    (plans_running), then keeps BACKGROUND_GAP_S since its last request, one request at a time."""
+    _background["on"] = True
+
+
+def _background_wait() -> None:
+    with _bg_lock:                               # one request at a time
+        t0 = time.time()
+        while plans_running():
+            time.sleep(5)
+        _background["waited"] += time.time() - t0
+        gap = _background["last"] + BACKGROUND_GAP_S - time.time()
+        if gap > 0:
+            time.sleep(gap)
+        _background["last"] = time.time()
+
+
 def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2,
                post: bool = False) -> bytes:
     """GET (or form POST) a URL and return the body, on a kept-alive connection to the server.
@@ -413,6 +490,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
     for attempt in range(retries):
         if host in _host_down:
             raise RuntimeError(f"{host} not answering: {_host_down[host]}")
+        if _background["on"]:
+            _background_wait()
         try:
             with slot:
                 if host in _host_down:
@@ -505,6 +584,7 @@ FAMILIES = {
     "enc_clearances.json": (90, None, None),
     "chs_clearances.json": (90, "fetched by python -m tools.chs --clearances (about 15 min; a plan reminds when due)", None),
     "enc_named_waters.json": (365, None, None),
+    "nws_zones.json": (365, None, None),
     "osm_marinas.json": (365, None, None),
     "marinas.json": (365, "rebuilt by python -m tools.marinas --update; each marina's site read again after a year", None),
     "VHF.json": (365, "checked by hand against its sources (the pilots, 33 CFR 161.12); marinas.py --build reminds after a year", None),
@@ -533,6 +613,7 @@ SOURCES = {
     "enc_clearances.json": "NOAA ENC Direct (gis.charttools.noaa.gov): bridges and overhead cables, all scales",
     "chs_clearances.json": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): bridges, overhead cables and pipes of the Canadian charts",
     "enc_named_waters.json": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas",
+    "nws_zones.json": "NWS API (api.weather.gov/zones/marine): outlines of the US marine zones of the Salish Sea, thinned to 100 m",
     "osm_marinas.json": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations",
     "marinas.json": "built by marinas.py from osm_marinas.json, the Coast Pilot and PAC 201 text and the marinas' own web sites",
     "VHF.json": "written by hand from the US Coast Pilot, PAC 201 and 33 CFR 161.12 (ecfr.gov)",

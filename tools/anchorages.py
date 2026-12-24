@@ -403,7 +403,8 @@ def _enc_layer(svc: str, suffix: str) -> int | None:
     return None
 
 
-def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | None = None) -> list[dict]:
+def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | None = None,
+               any_age: bool = False) -> list[dict]:
     from .depth import ENC
     lid = _enc_layer(svc, suffix)
     if lid is None:
@@ -415,7 +416,7 @@ def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | No
              "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
         if offset:
             p["maxAllowableOffset"] = offset
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180, any_age=any_age)
         if "error" in d:
             raise RuntimeError(f"{svc} {suffix}: {d['error']}")
         fs = d.get("features", [])
@@ -423,6 +424,30 @@ def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | No
         start += len(fs)
         if not d.get("exceededTransferLimit") or not fs:
             return out
+
+
+OUTLINE_TILE_DEG = {"Land_Area": 0.25, "Coverage_area": 1.0}   # fixed squares, so every route reuses them
+
+
+def _enc_tiled(svc: str, suffix: str, south: float, west: float, north: float, east: float,
+               offset: float | None = None) -> list[dict]:
+    """The features of a layer meeting the box, asked in fixed squares of OUTLINE_TILE_DEG (aligned on
+    whole multiples), each kept whatever NOAA's chart updates (any_age): a later route through the same
+    water asks nothing. A feature reaching into several squares comes once (by its OBJECTID)."""
+    t = OUTLINE_TILE_DEG.get(suffix, 0.25)
+    out, seen = [], set()
+    for i in range(math.floor(south / t), math.ceil(north / t)):
+        for j in range(math.floor(west / t), math.ceil(east / t)):
+            env = {"xmin": j * t, "ymin": i * t, "xmax": (j + 1) * t, "ymax": (i + 1) * t,
+                   "spatialReference": {"wkid": 4326}}
+            for f in _enc_query(svc, suffix, env, "esriGeometryEnvelope", offset, any_age=True):
+                a = f.get("attributes") or {}
+                k = a.get("OBJECTID") or a.get("objectid") or json.dumps(f.get("geometry"))[:300]
+                if k in seen:
+                    continue
+                seen.add(k)
+                out.append(f)
+    return out
 
 
 def charted_anchorages() -> list[dict]:
@@ -563,7 +588,7 @@ def noaa_coverage(south: float, west: float, north: float, east: float, nr: int,
     cov = Image.new("1", (nc, nr), 0)
     cd = ImageDraw.Draw(cov)
     for svc in scales:
-        for f in _enc_query(svc, "Coverage_area", env, "esriGeometryEnvelope", 0.0002):
+        for f in _enc_tiled(svc, "Coverage_area", south, west, north, east, 0.0002):
             if "no coverage" not in str(f["attributes"].get("CATCOV", "")):
                 chs._draw(cd, f.get("geometry") or {}, lambda lo, la: ((lo - west) / dlon, (north - la) / dlat))
     return np.array(cov, dtype=bool)
@@ -592,7 +617,7 @@ def land_raster(south: float, west: float, north: float, east: float,
     img = Image.new("1", (nc, nr), 0)
     draw = ImageDraw.Draw(img)
     for svc in scales:
-        for f in _enc_query(svc, "Land_Area", env, "esriGeometryEnvelope", 0.0002):
+        for f in _enc_tiled(svc, "Land_Area", south, west, north, east, 0.0002):
             for ring in (f.get("geometry") or {}).get("rings", []):
                 pts = [(x, y) for y, x in (to_cell(la, lo) for lo, la in ring)]
                 if len(pts) > 2:

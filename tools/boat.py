@@ -60,7 +60,7 @@ class Boat:
     light_air_kn: float = 6.0          # fixed speed only: scaled down linearly below this TWS
     min_depth_ft: float = 20.0         # every course line keeps at least this much water (MLLW)
     anchorage_margin_ft: float = 4.0   # anchorage: under the keel at the lowest predicted low water
-    pass_margin_ft: float = 10.0       # narrow pass on its stored line: under the keel at MLLW
+    pass_margin_ft: float = 6.0        # narrow pass (stored line and its channel): under the keel at MLLW
     motor_speed_kn: float = 6.0        # under motor: in a narrow pass where sailing would tack or gybe
     fuel_type: str = ""                # "diesel" or "gasoline": which marinas can refuel her
     notes: str = field(default="", repr=False)

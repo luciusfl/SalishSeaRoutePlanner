@@ -20,14 +20,14 @@ Both are official and machine-readable; neither publishes a request limit (datas
    - permanent and proposed changes, advance notices (they become chart corrections), corrections (an aid back in order), space operations, and the families with no notices for the region (`US_SKIP`);
    - aids reported working again, relit, repaired or renamed (`RESTORED`: on Echo Bay → Desolation Sound, Lund and Major Islet lights), and a lasting change of a light or its structure, "Light changed from …" or "Light changed to …" (`CHANGED`), unless the text says the light is out (`OUT`: unlit, extinguished, inoperative, out of service, off station, missing): on Hoskyn Channel → Calm Channel (2026-12-19) the Whiterock Passage range lights' "Light changed to square tower", which had come through when the test matched only "changed from" at the start of the text;
    - scientific equipment and subsurface moorings;
-   - regattas (the user's decision: three Shilshole Bay regatta notices on Shilshole → Port Townsend);
+   - regattas (the user's decision: three Shilshole Bay regatta notices on Shilshole → Port Townsend) and swim events (`\bSwim`, the user's decision, 2026-12-23: a solo swim Gig Harbor → Browns Point on Sequim Bay → Olympia);
    - notices for large ships, such as Quiet Sound's voluntary slowdown for whales in Admiralty Inlet (`SKIP_TEXT`).
 4. **A light's fault only in the dark:** a light extinguished, unlit, dim or replaced by a buoy matters only when the boat passes it between sunset and sunrise; a missing, damaged or off-station aid matters in daylight too.
 5. **One line per notice**, however many shapes it has, in order of passing time.
 
 ## The line
-At most 140 visible characters (`LINE_MAX`), so it prints on one line of the PDF (about 150 there): passing time, the place linked to the notice's position on DeepZoom, the kind, the text cut at a word, how far off the track, and the source linked:
-"13:42 Admiralty Inlet - PortTownsend: Naval Activity, Military Operations: The Navy will conduct tactical boat… (1.8 nm off; USCG)".
+One item per notice, wrapping over as many lines as it needs: passing time, the place linked to the notice's position on DeepZoom, the kind, the notice's text, whole up to 600 visible characters in all (`LINE_MAX`: 4 printed lines of the PDF, about 150 each; the user, 2026-12-23), longer ones cut at the last full sentence within it, or at a word with "…" when that sentence ends before 60 % of the room (the longest in District 13 run to about 3,000 characters), how far off the track, and the source linked:
+"Thu 08:00 Strait of Juan De Fuca - Sequim Bay: The Pacific Northwest National Laboratory (PNNL) will be deploying a buoy for research activities in Sequim Bay, … The accompanying research vessel may be hailed on VHF-FM channel 16. … (0.5 nm off; USCG)".
 A US title gives the place (before "/General/") and the kind (after it, parentheses and "Miscellaneous" dropped); a discrepancy code is put in words ("DAYMK MISSING/STRUCT DMGD": daymark missing, structure damaged; TRLB: temporarily replaced by a lighted buoy). A Canadian line names the aid, or else the area, and its NAVWARN number. A US line links to the MSI page, as the data gives no address for the single notice.
 
 ## In the plan

@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 
-# Trip plans (PDF email attachments): kept locally, not in git
+# Trip plans (PDF email attachments, and the HTML page when asked for): kept locally, not in git
 plans/
 
 # Local choice of boat (one line: a boat file name in boats/)
@@ -10,6 +10,9 @@ boat.txt
 
 # NOAA ENC query answers (kept until their charts change): local cache only, not in git
 .cache/enc/
+
+# Chart pictures for the map page and the PDF (kept 180 days): local cache only, not in git
+.cache/chartimg/
 
 # SSCOFS tidal current values already fetched (forecast data): local cache only, not in git
 .cache/sscofs/
@@ -40,3 +43,5 @@ boat.txt
 .cache/notices/
 # Run times of the test plans (tools/profiles.py): local only
 .cache/run_times.md
+# Running plans' marks and the overnight download's log (tools/prime.py --overnight): local only
+.cache/busy/

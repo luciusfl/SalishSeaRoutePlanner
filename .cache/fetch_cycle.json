@@ -42,7 +42,7 @@
   },
   "chs_land/": {
    "oldest": "2026-12-17T05:45:24+00:00",
-   "newest": "2026-12-20T07:58:12+00:00",
+   "newest": "2026-12-24T07:28:50+00:00",
    "refresh_days": 365,
    "refresh": "fetched again together by python -m tools.chs --build (about 8 min); a plan notes when it is due",
    "source": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): land and chart coverage of the Canadian charts"
@@ -54,8 +54,8 @@
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
   "chs_stations.json": {
-   "oldest": "2026-12-15T23:37:12+00:00",
-   "newest": "2026-12-15T23:37:12+00:00",
+   "oldest": "2026-12-23T22:55:17+00:00",
+   "newest": "2026-12-23T22:55:18+00:00",
    "refresh_days": 7,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region"
   },
@@ -117,16 +117,22 @@
    "source": "Washington State Parks buoy list (services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys) and moorage rules (parks.wa.gov); BC Parks (bcparks.ca) and Parks Canada (parks.canada.ca) park pages, written by hand"
   },
   "noaa_current_stations.json": {
-   "oldest": "2026-12-15T23:37:11+00:00",
-   "newest": "2026-12-15T23:37:11+00:00",
+   "oldest": "2026-12-23T22:55:57+00:00",
+   "newest": "2026-12-23T22:55:58+00:00",
    "refresh_days": 7,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): current prediction stations"
   },
   "noaa_tide_stations.json": {
-   "oldest": "2026-12-15T23:37:58+00:00",
-   "newest": "2026-12-15T23:37:58+00:00",
+   "oldest": "2026-12-23T22:55:15+00:00",
+   "newest": "2026-12-23T22:55:17+00:00",
    "refresh_days": 7,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): tide prediction stations"
+  },
+  "nws_zones.json": {
+   "oldest": "2026-12-24T06:07:32+00:00",
+   "newest": "2026-12-24T06:07:32+00:00",
+   "refresh_days": 365,
+   "source": "NWS API (api.weather.gov/zones/marine): outlines of the US marine zones of the Salish Sea, thinned to 100 m"
   },
   "osm_marinas.json": {
    "oldest": "2026-12-17T17:55:49+00:00",

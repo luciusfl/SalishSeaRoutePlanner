@@ -13,7 +13,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 ## Vessel
 - The boat is described in its file in boats/: draft, air draft, minimum depth for course lines, anchorage margin, pass margin, length, motor speed, and its speed (a polar spreadsheet next to the file, or `avg_speed_under_sail_no_polar`). Read the active boat file before planning; its notes are part of these instructions. `python -m tools.boat` shows the active boat; `--list`, `--use NAME` (writes boat.txt, local only); every tool takes `--boat NAME`. Now: "boats/Tartan 4100.md" (Chance).
 - New boat: copy "boats/Tartan 4100.md" to boats/<Boat name>.md, change its Value column, then `python -m tools.boat --use "<Boat name>"`.
-- "Draft", "air draft", "minimum depth" below are the boat file's; numbers in brackets are the Tartan 4100's (draft 6 ft, air draft 65 ft, minimum depth 20 ft, anchorage margin 4 ft, pass margin 10 ft).
+- "Draft", "air draft", "minimum depth" below are the boat file's; numbers in brackets are the Tartan 4100's (draft 6 ft, air draft 65 ft, minimum depth 20 ft, anchorage margin 4 ft, pass margin 6 ft).
 
 ## Setup
 - Python 3.13 or newer with requirements.txt. Check with `python -c "import rasterio, numpy, tzdata, openpyxl, PIL, pypdf"`; if that fails, `python -m pip install -r requirements.txt`. All data comes from public web services (no API keys).
@@ -29,7 +29,8 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 |---|---|
 | tools/route.py | The plan: `python -m tools.route --depart "YYYY-MM-DD HH:MM" "lat,lon,Name" ... ` (or `--date` for sunrise). Common options: `--find` (route via pathfinder), `--propose`, `--zone PZZnnn`, `--warn`, `--note`, `--prompt`, `--pdf FILE`, `--map FILE`, `--json FILE`, `--legs`, `--assumptions`, `--motor-sog 2`, `--night-ok`, `--time-overhead PCT`, `--no-depth`, `--no-wind`. Rebuild only the look: `python -m tools.map route.json --pdf plan.pdf -o map.html`. |
 | tools/pathfinder.py | Finds the route on a 75 m grid of the charts keeping the minimum depth; `--build` paints due tiles. |
-| tools/prime.py | Fills the chart caches (setup). |
+| tools/prime.py | Fills the chart caches (setup); `--overnight` downloads the chart outlines and map pictures of the whole region slowly in the background, pausing while a plan runs (`--stop` ends it). |
+| tools/lineeditor.py | Pass lines drawn by hand: `build` makes the editor page (high-resolution chart per pass, click to place waypoints), `check FILE --apply` checks the drawn lines (depth, route through) and writes them into .cache/passes.json. |
 | tools/map.py | PDF and map page from route.py's JSON. |
 | tools/boat.py, polar.py | Active boat; polar speeds. |
 | tools/wind.py, crosscheck.py, ecmarine.py | Wind (HRRR → RRFS → GFS); model vs NWS crosscheck; Environment Canada warnings. |
@@ -46,17 +47,17 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 ## Passage planning: the core rules
 Full text and every exception: instructions/Planning.md.
 - Find the route with `route.py --find` in US waters; give via points to choose a pass or a side of an island. Check the result on the map.
-- Every course line, tack and gybe board included, keeps at least the minimum depth (20 ft) at MLLW. Add waypoints where it doesn't.
+- Every course line, tack and gybe board included, keeps at least the minimum depth (20 ft) at MLLW. Add waypoints where it doesn't. In a narrow pass of .cache/passes.json (its line and 300 m around it): draft + pass margin (12 ft), 50 m from rocks and shoal soundings.
 - Sailing: never below max TWA (150°): gybe at it. Upwind, tack at the beat angle. Speed = polar less wave loss, +1 min per tack or gybe. Motor in the narrow passes, and only where asked otherwise (`--motor-sog 2`).
 - Default: depart after sunrise and arrive before sunset, unless night sailing is fine. When the user asks for a departure time, plan with `--propose`.
 - Air draft: clearance at passage time = charted clearance + (reference high water − tide) − 6 ft must exceed the air draft (65 ft).
 - Anchorage depth: draft + anchorage margin (10 ft) at the day's lowest predicted low water.
 - Minus tides: report the actual depth on legs where the tide is below 0 ft; only those more than 1.0 ft below datum are shown in the notes and in red.
-- Warnings: pass the NWS advisories of every marine zone crossed with `--warn` and each zone with `--zone`. route.py adds the Environment Canada warnings and its own findings. Never repeat a warning as a `--note`.
+- Warnings: pass the NWS advisories of every marine zone crossed with `--warn`. route.py lists the forecast of each NWS zone the track crosses by itself (`--zone` adds one). route.py adds the Environment Canada warnings and its own findings. Never repeat a warning as a `--note`.
 
 ## Report: the essentials
 Full text: instructions/Report.md.
 - Nautical miles for distances (also in replies), feet for depths and clearances, knots for speeds. 24-hour local time with zone; weekday on every time when a passage runs past midnight.
 - Short. Order: boat, prompt (`--prompt` with the user's own words), Depart/ETA line, Warnings, Marine Weather, Notes, Notices to Mariners, Best departure window, Tidal Gates, anchorages, Marinas, Bridge Height; Leg Details only with `--legs`, Assumptions only with `--assumptions`.
 - Notes give what the skipper needs to know, never how the times were worked out.
-- The plan is a PDF at `plans/<From>-<To>-<YYYY-MM-DD>.pdf` (local, not in git). Write the map page with `--map FILE` to the scratch directory and publish it as an artifact. Hand over the PDF's path and the artifact link (no email tool here).
+- The plan is a PDF at `plans/<From>-<To>-<YYYY-MM-DD>.pdf` (local, not in git). Write the map page with `--map FILE` to the scratch directory and publish it as an artifact. Hand over the PDF's path and the artifact link (no email tool here). When asked for the single-page HTML version too, also save the map page as `plans/<From>-<To>-<YYYY-MM-DD>.html` and hand over its path.

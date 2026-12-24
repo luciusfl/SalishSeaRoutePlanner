@@ -27,11 +27,70 @@ from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_D
 from .services import NOAA_CHARTS
 from .tides import datums
 
+_override = threading.local()          # a pass channel's depth for the leg being checked (check_leg)
+
+
 def min_depth_m() -> float:
-    """The boat's minimum depth for course lines (boat file min_depth_ft, e.g. 20 ft = 6.096 m)."""
+    """The boat's minimum depth for course lines (boat file min_depth_ft, e.g. 20 ft = 6.096 m); in a
+    pass's channel, while check_leg checks a leg there, the pass depth (draft + pass margin, 12 ft)."""
+    v = getattr(_override, "m", None)
+    if v is not None:
+        return v
     from . import boat as boat_mod
     return boat_mod.current().min_depth_ft / FT_PER_M
 BUFFER_M = 100
+# In the channel of a pass with a stored line (.cache/passes.json): the line and the water within
+# PASS_CORRIDOR_M of it, the margin from rocks, wrecks, obstructions and shoal soundings is PASS_BUFFER_M
+# and the minimum depth the boat's pass depth (draft + pass margin: 12 ft for the Tartan 4100), for the
+# path finder's grid and for the leg check alike (the user, 2026-12-23: in the narrow passes a skipper
+# goes closer on purpose, near slack, on the chart). The stored line's own legs were checked at
+# 30 m (15 m on a shallow pass) when they were written.
+PASS_BUFFER_M = 50
+PASS_CORRIDOR_M = 300
+PASSES_FILE = CACHE_DIR / "passes.json"   # the stored lines (lineeditor.py points it at a trial copy)
+_corridors = None
+
+
+def pass_corridors() -> list[tuple[str, list, tuple]]:
+    """[(pass name, line points, (south, west, north, east) of the channel)] of every stored line."""
+    global _corridors
+    if _corridors is None:
+        import json
+        try:
+            passes = json.loads(PASSES_FILE.read_text(encoding="utf-8"))["passes"]
+        except (OSError, ValueError, KeyError):
+            passes = []
+        _corridors = []
+        for p in passes:
+            pts = p.get("line") or []
+            if len(pts) < 2:
+                continue
+            pad = PASS_CORRIDOR_M / 111_320.0
+            padx = pad / math.cos(math.radians(pts[0][0]))
+            _corridors.append((p["name"], pts, (min(a for a, _ in pts) - pad, min(b for _, b in pts) - padx,
+                                                max(a for a, _ in pts) + pad, max(b for _, b in pts) + padx)))
+    return _corridors
+
+
+def _off_line_m(lat, lon, pts) -> float:
+    """Distance (m) from a point to a polyline, on a local flat projection."""
+    k = math.cos(math.radians(lat))
+    best = float("inf")
+    for (a1, b1), (a2, b2) in zip(pts, pts[1:]):
+        x1, y1, x2, y2 = (b1 - lon) * k, a1 - lat, (b2 - lon) * k, a2 - lat
+        dx, dy = x2 - x1, y2 - y1
+        t = max(0.0, min(1.0, -(x1 * dx + y1 * dy) / (dx * dx + dy * dy or 1e-18)))
+        best = min(best, math.hypot(x1 + t * dx, y1 + t * dy) * 111_320.0)
+    return best
+
+
+def in_pass_channel(lat1, lon1, lat2=None, lon2=None) -> str | None:
+    """The pass whose channel holds the point, or the whole leg (every 50 m of it), else None."""
+    pts = [(lat1, lon1)] if lat2 is None else points_along(lat1, lon1, lat2, lon2, 50)
+    for name, line, (s, w, n, e) in pass_corridors():
+        if all(s <= a <= n and w <= b <= e and _off_line_m(a, b, line) <= PASS_CORRIDOR_M for a, b in pts):
+            return name
+    return None
 GRID_STEP_M = 25
 
 ENC = "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect"
@@ -944,7 +1003,20 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, source: str = "ncei") -> Non
         r.reasons.append(f"grid ({best[2]}) {best[0]:.1f} ft MLLW at {best[1][0]:.5f}, {best[1][1]:.5f}")
 
 
-def check_leg(lat1, lon1, lat2, lon2, grid: str = "ncei", buffer_m: float = BUFFER_M) -> LegCheck:
+def check_leg(lat1, lon1, lat2, lon2, grid: str = "ncei", buffer_m: float | None = None) -> LegCheck:
+    if buffer_m is None:                         # 100 m; in a pass's channel 50 m, and the pass depth
+        if in_pass_channel(lat1, lon1, lat2, lon2):
+            from . import boat as boat_mod
+            pass_m = boat_mod.current().pass_depth_ft / FT_PER_M
+            if pass_m < min_depth_m():
+                _override.m = pass_m
+                try:
+                    return check_leg(lat1, lon1, lat2, lon2, grid, PASS_BUFFER_M)
+                finally:
+                    _override.m = None
+            buffer_m = PASS_BUFFER_M
+        else:
+            buffer_m = BUFFER_M
     r = chart_check(lat1, lon1, lat2, lon2, buffer_m)
     if r.status == "UNDECIDED":
         grid_check(r, lat1, lon1, lat2, lon2, grid)

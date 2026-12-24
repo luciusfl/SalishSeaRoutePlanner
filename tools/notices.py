@@ -10,7 +10,7 @@ The filter (the user's rule, 2026-12-19: only what matters, or the skipper skips
   1. its point, line or area within NEAR_NM of the track;
   2. in force when the boat passes (begin and end dates, a NAVWARN's valid_until);
   3. a kind that changes how the passage is sailed: not permanent or proposed changes, corrections
-     (an aid back in order), advance notices, scientific equipment, regattas, notices for large ships
+     (an aid back in order), advance notices, scientific equipment, regattas, swim events, notices for large ships
      (Quiet Sound's voluntary slowdown), space operations;
   4. a light's fault only when the boat passes it in the dark;
   5. one line per notice.
@@ -35,15 +35,15 @@ US_FILE = "https://www.navcen.uscg.gov/sites/default/files/msi/{}.geojson"
 CA_WFS = "https://e-nav.ccg-gcc.gc.ca/geoserver/nis/nw_en/ows"
 US_SKIP = {"lightList", "buoys", "change", "changeProp", "changeAdvNot", "discFedAidCor", "discPriAidCor",
            "tmpChangeCor", "spaceOps", "tessAdv"}
-SKIP_TEXT = re.compile(r"Regatta|\(Race\)|Voluntary Slowdown|Quiet Sound|scientific|subsurface (mooring|instrument)", re.I)
+SKIP_TEXT = re.compile(r"Regatta|\(Race\)|\bSwim(s|mers?|ming)?\b|Voluntary Slowdown|Quiet Sound|scientific|subsurface (mooring|instrument)", re.I)
 RESTORED = re.compile(r"operating properly|restored|re-established|returned to (its )?(advertised|charted) position|"
                       r"has been fitted|new name|renamed|relit|repaired", re.I)
 CHANGED = re.compile(r"\bLight changed (from|to)\b", re.I)      # a lasting change of the light or its structure
 OUT = re.compile(r"unlit|extinguished|inoperative|out of service|not operating|off station|missing", re.I)   # ... unless it is out
 CA_SKIP_CAT = re.compile(r"Scientific", re.I)
 LIGHT_FAULT = re.compile(r"EXT|UNLIT|TRLB|\bOUT\b|DIM|Light Unlit|unlit|extinguished", re.I)
+LINE_MAX = 600                # visible characters an item: 4 printed lines of the PDF (about 150 each; the user, 2026-12-23)
 NOT_LIGHT_ONLY = re.compile(r"MISSING|OFF STA|DMGD|STRUCT|off position|missing|damaged", re.I)
-LINE_MAX = 140                # visible characters a line: one printed line of the PDF (about 150 there)
 
 
 def _kept(name: str, url: str, params: dict | None = None) -> bytes:
@@ -152,7 +152,7 @@ def _dark(lat, lon, t) -> bool:
 
 
 CODES = {"EXT": "extinguished", "TRLB": "temporarily replaced by a lighted buoy", "TRUB": "temporarily replaced by an unlighted buoy",
-         "DIM": "dim", "MISSING": "missing", "OFF STA": "off station", "DMGD": "damaged", "STRUCT": "structure",
+         "DIM": "dim", "MISSING": "missing", "OFF STA": "off station", "DMGD": "damaged", "DEST": "destroyed", "STRUCT": "structure",
          "DAYMK": "daymark", "IMCH": "improper characteristic", "UNLIT": "unlit", "SINKING": "sinking", "ADRIFT": "adrift"}
 
 
@@ -163,7 +163,8 @@ def _plain(code: str) -> str:
 
 
 def _line(it, pt) -> str:
-    """One line: passing time, the notice's place (linked to its position), what it is, how far off, the source."""
+    """One item: passing time, the notice's place (linked to its position), what it is, its text, whole up to
+    4 printed lines (LINE_MAX), cut there at a sentence or a word (the user, 2026-12-23), how far off, the source."""
     t = pt[2]
     lon, lat = next(_coords(it["geom"]["coordinates"]))[:2]
     if it["src"] == "US" and "/General/" in it["title"]:
@@ -178,10 +179,11 @@ def _line(it, pt) -> str:
     kind = re.sub(r"\s*\([^)]*\)", "", kind).replace("Miscellaneous", "").strip(" ,")
     body = f"{kind}: {text}" if kind else text
     who = "USCG" if it["src"] == "US" else f"CCG {it['id']}"
-    tail = f" ({it['d']:.1f} nm off; {who})"
-    room = LINE_MAX - len(f"{clock(t)} {place.strip()}: ") - len(tail)
-    if len(body) > room:
-        body = body[:max(20, room) - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    room = LINE_MAX - len(f"{clock(t)} {place.strip()}: ") - len(f" ({it['d']:.1f} nm off; {who})")
+    if len(body) > room:                       # over 4 lines: cut at the last full sentence, else at a word
+        cut = body[:room - 1]
+        end = max(cut.rfind(". "), cut.rfind("; "))
+        body = cut[:end + 1] if end > room * 0.6 else cut.rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return (f"{clock(t)} [{place.strip()}]({position_link(lat, lon, place.strip()[:40] or 'notice')}): {body} "
             f"({it['d']:.1f} nm off; [{who}]({it['link']}))")
 

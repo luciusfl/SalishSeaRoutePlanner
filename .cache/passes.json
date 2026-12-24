@@ -1,5 +1,5 @@
 {
- "about": "The passes of the Salish Sea, written by hand: the tidal gates (gate: the current station and the radius within which the track passes through it, tools/gates.py), the pass's water where a pass has no station or a least depth (areas: polygons, Esri rings of [lon, lat]; a track step within 150 m is in the pass), the line through a narrow channel (line: waypoints [lat, lon] in order, with line_source, and line_depth_ft: the least depth at MLLW it was checked to keep; the path finder opens a line for a boat whose draft + pass margin, 16 ft for the Tartan 4100, is no more than that, and always where the pass has a least_depth_ft, whose tide route.py checks), the least charted depth (least_depth_ft above datum; route.py warns when it plus the tide at passing is under draft + anchorage margin), and the pilots' cautions, quoted, each with when it applies: always, strong (the station's current at passing 2 kn or more), ebb or flood (that current at 1 kn or more; at a CHS station, which names no phase, as strong). A pass the route goes through with a caution that applies gets one warning in the plan. The quotes are checked by python -m tools.anchorages --build.",
+ "about": "The passes of the Salish Sea, written by hand: the tidal gates (gate: the current station and the radius within which the track passes through it, tools/gates.py), the pass's water where a pass has no station or a least depth (areas: polygons, Esri rings of [lon, lat]; a track step within 150 m is in the pass), the line through a narrow channel (line: waypoints [lat, lon] in order, with line_source, and line_depth_ft: the least depth at MLLW it was checked to keep; the path finder opens a line for a boat whose draft + pass margin, 12 ft for the Tartan 4100, is no more than that, and keeps 50 m from hazards and that depth in the channel within 300 m of it, and always where the pass has a least_depth_ft, whose tide route.py checks), the least charted depth (least_depth_ft above datum; route.py warns when it plus the tide at passing is under draft + anchorage margin), and the pilots' cautions, quoted, each with when it applies: always, strong (the station's current at passing 2 kn or more), ebb or flood (that current at 1 kn or more; at a CHS station, which names no phase, as strong). A pass the route goes through with a caution that applies gets one warning in the plan. The quotes are checked by python -m tools.anchorages --build. hand_drawn: true where the line was drawn or corrected by the skipper in the pass line editor (tools/lineeditor.py). margin_exempt: true where the skipper accepted the line though its check (its depth, 30 m from hazards, 15 m on a shallow pass, and the route through it) found something, kept in line_exception {accepted, findings, least_ft}: the margins are waived, not the depth. route.py still checks the tide at passing on the shallowest depth found and warns with the findings whenever a plan takes the pass; and a line opens only for a boat whose pass depth it keeps.",
  "checked": "2026-12-17",
  "passes": [
   {
@@ -96,52 +96,33 @@
    ],
    "line": [
     [
-     47.735,
-     -122.53
-    ],
-    [
-     47.7232,
-     -122.5497
-    ],
-    [
-     47.7225,
-     -122.5521
-    ],
-    [
-     47.7225,
-     -122.5528
-    ],
-    [
-     47.723,
-     -122.5535
+     47.7248,
+     -122.54996
     ],
     [
      47.723,
      -122.5542
     ],
     [
-     47.7194,
-     -122.5579
-    ],
-    [
      47.7189,
      -122.5586
     ],
     [
-     47.7169,
-     -122.5599
+     47.71616,
+     -122.56111
     ],
     [
      47.7113,
      -122.5671
     ],
     [
-     47.68,
-     -122.58
+     47.70725,
+     -122.56954
     ]
    ],
-   "line_depth_ft": 19.7,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS but one leg in an 18–30 ft charted band, 19.7 ft on the BlueTopo grid at 47.7226, -122.5530). 4.1 nm, in order from one end to the other."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 1.34 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 18.7 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Rich Passage",
@@ -182,20 +163,8 @@
    },
    "line": [
     [
-     47.555,
-     -122.635
-    ],
-    [
-     47.5559,
-     -122.628
-    ],
-    [
-     47.5604,
-     -122.6222
-    ],
-    [
-     47.5698,
-     -122.6212
+     47.56696,
+     -122.61951
     ],
     [
      47.5768,
@@ -206,20 +175,20 @@
      -122.6273
     ],
     [
-     47.5811,
-     -122.6399
+     47.58086,
+     -122.63824
     ],
     [
-     47.5831,
-     -122.6474
+     47.58282,
+     -122.64695
     ],
     [
-     47.5871,
-     -122.6518
+     47.58772,
+     -122.65279
     ],
     [
-     47.5936,
-     -122.6607
+     47.59403,
+     -122.66033
     ],
     [
      47.5965,
@@ -230,20 +199,12 @@
      -122.66
     ],
     [
-     47.6049,
-     -122.6654
-    ],
-    [
-     47.6055,
-     -122.6671
-    ],
-    [
-     47.605,
-     -122.675
+     47.60365,
+     -122.66357
     ]
    ],
    "line_depth_ft": 17.7,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 15 ft at MLLW; every leg checked again by tools/depth.py at 16 ft (draft + pass margin) on 2026-12-18: all PASS, least charted band 5.4 m (17.7 ft); the leg through the narrows west of the Warren Avenue bridge crosses a 12–18 ft band, 20.1 ft on the BlueTopo grid. 4.7 nm, from Sinclair Inlet (Bremerton) to Dyes Inlet.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 10 points, 3.12 nm; every leg checked by tools/depth.py at 17.7 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 21.1 ft on the depth grid; the path finder routes through it.",
    "cautions": [
     {
      "when": "strong",
@@ -256,7 +217,8 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "hand_drawn": true
   },
   {
    "name": "Tacoma Narrows",
@@ -310,64 +272,29 @@
    ],
    "line": [
     [
-     47.2844,
-     -122.6001
+     47.28408,
+     -122.60126
     ],
     [
-     47.2776,
-     -122.596
+     47.27857,
+     -122.59517
     ],
     [
-     47.2743,
-     -122.5964
+     47.27274,
+     -122.59599
     ],
     [
-     47.2709,
-     -122.5987
+     47.27009,
+     -122.59893
     ],
     [
-     47.2698,
-     -122.6018
-    ],
-    [
-     47.268,
-     -122.6141
-    ],
-    [
-     47.2767,
-     -122.6437
-    ],
-    [
-     47.2812,
-     -122.6682
-    ],
-    [
-     47.2808,
-     -122.6688
-    ],
-    [
-     47.2772,
-     -122.6722
-    ],
-    [
-     47.2727,
-     -122.6736
-    ],
-    [
-     47.2709,
-     -122.6733
-    ],
-    [
-     47.2702,
-     -122.6726
-    ],
-    [
-     47.26,
-     -122.66
+     47.26632,
+     -122.6055
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 5.4 nm, in order from one end to the other."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.31 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 31.8 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Balch Passage",
@@ -678,8 +605,8 @@
    ],
    "line": [
     [
-     47.2017,
-     -122.9234
+     47.20365,
+     -122.93229
     ],
     [
      47.2044,
@@ -690,16 +617,32 @@
      -122.9424
     ],
     [
-     47.202,
-     -122.9526
+     47.2064,
+     -122.94519
     ],
     [
-     47.202,
-     -122.9601
+     47.20466,
+     -122.94753
     ],
     [
-     47.2033,
-     -122.9632
+     47.20386,
+     -122.94861
+    ],
+    [
+     47.20207,
+     -122.94924
+    ],
+    [
+     47.20152,
+     -122.95253
+    ],
+    [
+     47.20207,
+     -122.96013
+    ],
+    [
+     47.20341,
+     -122.96283
     ],
     [
      47.2024,
@@ -742,12 +685,12 @@
      -123.0125
     ],
     [
-     47.206,
-     -123.0207
+     47.20648,
+     -123.01661
     ],
     [
-     47.2056,
-     -123.0234
+     47.20566,
+     -123.02434
     ],
     [
      47.2071,
@@ -762,19 +705,19 @@
      -123.053
     ],
     [
-     47.204,
-     -123.0608
+     47.20353,
+     -123.05951
     ],
     [
      47.204,
      -123.0632
     ],
     [
-     47.2152,
-     -123.0836
+     47.21089,
+     -123.07418
     ]
    ],
-   "line_source": "2026-12-18: the path finder at 25 m cells, 30 m from charted rocks and soundings, keeping 6 ft (none at 8 ft), from Squaxin Passage off the mouth up the marked channel past the Libby Point and Church Point lights to Oakland Bay off Shelton, 7.3 nm, 24 waypoints; every leg checked at 6 ft with a 30 m buffer, all PASS (the bar in a 6–12 ft band, BlueTopo 8.5–17.3 ft; the inlet in 12–18 ft bands). Drawn on the NOAA chart: it keeps to the channel. Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 28 points, 6.54 nm, and accepted by the skipper as an exception: the check at 8 ft, 15 m from hazards, found: FAIL: sounding 7 ft within 15 m (harbour chart).",
    "cautions": [
     {
      "when": "always",
@@ -809,7 +752,23 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 8,
+      "what": "FAIL: sounding 7 ft within 15 m (harbour chart)",
+      "at": [
+       47.2018,
+       -122.95633
+      ]
+     }
+    ],
+    "least_ft": 7.0
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Gig Harbor entrance",
@@ -932,20 +891,16 @@
    ],
    "line": [
     [
-     47.32473,
-     -122.572
+     47.32504,
+     -122.57381
     ],
     [
-     47.32555,
-     -122.574
+     47.32567,
+     -122.57489
     ],
     [
-     47.32582,
-     -122.5748
-    ],
-    [
-     47.32615,
-     -122.57545
+     47.3262,
+     -122.57556
     ],
     [
      47.32676,
@@ -960,31 +915,31 @@
      -122.5757
     ],
     [
-     47.32893,
-     -122.5765
+     47.32911,
+     -122.5764
     ],
     [
-     47.32981,
-     -122.5771
+     47.33012,
+     -122.57721
     ],
     [
-     47.33082,
-     -122.5777
+     47.33098,
+     -122.5778
     ],
     [
-     47.3328,
-     -122.5807
+     47.33294,
+     -122.57994
     ],
     [
-     47.3347,
-     -122.5835
+     47.33481,
+     -122.58299
     ],
     [
      47.3359,
      -122.5856
     ]
    ],
-   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart after the Coast Pilot's directions (¶449), from Colvos Passage off the sandspit light through the entrance (less than 100 yd wide) and past the short spit from the west shore, just south of midchannel into the basin, 0.91 nm, 13 waypoints; every leg checked at 7 ft with a 25 m buffer, all PASS (the path finder at 25 m cells finds no way, the entrance being narrower than its 30 m buffer). Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 12 points, 0.85 nm, and accepted by the skipper as an exception: the check at 8 ft, 15 m from hazards, found: FAIL: sounding 8 ft within 15 m (harbour chart).",
    "cautions": [
     {
      "when": "always",
@@ -1008,7 +963,23 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "FAIL: sounding 8 ft within 15 m (harbour chart)",
+      "at": [
+       47.32594,
+       -122.57522
+      ]
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Pleasant Harbor entrance",
@@ -1083,35 +1054,31 @@
    ],
    "line": [
     [
-     47.66591,
-     -122.90365
-    ],
-    [
-     47.66555,
-     -122.90689
+     47.66646,
+     -122.90515
     ],
     [
      47.66518,
      -122.90905
     ],
     [
-     47.66449,
-     -122.91089
+     47.66444,
+     -122.91083
     ],
     [
-     47.66418,
-     -122.91162
+     47.664,
+     -122.9118
     ],
     [
      47.66336,
      -122.91284
     ],
     [
-     47.663,
-     -122.915
+     47.66241,
+     -122.91454
     ]
    ],
-   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart, from Hood Canal off the harbour down the middle of the marked entrance channel and through the gap between the drying banks into the basin, 0.50 nm, 7 waypoints; every leg checked at 5 ft with a 15 m buffer, all PASS (the entrance leg decided by NCEI, least 6.1 ft). The path finder at 25 m cells finds no way even at 4 ft, the gap being too narrow for its buffer. Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 6 points, 0.45 nm, and accepted by the skipper as an exception: the check at 6 ft, 15 m from hazards, found: the route cannot reach the stored line's far end.",
    "cautions": [
     {
      "when": "always",
@@ -1124,7 +1091,20 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Deception Pass",
@@ -1191,36 +1171,21 @@
    ],
    "line": [
     [
-     48.406,
-     -122.69
-    ],
-    [
-     48.4113,
-     -122.6722
-    ],
-    [
-     48.4111,
-     -122.6631
-    ],
-    [
-     48.4088,
-     -122.6593
-    ],
-    [
-     48.407,
-     -122.6566
+     48.40616,
+     -122.64992
     ],
     [
      48.4057,
      -122.6338
     ],
     [
-     48.4055,
-     -122.6205
+     48.40619,
+     -122.62581
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 2.9 nm, in order from one end to the other."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.96 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 44.6 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Deception Island south passage",
@@ -1271,23 +1236,23 @@
    ],
    "line": [
     [
-     48.4035,
-     -122.68
+     48.40386,
+     -122.66948
     ],
     [
-     48.404,
-     -122.672
+     48.40386,
+     -122.66319
     ],
     [
-     48.404,
-     -122.658
+     48.40382,
+     -122.65759
     ],
     [
-     48.4066,
-     -122.65
+     48.40628,
+     -122.64976
     ]
    ],
-   "line_source": "2026-12-19: drawn by hand on the NOAA harbour chart, from the open water west of Deception Island along 48°24.24′N, midway between the shoal south of the island and the foul ground off West Point, then northeast to the Deception Pass line inside the pass (48.4066, −122.6500, between Lighthouse Point and Gun Point; redrawn the same day from the line's point off Lighthouse Point, at the user's request, to go straight), 1.2 nm, 4 waypoints; every leg checked at 20 ft with a 30 m buffer, all PASS (NCEI least 22.0 ft); at the 100 m buffer of open water the middle leg fails on the 17 ft sounding. Opened for every boat as a shallow pass, with the tide checked at passing.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.82 nm; every leg checked by tools/depth.py at 15 ft, 15 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
    "cautions": [
     {
      "when": "always",
@@ -1300,7 +1265,8 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "hand_drawn": true
   },
   {
    "name": "Rosario Strait",
@@ -1538,40 +1504,29 @@
    },
    "line": [
     [
-     48.593,
-     -122.96
+     48.59546,
+     -122.97135
     ],
     [
-     48.5961,
-     -122.9652
+     48.59408,
+     -122.97361
     ],
     [
-     48.5961,
-     -122.971
+     48.59367,
+     -122.98057
     ],
     [
-     48.5937,
-     -122.9747
+     48.59265,
+     -122.98815
     ],
     [
-     48.5923,
-     -122.9917
-    ],
-    [
-     48.5908,
-     -123.0047
-    ],
-    [
-     48.5934,
-     -123.0088
-    ],
-    [
-     48.601,
-     -123.01
+     48.59032,
+     -122.99605
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 2.6 nm, in order from one end to the other."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.05 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Spring Passage",
@@ -1778,72 +1733,37 @@
    ],
    "line": [
     [
-     49.122,
-     -123.74
+     49.12654,
+     -123.72064
     ],
     [
-     49.1232,
-     -123.7254
+     49.12848,
+     -123.71691
     ],
     [
-     49.1282,
-     -123.7179
+     49.12882,
+     -123.70976
     ],
     [
-     49.1297,
-     -123.7104
+     49.12817,
+     -123.70582
     ],
     [
-     49.1288,
-     -123.7046
+     49.12922,
+     -123.70156
     ],
     [
-     49.1288,
-     -123.7033
+     49.12817,
+     -123.68847
     ],
     [
-     49.1291,
-     -123.7029
-    ],
-    [
-     49.1291,
-     -123.7009
-    ],
-    [
-     49.1293,
-     -123.7002
-    ],
-    [
-     49.1282,
-     -123.6886
-    ],
-    [
-     49.1232,
-     -123.6808
-    ],
-    [
-     49.1232,
-     -123.6794
-    ],
-    [
-     49.1239,
-     -123.6784
-    ],
-    [
-     49.1241,
-     -123.6777
-    ],
-    [
-     49.125,
-     -123.6764
-    ],
-    [
-     49.1264,
-     -123.6764
+     49.12338,
+     -123.68124
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum, failed legs split and the points within 10 m of a straight line dropped; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; four legs in the chart's 5–10 m band settled by NONNA, least 23 ft). 2.9 nm, from Pylades Channel east through the passage to the 10 m water off the east entrance."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 7 points, 1.73 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Dodd Narrows",
@@ -1899,36 +1819,41 @@
    ],
    "line": [
     [
-     49.143,
-     -123.83
+     49.13759,
+     -123.81894
     ],
     [
-     49.1358,
-     -123.8176
+     49.13632,
+     -123.81792
     ],
     [
-     49.1347,
-     -123.8172
+     49.13474,
+     -123.81718
     ],
     [
-     49.1327,
-     -123.8142
+     49.13081,
+     -123.81072
     ],
     [
-     49.1284,
-     -123.807
-    ],
-    [
-     49.1243,
-     -123.8043
-    ],
-    [
-     49.1239,
-     -123.8047
+     49.12787,
+     -123.80394
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS, every depth area crossed 10 m or more, so NONNA was not needed). 1.6 nm, from Northumberland Channel south to Stuart Channel."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 5 points, 0.85 nm, and accepted by the skipper as an exception: the check at 20 ft, 30 m from hazards, found: the route cannot reach the stored line's far end.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "First Narrows",
@@ -3422,8 +3347,8 @@
    ],
    "line": [
     [
-     48.36117,
-     -122.55661
+     48.36122,
+     -122.55639
     ],
     [
      48.3616,
@@ -3538,19 +3463,16 @@
      -122.55118
     ],
     [
-     48.50929,
-     -122.55343
+     48.50915,
+     -122.55321
     ],
     [
-     48.5118,
-     -122.55246
-    ],
-    [
-     48.5134,
-     -122.55086
+     48.51338,
+     -122.55463
     ]
    ],
-   "line_source": "South to north. Within the three dredged areas (NOAA ENC, harbour scale) their middle: the line farthest from both edges, straightened so that each leg keeps to the middle 40 % of the dredged width (computed 2026-12-17 on a 5 m grid). The ends set by hand on the NOAA chart, where the stored areas stop short of the charted channel: south, down the middle of the dredged band to its west end and out on the 252° range line between daybeacon 1 and buoy 2 into deep water; north, out of the jetties between daybeacons 8 and 9, then down the middle of the marked channel through Padilla Bay (between daybeacons 6 and 7, past 4, between 2 and 3) into the deep water north of it (the 20 ft water beside the channel is cut off by shoals). Checked on the NOAA chart. Waypoints for a route through the channel."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 31 points, 11.24 nm; every leg checked by tools/depth.py at 8.5 ft, 15 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 12.4 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Port Townsend Canal",
@@ -3949,31 +3871,15 @@
    ],
    "line": [
     [
-     48.038,
-     -122.739
+     48.03576,
+     -122.73587
     ],
     [
-     48.0366,
-     -122.7369
-    ],
-    [
-     48.035755,
-     -122.735872
-    ],
-    [
-     48.023618,
-     -122.723878
-    ],
-    [
-     48.0225,
-     -122.7228
-    ],
-    [
-     48.02,
-     -122.7215
+     48.02362,
+     -122.72388
     ]
    ],
-   "line_source": "North to south. Through the canal the middle of the dredged areas (NOAA ENC, harbour scale; computed 2026-12-18 on a 1 m grid: a straight cut of 1.64 km on 146°, 24–26 m wide, every cross-section within 0.5 m of the line), from light 4 at the north end to light 5 at the south end; out at each end on the canal's axis into water of 30 ft and more: north into Port Townsend Bay, south into Oak Bay. Checked by tools/depth.py at 16 ft with 30 m from charted rocks and soundings: the approach legs PASS (the north one in a 12–18 ft band, 17.3 ft on the BlueTopo grid), the canal leg FAIL by depth only (dredged 11.8 ft, 10.6 ft on the grid), as it is a shallow pass whose tide route.py checks at passing. Under the fixed highway bridge (58 ft, Coast Pilot 8 ¶67): the path finder opens the line only for a boat that clears it. Waypoints for a route through the canal.",
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 2 points, 0.87 nm, and accepted by the skipper as an exception: the check at 10.6 ft, 15 m from hazards, found: the route goes round (15.32 nm), not through the drawn line: an end is too far in.",
    "cautions": [
     {
      "when": "always",
@@ -3986,7 +3892,20 @@
       "edition": "13 DEC 2026"
      }
     }
-   ]
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (15.32 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Pole Pass",
@@ -4196,48 +4115,37 @@
    ],
    "line": [
     [
-     48.603,
-     -123.001
+     48.59132,
+     -122.99432
     ],
     [
-     48.5993,
-     -123.0088
-    ],
-    [
-     48.5955,
-     -123.0094
-    ],
-    [
-     48.5934,
-     -123.0088
-    ],
-    [
-     48.5908,
-     -123.0047
+     48.59216,
+     -122.99133
     ],
     [
      48.5925,
-     -122.988
+     -122.98794
     ],
     [
-     48.5932,
-     -122.9863
-    ],
-    [
-     48.5975,
-     -122.9819
-    ],
-    [
-     48.5975,
-     -122.9805
-    ],
-    [
-     48.5988,
-     -122.9792
+     48.59319,
+     -122.98507
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 2.2 nm, in order from one end to the other."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 4 points, 0.39 nm, and accepted by the skipper as an exception: the check at 20 ft, 30 m from hazards, found: the route goes round (2.29 nm), not through the drawn line: an end is too far in.",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (2.29 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Mosquito Pass",
@@ -4791,219 +4699,147 @@
    ],
    "line": [
     [
-     48.577,
-     -123.185
+     48.57816,
+     -123.17574
     ],
     [
-     48.5876,
-     -123.2037
+     48.58149,
+     -123.17272
     ],
     [
-     48.597,
-     -123.2044
+     48.58412,
+     -123.17195
     ],
     [
-     48.6071,
-     -123.1983
+     48.59119,
+     -123.176
     ],
     [
-     48.6242,
-     -123.1826
+     48.59499,
+     -123.17494
     ],
     [
-     48.6235,
-     -123.1775
+     48.5982,
+     -123.17121
     ],
     [
-     48.6193,
-     -123.1718
+     48.59996,
+     -123.16679
     ],
     [
-     48.6152,
-     -123.1728
+     48.6014,
+     -123.16704
     ],
     [
-     48.6092,
-     -123.1622
+     48.60654,
+     -123.1691
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 4.7 nm, in order from one end to the other."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.93 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: obstruction within 30 m, depth unknown (harbour chart).",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 7,
+      "what": "FAIL: obstruction within 30 m, depth unknown (harbour chart)",
+      "at": [
+       48.60068,
+       -123.16692
+      ]
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Johns Pass",
    "line": [
     [
-     48.6696,
-     -123.1758
+     48.66406,
+     -123.16148
     ],
     [
-     48.6628,
-     -123.1769
+     48.66828,
+     -123.16506
     ],
     [
-     48.6617,
-     -123.1748
+     48.67059,
+     -123.16571
     ],
     [
-     48.6615,
-     -123.1636
-    ],
-    [
-     48.6644,
-     -123.1619
-    ],
-    [
-     48.6689,
-     -123.1653
-    ],
-    [
-     48.6709,
-     -123.1653
-    ],
-    [
-     48.6714,
-     -123.1643
-    ],
-    [
-     48.6732,
-     -123.1615
-    ],
-    [
-     48.6736,
-     -123.1578
-    ],
-    [
-     48.6727,
-     -123.1541
-    ],
-    [
-     48.67,
-     -123.15
+     48.67364,
+     -123.16085
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-17): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m: all PASS). 2.3 nm, in order from one end to the other."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.7 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Hope Island passage (Skagit Bay)",
    "line": [
     [
-     48.39,
-     -122.581
+     48.39229,
+     -122.57964
     ],
     [
-     48.3967,
-     -122.58
-    ],
-    [
-     48.4001,
-     -122.5804
-    ],
-    [
-     48.404,
-     -122.583
+     48.39851,
+     -122.58074
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS, charted 30 ft and more (harbour chart). 0.9 nm, south to north, between Hope Island and Whidbey Island past light 16: the way from Skagit Bay to the Hope Island and Skagit Island park buoys, closed at 75 m cells by the rocks along both shores. Checked on the NOAA chart."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 2 points, 0.38 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 32.5 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Liberty Bay entrance (Keyport)",
    "line": [
     [
-     47.7091,
-     -122.6168
+     47.70698,
+     -122.61851
     ],
     [
-     47.7068,
-     -122.621
+     47.70614,
+     -122.62664
     ],
     [
-     47.7062,
-     -122.6245
+     47.70861,
+     -122.63277
     ],
     [
-     47.7066,
-     -122.628
-    ],
-    [
-     47.7077,
-     -122.632
-    ],
-    [
-     47.7096,
-     -122.6335
-    ],
-    [
-     47.7143,
-     -122.6338
-    ],
-    [
-     47.7183,
-     -122.638
-    ],
-    [
-     47.7225,
-     -122.6385
-    ],
-    [
-     47.7228,
-     -122.6413
+     47.71294,
+     -122.63369
     ]
    ],
    "line_depth_ft": 17.7,
-   "line_source": "Set by hand on the NOAA harbour chart (2026-12-18): from Port Orchard south of light 2 at Keyport, close under the Keyport shore through the bend, then up the middle of the deep water of Liberty Bay to east of the wreck off the Poulsbo mooring buoys and round it to the west, into the last 20 ft water off the marina. Every leg checked by tools/depth.py at 16 ft (draft + pass margin), 30 m from soundings, rocks, wrecks and obstructions: all PASS, least charted band 5.4 m (17.7 ft). East to west. The last 0.6 nm to the Port of Poulsbo floats is 10–14 ft at MLLW (marina approach, on the chart)."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.88 nm; every leg checked by tools/depth.py at 17.7 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
-   "name": "Port Washington Narrows, east approach",
-   "line": [
-    [
-     47.5602,
-     -122.6096
-    ],
-    [
-     47.5602,
-     -122.6178
-    ],
-    [
-     47.5629,
-     -122.6219
-    ]
-   ],
-   "line_depth_ft": 17.7,
-   "line_source": "From Port Orchard past Point Herron to the Port Washington Narrows line below the Manette Bridge, which it joins (2026-12-18): the path finder's waypoints, every leg checked by tools/depth.py at 16 ft (draft + pass margin), 30 m from soundings, rocks, wrecks and obstructions: all PASS, least charted band 5.4 m (17.7 ft). East to north."
+   "name": "Port Washington Narrows, east approach"
   },
   {
    "name": "Phinney Bay entrance",
    "line": [
     [
-     47.5936,
-     -122.6607
+     47.59056,
+     -122.65727
     ],
     [
-     47.59228,
-     -122.65886
+     47.589,
+     -122.66031
     ],
     [
-     47.59032,
-     -122.65834
-    ],
-    [
-     47.5885,
-     -122.6608
-    ],
-    [
-     47.586,
-     -122.6612
-    ],
-    [
-     47.5855,
-     -122.6612
+     47.58667,
+     -122.66143
     ]
    ],
    "line_depth_ft": 20.0,
-   "line_source": "2026-12-18: drawn by hand on the NOAA harbour chart, from the Port Washington Narrows line off Rocky Point east of the shoal tongue with the 15 and 18 ft soundings, then into Phinney Bay over the 39–83 ft hole to the 32–41 ft basin, 0.56 nm, 6 waypoints; every leg checked at 20 ft with a 30 m buffer, all PASS. The 75 m grid closes the mouth (the soundings on both sides within 100 m)."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.3 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 22.2 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Sechelt Rapids",
@@ -5048,92 +4884,60 @@
    ],
    "line": [
     [
-     49.7599,
-     -123.9353
+     49.74597,
+     -123.8988
     ],
     [
-     49.7583,
-     -123.9326
+     49.74392,
+     -123.89808
     ],
     [
-     49.7458,
-     -123.9013
+     49.74229,
+     -123.89864
     ],
     [
-     49.744,
-     -123.8996
-    ],
-    [
-     49.7424,
-     -123.8989
-    ],
-    [
-     49.7415,
-     -123.8989
-    ],
-    [
-     49.741,
-     -123.8996
-    ],
-    [
-     49.7404,
-     -123.8999
+     49.74037,
+     -123.89937
     ],
     [
      49.7388,
      -123.8992
     ],
     [
-     49.7388,
-     -123.8979
+     49.73788,
+     -123.89559
     ],
     [
-     49.739,
-     -123.8972
+     49.73312,
+     -123.88863
     ],
     [
-     49.739,
-     -123.8965
+     49.73042,
+     -123.88391
     ],
     [
-     49.7386,
-     -123.8958
-    ],
-    [
-     49.7383,
-     -123.8958
-    ],
-    [
-     49.7374,
-     -123.8945
-    ],
-    [
-     49.737,
-     -123.8945
-    ],
-    [
-     49.7352,
-     -123.8918
-    ],
-    [
-     49.7325,
-     -123.889
-    ],
-    [
-     49.7273,
-     -123.885
-    ],
-    [
-     49.7217,
-     -123.8846
-    ],
-    [
-     49.715,
-     -123.88
+     49.72279,
+     -123.88377
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 3.8 nm, from Skookumchuck Narrows south through the rapids to Sechelt Inlet."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.69 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 51 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 5,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 51 m; NONNA has no data for all of it",
+      "at": [
+       49.73834,
+       -123.89739
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Surge Narrows (Beazley Passage)",
@@ -5263,43 +5067,59 @@
    ],
    "line": [
     [
-     50.205,
-     -125.14
+     50.22415,
+     -125.13711
     ],
     [
-     50.2055,
-     -125.1392
+     50.22455,
+     -125.1391
     ],
     [
-     50.2144,
-     -125.1392
+     50.22601,
+     -125.14344
     ],
     [
-     50.2241,
-     -125.1382
-    ],
-    [
-     50.2261,
-     -125.1436
-    ],
-    [
-     50.2275,
-     -125.146
+     50.22716,
+     -125.14645
     ],
     [
      50.2275,
      -125.1497
     ],
     [
-     50.2279,
-     -125.1511
+     50.22958,
+     -125.15509
     ],
     [
-     50.25,
-     -125.19
+     50.23238,
+     -125.16012
     ]
    ],
-   "line_source": "The path finder run on this pass alone (2026-12-18 night, slow mode) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 12 ft at chart datum; every leg checked by tools/depth.py on the CHS charts, all PASS at 12 ft. 3.7 nm, from Hoskyn Channel through Beazley Passage into Okisollo Channel. Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 1.03 nm, and accepted by the skipper as an exception: the check at 12 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 55 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 12 ft for 26 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 55 m; NONNA has no data for all of it",
+      "at": [
+       50.22659,
+       -125.14495
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 26 m; NONNA has no data for all of it",
+      "at": [
+       50.22733,
+       -125.14808
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Hole in the Wall",
@@ -5333,32 +5153,33 @@
    ],
    "line": [
     [
-     50.297,
-     -125.222
+     50.29545,
+     -125.21562
     ],
     [
-     50.2971,
-     -125.214
+     50.30047,
+     -125.20882
     ],
     [
-     50.2975,
-     -125.213
+     50.30166,
+     -125.20502
     ],
     [
-     50.3002,
-     -125.2089
+     50.30571,
+     -125.19283
     ],
     [
-     50.3079,
-     -125.1895
+     50.32295,
+     -125.1605
     ],
     [
-     50.3283,
-     -125.148
+     50.32721,
+     -125.14626
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 3.5 nm, from Okisollo Channel through the narrows at the west entrance to Calm Channel."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 3.31 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Gillard Passage and Yuculta Rapids",
@@ -5392,52 +5213,33 @@
    ],
    "line": [
     [
-     50.362,
-     -125.1552
+     50.39118,
+     -125.14966
     ],
     [
-     50.3743,
-     -125.1542
+     50.39226,
+     -125.15115
     ],
     [
-     50.3804,
-     -125.1528
+     50.39289,
+     -125.15434
     ],
     [
-     50.382,
-     -125.1514
+     50.39267,
+     -125.15748
     ],
     [
-     50.3836,
-     -125.1508
+     50.39301,
+     -125.1611
     ],
     [
-     50.3867,
-     -125.1511
-    ],
-    [
-     50.3894,
-     -125.1535
-    ],
-    [
-     50.3914,
-     -125.1535
-    ],
-    [
-     50.3923,
-     -125.1542
-    ],
-    [
-     50.3939,
-     -125.165
-    ],
-    [
-     50.4,
-     -125.185
+     50.3935,
+     -125.16341
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; legs in a band settled by NONNA, least 24 ft). 3.1 nm, from Calm Channel north through Yuculta Rapids and Gillard Passage into Cordero Channel."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 0.57 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Dent Rapids",
@@ -5460,32 +5262,29 @@
    ],
    "line": [
     [
-     50.4,
-     -125.185
+     50.3987,
+     -125.19402
     ],
     [
-     50.4011,
-     -125.1977
+     50.4006,
+     -125.20066
     ],
     [
-     50.4076,
-     -125.2117
+     50.40597,
+     -125.21019
     ],
     [
-     50.415,
-     -125.2229
+     50.40913,
+     -125.2141
     ],
     [
-     50.4179,
-     -125.2311
-    ],
-    [
-     50.4179,
-     -125.2317
+     50.41167,
+     -125.21558
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 2.2 nm, from Cordero Channel west through Dent Rapids; the last leg found, at the west end where NONNA has no value, left off."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.17 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Arran Rapids",
@@ -5593,12 +5392,8 @@
    "name": "Uganda Passage",
    "line": [
     [
-     50.08,
-     -125.03
-    ],
-    [
-     50.084,
-     -125.0351
+     50.08617,
+     -125.03659
     ],
     [
      50.0882,
@@ -5609,127 +5404,72 @@
      -125.0378
     ],
     [
-     50.0921,
-     -125.0368
+     50.09211,
+     -125.03695
     ],
     [
-     50.0925,
-     -125.0368
+     50.09287,
+     -125.03661
     ],
     [
-     50.093,
-     -125.0374
+     50.09301,
+     -125.03756
     ],
     [
-     50.093,
-     -125.0385
+     50.09296,
+     -125.03856
     ],
     [
      50.0934,
      -125.0388
     ],
     [
-     50.0936,
-     -125.0388
+     50.09389,
+     -125.03946
     ],
     [
-     50.0941,
-     -125.0395
-    ],
-    [
-     50.0943,
-     -125.0439
-    ],
-    [
-     50.103,
-     -125.065
+     50.0939,
+     -125.04127
     ]
    ],
    "line_depth_ft": 16,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 16 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS). 2.2 nm, round Shark Spit at the north end of Marina Island."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 10 points, 0.64 nm; every leg checked by tools/depth.py at 16 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Upper Rapids",
    "line": [
     [
-     50.3182,
-     -125.2828
-    ],
-    [
-     50.3178,
-     -125.2821
-    ],
-    [
-     50.3175,
-     -125.2821
-    ],
-    [
-     50.3166,
-     -125.2811
-    ],
-    [
-     50.3124,
-     -125.2746
-    ],
-    [
-     50.309,
-     -125.2678
-    ],
-    [
-     50.309,
-     -125.2641
-    ],
-    [
-     50.3083,
-     -125.263
-    ],
-    [
-     50.3083,
-     -125.2613
-    ],
-    [
-     50.309,
-     -125.2596
-    ],
-    [
      50.3094,
-     -125.2569
+     -125.2665
     ],
     [
-     50.3097,
-     -125.2515
+     50.30973,
+     -125.26143
     ],
     [
-     50.309,
-     -125.2453
+     50.31025,
+     -125.25016
     ],
     [
-     50.3054,
-     -125.2338
+     50.30849,
+     -125.24122
     ],
     [
-     50.3011,
-     -125.2277
+     50.30594,
+     -125.23446
     ],
     [
-     50.2913,
-     -125.2208
+     50.30178,
+     -125.22763
     ],
     [
-     50.2892,
-     -125.2208
-    ],
-    [
-     50.2881,
-     -125.2225
-    ],
-    [
-     50.2881,
-     -125.2239
+     50.29694,
+     -125.22247
     ]
    ],
-   "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS; legs in a band settled by NONNA, least 22 ft). 3.5 nm, through Upper Rapids in Okisollo Channel, off Cooper Point; the first leg found, at the west end in shallower water, left off.",
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 2.0 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: crosses charted depths from 0 ft for 52 m (Canadian chart); sounding 1 ft within 30 m (Canadian chart); FAIL: sounding 1 ft within 30 m (Canadian chart).",
    "areas": [
     [
      [
@@ -5768,7 +5508,31 @@
       "edition": "2026/11"
      }
     }
-   ]
+   ],
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 1,
+      "what": "FAIL: crosses charted depths from 0 ft for 52 m (Canadian chart); sounding 1 ft within 30 m (Canadian chart)",
+      "at": [
+       50.30956,
+       -125.26396
+      ]
+     },
+     {
+      "leg": 2,
+      "what": "FAIL: sounding 1 ft within 30 m (Canadian chart)",
+      "at": [
+       50.30999,
+       -125.2558
+      ]
+     }
+    ],
+    "least_ft": 0.0
+   }
   },
   {
    "name": "Enterprise Channel",
@@ -5903,55 +5667,40 @@
    "source": "PAC 201 gives no depth (¶128: the fairway is tortuous and less than 0.1 mile wide in its narrowest part). CHS charts: a depth area of 2–5 m where the line rounds the north end of Trial Islands, 5 m or more elsewhere; NONNA on the line at least 10.9 ft, within 25 m 7.4 ft. The least depth is the chart area's 2 m (6.5 ft; the safer value). The area is a corridor 60 m either side of the line.",
    "line": [
     [
-     48.40053,
-     -123.32848
+     48.40658,
+     -123.31081
     ],
     [
-     48.40062,
-     -123.32781
+     48.40778,
+     -123.30794
     ],
     [
-     48.40062,
-     -123.31644
-    ],
-    [
-     48.40699,
-     -123.3067
-    ],
-    [
-     48.4069,
-     -123.30534
-    ],
-    [
-     48.40699,
-     -123.30467
-    ],
-    [
-     48.40699,
-     -123.29709
+     48.40815,
+     -123.30336
     ],
     [
      48.4069,
      -123.29641
     ],
     [
-     48.4069,
-     -123.29546
-    ],
-    [
-     48.40654,
-     -123.29465
-    ],
-    [
-     48.40654,
-     -123.2933
-    ],
-    [
-     48.40403,
-     -123.28951
+     48.40623,
+     -123.29218
     ]
    ],
-   "line_source": "Drawn 2026-12-19 on NONNA, the CHS depth grid (one 12.7 m raster of the channel), as the line search found none: on 10 m cells, the way through whose shallowest cell is deepest, 10 m from charted rocks shallower than 5 m, with the chart's depth areas where NONNA has no value, then straightened within 8 m. 1.8 nm, 12 points, from off Gonzales Point east round the north end of Trial Islands and out of the east entrance, south of Mouat Reef (¶128); both ends in water where a 20 ft leg passes (off Clover Point and in Haro Strait). Checked by tools/depth.py at 10 ft, 10 m buffer: every leg PASS except one of 101 m at the north end of Trial Islands (NONNA 7.4 ft within 25 m, in the chart's 2–5 m band). Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 5 points, 0.78 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: the route goes round (2.08 nm), not through the drawn line: an end is too far in.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (2.08 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Newcastle Island Passage",
@@ -6045,111 +5794,59 @@
    "source": "PAC 201 gives no depth (¶172: narrow, shallow and suitable only for small vessels). CHS charts: depth areas of 2–5 m where the passage narrows by Passage Rock and at the south entrance, 5 m or more elsewhere; NONNA along the line at least 9.8 ft. The least depth is the chart area's 2 m (6.5 ft; the safer value). The area (drawn on the chart land) stays.",
    "line": [
     [
-     49.1665,
-     -123.9275
-    ],
-    [
-     49.169,
-     -123.9295
-    ],
-    [
-     49.1715,
-     -123.9312
-    ],
-    [
      49.17498,
      -123.93532
     ],
     [
-     49.17804,
-     -123.93986
+     49.17643,
+     -123.93777
     ],
     [
-     49.17844,
-     -123.94006
-    ],
-    [
-     49.17893,
-     -123.94013
-    ],
-    [
-     49.17938,
-     -123.94027
-    ],
-    [
-     49.18033,
-     -123.94055
-    ],
-    [
-     49.18118,
-     -123.9411
-    ],
-    [
-     49.18149,
-     -123.9413
-    ],
-    [
-     49.18194,
-     -123.94185
-    ],
-    [
-     49.18284,
-     -123.94309
-    ],
-    [
-     49.18379,
-     -123.94391
+     49.17979,
+     -123.94082
     ],
     [
      49.18482,
      -123.94398
     ],
     [
-     49.18549,
-     -123.94433
-    ],
-    [
-     49.1859,
-     -123.94481
-    ],
-    [
-     49.18684,
-     -123.94591
-    ],
-    [
-     49.18742,
-     -123.94611
-    ],
-    [
      49.18909,
      -123.94639
     ],
     [
-     49.18976,
-     -123.94673
+     49.19192,
+     -123.94749
     ],
     [
-     49.19061,
-     -123.94701
-    ],
-    [
-     49.19106,
-     -123.94714
-    ],
-    [
-     49.19232,
-     -123.94735
-    ],
-    [
-     49.19304,
+     49.19309,
      -123.94742
     ],
     [
-     49.19798,
-     -123.95498
+     49.19402,
+     -123.94822
+    ],
+    [
+     49.19558,
+     -123.95134
     ]
    ],
-   "line_source": "Drawn 2026-12-19 (slow mode) on NONNA, the CHS depth grid, as the line search found none: on 5 m cells, the way through whose shallowest NONNA cell is deepest (3 m), 10 m from charted rocks, with the chart's depth areas where NONNA has no value, held east of the two drying rocks at 49°10.9′N (Passage Rock and an unnamed rock beside it, where PAC 201 puts Oregon Rock, 0.6 mile SSE of Brechin Point: ¶177, the safe channel east of it, by Newcastle Island), then straightened within 8 m. 2.2 nm, 26 points, from Nanaimo Harbour up the 10–20 m strip into the inner harbour (these approach legs PASS at 16 ft with a 30 m buffer) and north to Departure Bay. NONNA on the line at least 9.8 ft; within 25 m of it NONNA reads the floats and shores, so tools/depth.py fails the legs where the passage narrows. Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.43 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: FAIL: sounding -1 ft within 15 m (Canadian chart); rock 'Passage Rock' -0 ft within 15 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "FAIL: sounding -1 ft within 15 m (Canadian chart); rock 'Passage Rock' -0 ft within 15 m (Canadian chart)",
+      "at": [
+       49.1823,
+       -123.9424
+      ]
+     }
+    ],
+    "least_ft": -1.0
+   }
   },
   {
    "name": "Malibu Rapids",
@@ -6219,91 +5916,59 @@
    "source": "PAC 201 gives no depth for Malibu Rapids (¶224: a narrow gorge, suitable for small vessels, at or near slack water; keep in mid-channel between the light and Malibu Islet). CHS charts: the gorge in a 2–5 m depth area; NONNA along the line at least 13.7 ft, with drying ledges within 10 m of it in the gorge. The least depth is the chart area's 2 m (6.5 ft; the safer value).",
    "line": [
     [
-     50.1595,
-     -123.854
-    ],
-    [
-     50.16142,
-     -123.85137
-    ],
-    [
-     50.16205,
-     -123.85235
-    ],
-    [
-     50.16214,
-     -123.85235
+     50.16117,
+     -123.85249
     ],
     [
      50.16254,
      -123.85298
     ],
     [
-     50.16286,
-     -123.85298
+     50.16335,
+     -123.85251
     ],
     [
      50.16403,
      -123.85116
     ],
     [
-     50.16407,
-     -123.85088
+     50.16412,
+     -123.85024
     ],
     [
-     50.16407,
-     -123.85074
+     50.16458,
+     -123.84929
     ],
     [
-     50.16416,
-     -123.8506
-    ],
-    [
-     50.16416,
-     -123.85039
-    ],
-    [
-     50.16421,
-     -123.85025
-    ],
-    [
-     50.16425,
-     -123.85011
-    ],
-    [
-     50.16474,
-     -123.84934
-    ],
-    [
-     50.16492,
-     -123.84934
-    ],
-    [
-     50.16506,
-     -123.84913
-    ],
-    [
-     50.16515,
-     -123.84906
-    ],
-    [
-     50.16524,
-     -123.84899
-    ],
-    [
-     50.16708,
-     -123.84899
-    ],
-    [
-     50.16901,
-     -123.84597
-    ],
-    [
-     50.1735,
-     -123.839
+     50.16673,
+     -123.84833
     ]
    ],
-   "line_source": "Drawn 2026-12-19 (slow mode) on NONNA, the CHS depth grid, as the line search at 25 and 10 m cells found none: on 5 m cells, the way through whose shallowest NONNA cell is deepest (4 m), 10 m from charted rocks, with the chart's depth areas where NONNA has no value, then straightened within 2.5 m. 1.1 nm, 21 points, from Jervis Inlet south of the rapids (the end legs out into deep water PASS at 20 ft with a 30 m buffer), west of Malibu Islet, through the gorge into Princess Louisa Inlet. NONNA on the line: at least 13.7 ft; within 10 m of it, drying ledges in the gorge, so tools/depth.py, which settles chart bands with NONNA's least within 25 m, fails five legs: the line is kept for the pilot's mid-channel, not for a check. Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 0.42 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: FAIL: crosses land (Canadian chart); FAIL: crosses land (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 4,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.16407,
+       -123.8507
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.16435,
+       -123.84976
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "The Gorge (Gorge Harbour)",
@@ -6362,165 +6027,120 @@
    "name": "Eagle Harbor entrance (Bainbridge Island)",
    "line": [
     [
-     47.616,
-     -122.48
+     47.61354,
+     -122.49263
     ],
     [
-     47.6132,
-     -122.479
+     47.61897,
+     -122.4951
     ],
     [
-     47.6069,
-     -122.4844
+     47.62056,
+     -122.49822
     ],
     [
-     47.6069,
-     -122.4885
+     47.62167,
+     -122.50519
     ],
     [
-     47.61,
-     -122.4936
+     47.61929,
+     -122.50977
     ],
     [
-     47.619,
-     -122.4956
-    ],
-    [
-     47.6201,
-     -122.4973
-    ],
-    [
-     47.6217,
-     -122.5038
-    ],
-    [
-     47.621,
-     -122.5082
-    ],
-    [
-     47.619,
-     -122.5127
-    ],
-    [
-     47.62,
-     -122.515
+     47.61877,
+     -122.51337
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 2.5 nm, 11 points, from Puget Sound off the R \"2\" buoy south of Wing Point, north up the marked entrance with the green marks to port, then west into Eagle Harbor off Winslow: the way to Winslow, closed at 75 m cells by the reef off Wing Point and the shoals along the channel. Checked on the NOAA chart."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 1.17 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Port Gamble Bay entrance",
    "line": [
     [
-     47.865,
-     -122.58
+     47.86573,
+     -122.57753
     ],
     [
-     47.864,
-     -122.5783
-    ],
-    [
-     47.8633,
-     -122.5783
-    ],
-    [
-     47.8629,
-     -122.5776
-    ],
-    [
-     47.8571,
-     -122.5776
-    ],
-    [
-     47.8568,
-     -122.578
-    ],
-    [
-     47.8519,
-     -122.578
-    ],
-    [
-     47.83,
-     -122.575
+     47.85376,
+     -122.57784
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 2.2 nm, 8 points, from Hood Canal off the entrance, south up the dredged entrance channel between its lights and buoys past Point Julia into Port Gamble Bay: closed at 75 m cells by the shoals either side of the narrow channel. Checked on the NOAA chart."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 2 points, 0.72 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Drayton Harbor entrance (Blaine)",
    "line": [
     [
-     48.995,
-     -122.78
+     48.99457,
+     -122.78063
     ],
     [
-     48.9925,
-     -122.7764
+     48.99285,
+     -122.7762
     ],
     [
-     48.9925,
-     -122.7733
+     48.99181,
+     -122.77161
     ],
     [
-     48.9921,
-     -122.7726
+     48.99108,
+     -122.76741
     ],
     [
-     48.9921,
-     -122.7716
+     48.98954,
+     -122.76565
     ],
     [
-     48.9918,
-     -122.7713
+     48.9866,
+     -122.76389
     ],
     [
-     48.9918,
-     -122.7696
-    ],
-    [
-     48.9907,
-     -122.7668
-    ],
-    [
-     48.982,
-     -122.7597
+     48.98238,
+     -122.765
     ]
    ],
-   "line_depth_ft": 16,
-   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 16 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 1.2 nm, 9 points, from Semiahmoo Bay off Semiahmoo Spit, south-east past the end of the spit with red \"6\" to starboard, into Drayton Harbor's 20–65 ft water: closed at 75 m cells by the spit and the shoals off it. Checked on the NOAA chart."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 1.13 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: depth band spans 12 ft: 12 ft–18 ft (harbour); grid (NCEI) -0.0 ft MLLW at 48.98238, -122.76500.",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 6,
+      "what": "FAIL: depth band spans 12 ft: 12 ft–18 ft (harbour); grid (NCEI) -0.0 ft MLLW at 48.98238, -122.76500",
+      "at": [
+       48.98238,
+       -122.765
+      ]
+     }
+    ],
+    "least_ft": -0.0
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
   },
   {
    "name": "Cornet Bay entrance",
    "line": [
     [
-     48.407,
-     -122.628
+     48.4049,
+     -122.62214
     ],
     [
-     48.4055,
-     -122.6246
+     48.40343,
+     -122.62274
     ],
     [
-     48.4055,
-     -122.6226
-    ],
-    [
-     48.4032,
-     -122.6226
-    ],
-    [
-     48.4028,
-     -122.6232
-    ],
-    [
-     48.4026,
-     -122.6232
+     48.40173,
+     -122.62492
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18): 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at MLLW; every leg checked by tools/depth.py (land, depth areas, soundings and hazards within 30 m): all PASS. 0.4 nm, 6 points, from off Strawberry Island east of Deception Pass, south-east into Cornet Bay to its 25 ft water, short of the shoal in front of the marina: closed at 75 m cells by the shoals off Ben Ure Island. Checked on the NOAA chart."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.23 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 22.2 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Thulin Passage",
@@ -6539,127 +6159,85 @@
    ],
    "line": [
     [
-     50.024,
-     -124.818
-    ],
-    [
-     50.0211,
-     -124.8149
-    ],
-    [
-     50.0182,
+     50.01921,
      -124.8135
     ],
     [
-     50.0123,
-     -124.8078
+     50.01532,
+     -124.81023
     ],
     [
-     50.0103,
-     -124.8071
+     50.01039,
+     -124.80665
     ],
     [
-     50.006,
-     -124.802
+     50.00691,
+     -124.80306
     ],
     [
-     50.0024,
-     -124.7993
-    ],
-    [
-     50.0,
-     -124.8
+     50.00475,
+     -124.79915
     ]
    ],
    "line_depth_ft": 20,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 20 ft at chart datum; every leg checked by tools/depth.py on the CHS charts (land, depth areas, soundings and hazards within 30 m: all PASS, every depth area crossed 10 m or more, so NONNA was not needed). 1.6 nm, from north of the Copeland Islands south between the islands and the mainland (PAC 201: not less than 137 m wide, tidal streams weak)."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.04 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
   },
   {
    "name": "Garden Bay entrance (Pender Harbour)",
    "line": [
     [
-     49.6312,
-     -124.0602
+     49.63121,
+     -124.06104
     ],
     [
-     49.6296,
-     -124.0564
+     49.63017,
+     -124.05806
     ],
     [
      49.6283,
      -124.0544
     ],
     [
-     49.6279,
-     -124.0493
+     49.62828,
+     -124.04767
     ],
     [
-     49.6281,
-     -124.0486
-    ],
-    [
-     49.6288,
-     -124.0476
-    ],
-    [
-     49.629,
-     -124.0469
-    ],
-    [
-     49.6288,
-     -124.0347
-    ],
-    [
-     49.6283,
-     -124.03369
+     49.62881,
+     -124.0433
     ],
     [
      49.6283,
      -124.033
     ],
     [
-     49.6272,
-     -124.0313
-    ],
-    [
-     49.6272,
-     -124.0309
-    ],
-    [
-     49.6267,
-     -124.0302
-    ],
-    [
-     49.6267,
-     -124.0292
-    ],
-    [
      49.6265,
      -124.0289
-    ],
-    [
-     49.6265,
-     -124.0272
     ],
     [
      49.6272,
      -124.0238
     ],
     [
-     49.6288,
-     -124.0224
-    ],
-    [
-     49.6303,
-     -124.0224
-    ],
-    [
-     49.6305,
-     -124.022
+     49.62951,
+     -124.02216
     ]
    ],
    "line_depth_ft": 16,
-   "line_source": "The path finder run on this pass alone (2026-12-18) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 16 ft at chart datum (at 20 ft four legs in 5–10 m depth areas went to NONNA, whose shallowest within 25 m there is the shore, 8 ft and less); every leg checked by tools/depth.py on the CHS charts (all PASS, the depth areas crossed 5 m or more). NONNA sampled every 25 m along the line: no value under 25 ft at its cells, 23 ft at least within 10 m in the gap west of Duncan Cove, 16.7 ft within 10 m at the end inside Garden Bay. 1.8 nm, from outside ḵalpilin (Pender Harbour) in through the harbour, closed at 75 m cells west of Duncan Cove, and east past Griffin Ledge into Garden Bay."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.7 nm, and accepted by the skipper as an exception: the check at 16 ft, 30 m from hazards, found: the route cannot reach the stored line's far end.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Iroquois and Page Passages",
@@ -6830,71 +6408,39 @@
    ],
    "line": [
     [
-     48.665,
-     -123.395
+     48.6642,
+     -123.39835
     ],
     [
-     48.6649,
-     -123.396
+     48.66978,
+     -123.38619
     ],
     [
-     48.6653,
-     -123.3963
-    ],
-    [
-     48.6658,
-     -123.3963
-    ],
-    [
-     48.6662,
-     -123.3956
-    ],
-    [
-     48.6664,
-     -123.3946
-    ],
-    [
-     48.6738,
-     -123.3831
-    ],
-    [
-     48.6763,
-     -123.3763
+     48.67547,
+     -123.37534
     ],
     [
      48.6774,
      -123.3711
-    ],
-    [
-     48.6786,
-     -123.3705
-    ],
-    [
-     48.6851,
-     -123.362
-    ],
-    [
-     48.6866,
-     -123.362
-    ],
-    [
-     48.7021,
-     -123.3848
-    ],
-    [
-     48.7033,
-     -123.3885
-    ],
-    [
-     48.7053,
-     -123.4042
-    ],
-    [
-     48.705,
-     -123.405
     ]
    ],
-   "line_source": "The path finder run on this pass alone (2026-12-18 night, slow mode) on the CHS charts: 25 m cells, 30 m from charted rocks, wrecks, obstructions and shoal soundings, keeping 10 ft at chart datum (at 12 ft three legs at the south entrance failed on NONNA, 10–12 ft within 25 m); every leg checked by tools/depth.py on the CHS charts, all PASS. 4.2 nm, from the south of Page Passage north through Page and Iroquois Passages into Colburne Passage, off Canoe Cove. Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 4 points, 1.34 nm, and accepted by the skipper as an exception: the check at 10 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 10 ft for 405 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 1,
+      "what": "UNDECIDED: Canadian chart depth band spans 10 ft for 405 m; NONNA has no data for all of it",
+      "at": [
+       48.66699,
+       -123.39227
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Telescope Passage",
@@ -6920,32 +6466,16 @@
    ],
    "line": [
     [
-     49.74199,
-     -124.15802
+     49.75029,
+     -124.15584
     ],
     [
-     49.74523,
-     -124.15795
+     49.75247,
+     -124.15434
     ],
     [
-     49.74671,
-     -124.15573
-    ],
-    [
-     49.75151,
-     -124.15566
-    ],
-    [
-     49.75219,
-     -124.15482
-    ],
-    [
-     49.754,
-     -124.1525
-    ],
-    [
-     49.7548,
-     -124.1508
+     49.75421,
+     -124.15165
     ],
     [
      49.7553,
@@ -6956,36 +6486,52 @@
      -124.1488
     ],
     [
-     49.7563,
-     -124.1477
+     49.75763,
+     -124.14647
     ],
     [
-     49.757,
-     -124.1473
+     49.75821,
+     -124.14579
     ],
     [
-     49.7578,
-     -124.1466
-    ],
-    [
-     49.7584,
-     -124.1463
-    ],
-    [
-     49.7589,
-     -124.1462
-    ],
-    [
-     49.7594,
-     -124.1475
-    ],
-    [
-     49.76198,
-     -124.15197
+     49.75892,
+     -124.1454
     ]
    ],
-   "line_depth_ft": 23.6,
-   "line_source": "Drawn by hand on the CHS chart and NONNA (2026-12-19), 1.5 nm from Blind Bay north to Ballet Bay's approach: along the Nelson Island side of the fairway (PAC 201 ¶190: drying rocks in mid-channel and on the west side, favour the Nelson Island shore), east of the islet at the north end and between the drying soundings either side (NONNA −2.7 to +2.5 ft in mid-channel, 0.9 ft close to Nelson Island). Checked by tools/depth.py at 20 ft, 10 m buffer: every leg PASS (land, soundings and hazards; NONNA at least 34 ft within 25 m where the chart has a 5–10 m band) except about 250 m in the throat (49°45.3′N), where the chart's depth area is 0–2 m and NONNA has no data on the line (25 ft or more within 10 m of it). line_depth_ft is PAC 201's least depth through the fairway, 7.2 m (23.6 ft) at chart datum, which the CHS depth grid supports; the chart band there is coarser than the fairway."
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 8 points, 0.67 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 28 m; NONNA has no data for all of it; FAIL: crosses charted depths from 0 ft for 82 m (Canadian chart); rock unknown depth within 30 m (Canadian chart); FAIL: crosses charted depths from 0 ft for 76 m (Canadian chart); rock unknown depth within 30 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 28 m; NONNA has no data for all of it",
+      "at": [
+       49.75476,
+       -124.15082
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "FAIL: crosses charted depths from 0 ft for 82 m (Canadian chart); rock unknown depth within 30 m (Canadian chart)",
+      "at": [
+       49.7556,
+       -124.1494
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "FAIL: crosses charted depths from 0 ft for 76 m (Canadian chart); rock unknown depth within 30 m (Canadian chart)",
+      "at": [
+       49.75677,
+       -124.14763
+      ]
+     }
+    ],
+    "least_ft": 0.0
+   }
   },
   {
    "name": "False Narrows",
@@ -7291,88 +6837,44 @@
    "source": "PAC 201 ¶64: the navigable channel has depths of 0.6 to 1.5 m. NONNA along the line at least 3.3 ft. The least depth is PAC 201's 0.6 m (2.0 ft; the safer value). The area is a corridor 60 m either side of the line.",
    "line": [
     [
-     49.13948,
-     -123.79904
+     49.13702,
+     -123.79332
     ],
     [
-     49.13787,
-     -123.79643
-    ],
-    [
-     49.13769,
-     -123.79533
-    ],
-    [
-     49.13715,
-     -123.79382
-    ],
-    [
-     49.13652,
-     -123.79272
-    ],
-    [
-     49.13643,
-     -123.79135
+     49.13659,
+     -123.79187
     ],
     [
      49.13643,
      -123.79025
     ],
     [
-     49.13607,
-     -123.78929
+     49.13638,
+     -123.78746
     ],
     [
-     49.13598,
-     -123.78819
+     49.1355,
+     -123.7841
     ],
     [
-     49.13562,
-     -123.78709
+     49.13482,
+     -123.78168
     ],
     [
-     49.13544,
-     -123.78627
+     49.13441,
+     -123.77981
     ],
     [
-     49.13526,
-     -123.78586
+     49.13362,
+     -123.77877
     ],
     [
-     49.13508,
-     -123.78462
+     49.13172,
+     -123.77618
     ],
     [
-     49.13472,
-     -123.78366
-    ],
-    [
-     49.13454,
-     -123.7827
-    ],
-    [
-     49.13436,
-     -123.78229
-    ],
-    [
-     49.13418,
-     -123.78119
-    ],
-    [
-     49.13409,
-     -123.7805
-    ],
-    [
-     49.13409,
-     -123.77968
-    ],
-    [
-     49.13275,
-     -123.77735
-    ],
-    [
-     49.13131,
-     -123.77529
+     49.13042,
+     -123.77462
     ],
     [
      49.12969,
@@ -7387,12 +6889,12 @@
      -123.76952
     ],
     [
-     49.12718,
-     -123.76829
+     49.12739,
+     -123.76855
     ],
     [
-     49.12655,
-     -123.76829
+     49.12615,
+     -123.76758
     ],
     [
      49.12538,
@@ -7401,25 +6903,89 @@
     [
      49.12538,
      -123.76334
-    ],
-    [
-     49.1252,
-     -123.76266
-    ],
-    [
-     49.1243,
-     -123.76101
-    ],
-    [
-     49.1243,
-     -123.75936
-    ],
-    [
-     49.12349,
-     -123.75799
     ]
    ],
-   "line_source": "Drawn 2026-12-19 on NONNA, the CHS depth grid (one 12.5 m raster of the narrows), as the line search found none: on 10 m cells, the way through whose shallowest NONNA cell is deepest (1.2 m), 10 m from charted rocks shallower than 5 m, with the chart's depth areas where NONNA has no value, then straightened within 8 m. 2.0 nm, 32 points, from Percy Anchorage east to Pylades Channel, north of the drying ledge (¶64). NONNA on the line at least 3.3 ft; within 10 m of it NONNA reads the ledge and the shores (−3.9 ft), so tools/depth.py fails the legs in the narrows. Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 17 points, 1.45 nm, and accepted by the skipper as an exception: the check at 2 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 2 ft for 60 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 228 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 290 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 219 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 172 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 87 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 26 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 181 m; NONNA has no data for all of it; FAIL: sounding 2 ft within 15 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 60 m; NONNA has no data for all of it",
+      "at": [
+       49.13651,
+       -123.79106
+      ]
+     },
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 228 m; NONNA has no data for all of it",
+      "at": [
+       49.1364,
+       -123.78885
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 290 m; NONNA has no data for all of it",
+      "at": [
+       49.13594,
+       -123.78578
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 219 m; NONNA has no data for all of it",
+      "at": [
+       49.13516,
+       -123.78289
+      ]
+     },
+     {
+      "leg": 6,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 172 m; NONNA has no data for all of it",
+      "at": [
+       49.13461,
+       -123.78074
+      ]
+     },
+     {
+      "leg": 7,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 87 m; NONNA has no data for all of it",
+      "at": [
+       49.13402,
+       -123.77929
+      ]
+     },
+     {
+      "leg": 13,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 26 m; NONNA has no data for all of it",
+      "at": [
+       49.12774,
+       -123.76904
+      ]
+     },
+     {
+      "leg": 14,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 181 m; NONNA has no data for all of it",
+      "at": [
+       49.12677,
+       -123.76807
+      ]
+     },
+     {
+      "leg": 15,
+      "what": "FAIL: sounding 2 ft within 15 m (Canadian chart)",
+      "at": [
+       49.12577,
+       -123.76704
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   },
   {
    "name": "Whiterock Passage",
@@ -7771,167 +7337,95 @@
    "source": "PAC 201 ¶35: a channel with a least depth of 1.5 m dredged through the bank. CHS chart (1:5,000): a 2–5 m strip 8–25 m wide between drying banks. NONNA where it has values on the line at least 2.0 ft (no value at most of the narrows). The least depth is NONNA's 2.0 ft, the shallowest of the three (the safer value; the maintained depth may have silted). The area is a corridor 40 m either side of the line.",
    "line": [
     [
-     50.23603,
-     -125.11497
+     50.241,
+     -125.11484
     ],
     [
-     50.23809,
-     -125.11497
-    ],
-    [
-     50.23863,
-     -125.11426
-    ],
-    [
-     50.24097,
-     -125.11426
-    ],
-    [
-     50.24133,
-     -125.11384
-    ],
-    [
-     50.24258,
-     -125.11384
-    ],
-    [
-     50.2432,
-     -125.1142
-    ],
-    [
-     50.2435,
-     -125.11398
-    ],
-    [
-     50.2437,
-     -125.11319
+     50.24317,
+     -125.11343
     ],
     [
      50.2438,
      -125.11173
     ],
     [
-     50.2439,
-     -125.11072
-    ],
-    [
-     50.2441,
-     -125.10982
+     50.24405,
+     -125.11014
     ],
     [
      50.2444,
      -125.10892
     ],
     [
-     50.2447,
-     -125.10836
+     50.24487,
+     -125.10759
     ],
     [
-     50.245,
-     -125.10768
+     50.24599,
+     -125.10567
     ],
     [
-     50.2454,
-     -125.10678
+     50.24662,
+     -125.10492
     ],
     [
-     50.2457,
-     -125.10656
-    ],
-    [
-     50.2461,
-     -125.10577
-    ],
-    [
-     50.2464,
-     -125.10521
-    ],
-    [
-     50.2467,
-     -125.10499
-    ],
-    [
-     50.2471,
-     -125.10465
-    ],
-    [
-     50.2474,
-     -125.10418
-    ],
-    [
-     50.24774,
-     -125.10416
-    ],
-    [
-     50.24785,
-     -125.10386
+     50.24739,
+     -125.10419
     ],
     [
      50.24801,
      -125.10355
     ],
     [
-     50.24828,
-     -125.10331
-    ],
-    [
      50.2486,
      -125.10298
-    ],
-    [
-     50.249,
-     -125.1025
-    ],
-    [
-     50.2513,
-     -125.1012
     ],
     [
      50.25318,
      -125.09937
     ],
     [
-     50.25462,
-     -125.09937
+     50.26597,
+     -125.08926
     ],
     [
-     50.25705,
-     -125.09811
-    ],
-    [
-     50.25812,
-     -125.09811
-    ],
-    [
-     50.26046,
-     -125.0967
-    ],
-    [
-     50.26217,
-     -125.09614
-    ],
-    [
-     50.26351,
-     -125.09502
-    ],
-    [
-     50.26594,
-     -125.09403
-    ],
-    [
-     50.26953,
-     -125.08855
-    ],
-    [
-     50.27052,
-     -125.08813
-    ],
-    [
-     50.27447,
-     -125.08195
+     50.27042,
+     -125.0863
     ]
    ],
-   "line_source": "Drawn 2026-12-19 by hand down the middle of the chart's 2–5 m dredged strip (read on the CHS depth areas at 8 and 3 m cells: painted at 10 or 5 m cells the strip vanishes where it is narrower than a cell, so no search finds it), from Hoskyn Channel NE to Calm Channel, 2.8 nm, 40 points; along the range lines of ¶38 and ¶39 within about 10°. Checked by tools/depth.py at 4 ft, 5 m buffer: no leg crosses land or a drying area; 8 legs in the narrows fail on NONNA within 25 m (the drying banks either side, −6 to −1 ft). Opened for every boat as a shallow pass, its tide checked at passing."
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 14 points, 2.14 nm, and accepted by the skipper as an exception: the check at 2 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 2 ft for 28 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 58 m; NONNA has no data for all of it; FAIL: crosses land (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 28 m; NONNA has no data for all of it",
+      "at": [
+       50.24348,
+       -125.11258
+      ]
+     },
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 58 m; NONNA has no data for all of it",
+      "at": [
+       50.24393,
+       -125.11093
+      ]
+     },
+     {
+      "leg": 9,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.2477,
+       -125.10387
+      ]
+     }
+    ],
+    "least_ft": null
+   }
   }
  ]
 }

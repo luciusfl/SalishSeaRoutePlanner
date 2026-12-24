@@ -23,7 +23,7 @@ Boat speed comes from a polar spreadsheet (polar_filename). Without one, leave p
 | max_true_wind_angle_deg | 150 | The deepest angle to the wind the planner sails downwind, in degrees off the bow. It never runs dead downwind for safety to reduce the risk of an accidental gybe. For a destination further downwind it gybes at this angle. |
 | min_depth_ft | 20 | Every course line keeps at least this much water at chart datum (MLLW), in feet: the draft plus room for waves, chart errors and low tides. |
 | anchorage_margin_ft | 4 | Anchorages for shelter need the draft plus this much water at the lowest predicted low water of the day: 6 + 4 = 10 ft. |
-| pass_margin_ft | 10 | Narrow passes (Wasp Passage, Deception Pass and the like) are taken on a line checked on the chart that keeps the draft plus this much water at chart datum (MLLW): 6 + 10 = 16 ft, instead of the 20 ft above. |
+| pass_margin_ft | 6 | Narrow passes (the passes with a stored line: Wasp Passage, Deception Pass and the like) need the draft plus this much water at chart datum (MLLW): 6 + 6 = 12 ft, instead of the 20 ft above, on the stored line and in the channel around it (within 300 m), where rocks and shoal soundings are kept 50 m off instead of 100 m. |
 | motor_speed_kn | 6 | Boat speed under motor, in knots. In a narrow pass (on its line in the planner's list of passes) the planner motors where sailing would mean tacking or gybing. |
 | fuel_type | diesel | The engine's fuel: diesel or gasoline. (The Marinas section lists every fuel a marina sells.) |
 

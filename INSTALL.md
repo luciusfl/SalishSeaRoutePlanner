@@ -42,7 +42,7 @@ Type:
 
 > Install the Salish Sea Route Planner
 
-Claude checks for Python 3.13 or newer and installs it, including all dependencies the planner uses. It asks you before it installs anything; say yes. Then it fetches charts pilot guides, etc..., primes local caches, and prepares the route finder, which takes up to one hour, and makes a short test plan.
+Claude checks for Python 3.13 or newer and installs it, including all dependencies the planner uses. It asks you before it installs anything; say yes. Then it fetches charts pilot guides, etc..., primes local caches, and prepares the route finder, which takes up to one hour, and makes a short test plan. After that it starts a slow download of chart pictures for the whole Salish Sea, which runs quietly in the background for a night or two, steps aside whenever you ask for a plan, and makes later plans faster.
 
 ## 5. The local caches: the first plans take a little longer
 When NOAA or the Canadian Hydrographic Service updates a chart, the planner fetches that chart again by itself, the next time a plan needs it.

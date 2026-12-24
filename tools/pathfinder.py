@@ -232,30 +232,17 @@ def all_tiles(cell_m: float = CELL_M) -> list[tuple[int, int]]:
     return [(ti, tj) for ti in range(ti0, math.ceil(nr / TILE)) for tj in range(tj0, math.ceil(nc / TILE))]
 
 
-def chart_depths(grid: Grid) -> dict:
-    """The depths that decide each cell's class (see WATER, SHOAL_CM ...), for any minimum depth:
-    {"base", "shoal", "band", "haz"} and the number of point hazards ("n"). Each cell takes them
-    from the finest scale covering it that charts something there; within a scale the shallowest
-    depth area, obstruction or wreck area touching the cell decides, and land touching it wins.
-    Polygons from ENC Direct for the window (kept in .cache/enc/), point hazards from the region's
-    list (depth.hazard_layers), blocking the cells within HAZARD_M; the Canadian charts where no NOAA
-    chart covers."""
-    import numpy as np
+def _noaa_hazards(s: float, w: float, n: float, e: float):
+    """(obstruction and wreck areas [(polygon, cm or ALWAYS)], point hazards [(x, y, cm or ALWAYS)]) of
+    the region's hazard list (depth.hazard_layers, kept locally) in the box."""
     from . import depth as depth_mod
-    env = grid.envelope()
-    polys = noaa_polygons(grid)
-    s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
-    # point hazards, and obstruction and wreck areas, within the blocked radius of the window too: they reach into it
-    pad = (HAZARD_M + 2 * grid.cell_m) / 111_320.0
-    padx = pad / math.cos(math.radians(n))
     area_haz = []                                 # obstruction and wreck areas of every scale: (polygon, cm or ALWAYS)
-    for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
-        polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
+    for (svc, key), feats in depth_mod.hazards_in((s, w, n, e), ("obstruction_area", "wreck_area")).items():
         for f in feats:
             v = f["attributes"].get("VALSOU")
             area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _polygons(f)]
     coords = []                                   # (x, y, least depth in cm or ALWAYS)
-    for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx),
+    for (svc, key), feats in depth_mod.hazards_in((s, w, n, e),
                                                   ("sounding", "rock", "wreck_pt", "obstruction_pt")).items():
         for f in feats:
             a = f["attributes"]
@@ -268,6 +255,73 @@ def chart_depths(grid: Grid) -> dict:
             g = f.get("geometry") or {}
             coords += [(g["x"], g["y"], v)] if "x" in g else [(q[0], q[1], v) for q in g.get("points", [])]
 
+    return area_haz, coords
+
+
+def _paint_hazards(grid: Grid, coords: list, area_haz: list, hm: float):
+    """The least depth (cm) of the hazards within hm of each cell (NO_LIMIT where none)."""
+    import numpy as np
+    shape = (grid.nrow, grid.ncol)
+    env = grid.envelope()
+    s, n = env["ymin"], env["ymax"]
+    # Each hazard blocks the cells whose centre lies within HAZARD_M plus half a cell of its cell's
+    # centre, with the true cell size at its latitude (the lattice's cells narrow toward the north);
+    # a cell keeps the least depth of the hazards reaching it.
+    haz = np.full(shape, NO_LIMIT, dtype=np.int16)
+    xy = np.array(coords, dtype=float).reshape(-1, 3)
+    n_haz = len(xy)
+    if n_haz:
+        rows = np.floor((grid.north - xy[:, 1]) / grid.dlat).astype(np.int64)
+        cols = np.floor((xy[:, 0] - grid.west) / grid.dlon).astype(np.int64)
+        val = xy[:, 2].astype(np.int16)
+        dy = grid.dlat * 111_320.0
+        dxs = grid.dlon * 111_320.0 * np.cos(np.radians(xy[:, 1]))
+        rad = int(math.ceil((hm + max(dy, float(dxs.max()))) / min(dy, float(dxs.min()))))
+        for dr in range(-rad, rad + 1):
+            for dc in range(-rad, rad + 1):
+                m = (dr * dy) ** 2 + (dc * dxs) ** 2 <= (hm + np.maximum(dy, dxs) / 2) ** 2
+                r, c = rows[m] + dr, cols[m] + dc
+                ok = (r >= 0) & (r < grid.nrow) & (c >= 0) & (c < grid.ncol)
+                np.minimum.at(haz, (r[ok], c[ok]), val[m][ok])
+    # obstruction and wreck areas of every scale, like the point hazards and as depth.check_leg reads them
+    # (a foul area on the coastal chart under the harbour chart's depth areas still counts): each blocks
+    # the cells within HAZARD_M of it; painted on the window widened by that radius, so an area just
+    # outside still reaches in
+    if area_haz:
+        dy = grid.dlat * 111_320.0
+        dx = grid.dlon * 111_320.0 * math.cos(math.radians((n + s) / 2))
+        k = int(math.ceil(hm / min(dy, dx))) + 1
+        big = Grid(grid.r0 - k, grid.c0 - k, grid.nrow + 2 * k, grid.ncol + 2 * k, grid.cell_m)
+        painted = _min_paint(big, area_haz, True)
+        for dr in range(-k, k + 1):
+            for dc in range(-k, k + 1):
+                if (max(abs(dr) - 0.5, 0) * dy) ** 2 + (max(abs(dc) - 0.5, 0) * dx) ** 2 > hm ** 2:
+                    continue
+                part = painted[k + dr:k + dr + grid.nrow, k + dc:k + dc + grid.ncol]
+                np.minimum(haz, part, out=haz)
+    return haz
+
+
+def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
+    """The depths that decide each cell's class (see WATER, SHOAL_CM ...), for any minimum depth:
+    {"base", "shoal", "band", "haz"} and the number of point hazards ("n"). Each cell takes them
+    from the finest scale covering it that charts something there; within a scale the shallowest
+    depth area, obstruction or wreck area touching the cell decides, and land touching it wins.
+    Polygons from ENC Direct for the window (kept in .cache/enc/), point hazards from the region's
+    list (depth.hazard_layers), blocking the cells within HAZARD_M; the Canadian charts where no NOAA
+    chart covers. hazard_m: the blocked radius instead of HAZARD_M (depth.PASS_BUFFER_M in a pass's channel)."""
+    hm = hazard_m or HAZARD_M
+    import numpy as np
+    from . import depth as depth_mod
+    env = grid.envelope()
+    polys = noaa_polygons(grid)
+    s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
+    # point hazards, and obstruction and wreck areas, within the blocked radius of the window too: they reach into it
+    pad = (hm + 2 * grid.cell_m) / 111_320.0
+    padx = pad / math.cos(math.radians(n))
+    area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
+    for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
+        polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
     shape = (grid.nrow, grid.ncol)
     base = np.zeros(shape, dtype=np.uint8)
     shoal = np.full(shape, NO_LIMIT, dtype=np.int16)
@@ -345,41 +399,8 @@ def chart_depths(grid: Grid) -> dict:
                     if not (0 <= r < grid.nrow and 0 <= c < grid.ncol) or not noaa_full[r, c]:
                         coords.append((h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])))
 
-    # Each hazard blocks the cells whose centre lies within HAZARD_M plus half a cell of its cell's
-    # centre, with the true cell size at its latitude (the lattice's cells narrow toward the north);
-    # a cell keeps the least depth of the hazards reaching it.
-    haz = np.full(shape, NO_LIMIT, dtype=np.int16)
-    xy = np.array(coords, dtype=float).reshape(-1, 3)
-    n_haz = len(xy)
-    if n_haz:
-        rows = np.floor((grid.north - xy[:, 1]) / grid.dlat).astype(np.int64)
-        cols = np.floor((xy[:, 0] - grid.west) / grid.dlon).astype(np.int64)
-        val = xy[:, 2].astype(np.int16)
-        dy = grid.dlat * 111_320.0
-        dxs = grid.dlon * 111_320.0 * np.cos(np.radians(xy[:, 1]))
-        rad = int(math.ceil((HAZARD_M + max(dy, float(dxs.max()))) / min(dy, float(dxs.min()))))
-        for dr in range(-rad, rad + 1):
-            for dc in range(-rad, rad + 1):
-                m = (dr * dy) ** 2 + (dc * dxs) ** 2 <= (HAZARD_M + np.maximum(dy, dxs) / 2) ** 2
-                r, c = rows[m] + dr, cols[m] + dc
-                ok = (r >= 0) & (r < grid.nrow) & (c >= 0) & (c < grid.ncol)
-                np.minimum.at(haz, (r[ok], c[ok]), val[m][ok])
-    # obstruction and wreck areas of every scale, like the point hazards and as depth.check_leg reads them
-    # (a foul area on the coastal chart under the harbour chart's depth areas still counts): each blocks
-    # the cells within HAZARD_M of it; painted on the window widened by that radius, so an area just
-    # outside still reaches in
-    if area_haz:
-        dy = grid.dlat * 111_320.0
-        dx = grid.dlon * 111_320.0 * math.cos(math.radians((n + s) / 2))
-        k = int(math.ceil(HAZARD_M / min(dy, dx))) + 1
-        big = Grid(grid.r0 - k, grid.c0 - k, grid.nrow + 2 * k, grid.ncol + 2 * k, grid.cell_m)
-        painted = _min_paint(big, area_haz, True)
-        for dr in range(-k, k + 1):
-            for dc in range(-k, k + 1):
-                if (max(abs(dr) - 0.5, 0) * dy) ** 2 + (max(abs(dc) - 0.5, 0) * dx) ** 2 > HAZARD_M ** 2:
-                    continue
-                part = painted[k + dr:k + dr + grid.nrow, k + dc:k + dc + grid.ncol]
-                np.minimum(haz, part, out=haz)
+    haz = _paint_hazards(grid, coords, area_haz, hm)
+    n_haz = len(coords)
     return {"base": base, "shoal": shoal, "band": band, "haz": haz, "n": n_haz}
 
 
@@ -523,12 +544,100 @@ def window_depths(grid: Grid, log=print) -> dict:
             for k in DEPTH_KEYS:
                 out[k][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] = \
                     t[k][a0 - ti * TILE:a1 - ti * TILE, b0 - tj * TILE:b1 - tj * TILE]
+    _channel_hazards(grid, out, log)
     return out
 
 
+def channel_hazards(grid: Grid, hm: float):
+    """The hazards painted at radius hm on a grid (as chart_depths does, from the local lists only: NOAA's
+    hazard list, and the Canadian charts' soundings, rocks, wrecks and obstructions everywhere in the box,
+    the stricter where both charts reach)."""
+    from . import chs
+    env = grid.envelope()
+    s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
+    pad = (hm + 2 * grid.cell_m) / 111_320.0
+    padx = pad / math.cos(math.radians(n))
+    area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
+    if n > chs.REGION[0] and s < chs.REGION[2] and e > chs.REGION[1] and w < chs.REGION[3]:
+        try:
+            _, hz = chs.depth_objects(s - pad, w - padx, n + pad, e + padx)
+        except Exception:
+            hz = []
+        coords += [(h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])) for h in hz]
+    return _paint_hazards(grid, coords, area_haz, hm)
+
+
+def _channel_hazards(grid: Grid, out: dict, log=print) -> None:
+    """In the channel of every stored line (depth.pass_corridors: within depth.PASS_CORRIDOR_M of it) the
+    point hazards block only depth.PASS_BUFFER_M around them, not HAZARD_M: the channel's own "haz"
+    painted again at that radius (channel_hazards of the channel's box, kept in GRID_CACHE next to the tiles
+    and painted again when a tile under it is newer) replaces the tiles' there."""
+    import hashlib
+    import os
+    import numpy as np
+    from . import depth as depth_mod
+    hm = depth_mod.PASS_BUFFER_M
+    r1, c1 = grid.r0 + grid.nrow, grid.c0 + grid.ncol
+    for name, line, (s, w, n, e) in depth_mod.pass_corridors():
+        try:
+            sub = Grid.around(s, w, n, e, grid.cell_m)
+        except LookupError:
+            continue
+        a0, a1 = max(grid.r0, sub.r0), min(r1, sub.r0 + sub.nrow)
+        b0, b1 = max(grid.c0, sub.c0), min(c1, sub.c0 + sub.ncol)
+        if a1 <= a0 or b1 <= b0:
+            continue
+        key = hashlib.sha1(json.dumps([name, line]).encode()).hexdigest()[:12]
+        f = GRID_CACHE / f"v{GRID_VERSION}_{grid.cell_m:g}m_{hm:g}h_channel_{key}.npz"
+        tiles = [_tile_file(ti, tj, grid.cell_m) for ti in range(sub.r0 // TILE, (sub.r0 + sub.nrow - 1) // TILE + 1)
+                 for tj in range(sub.c0 // TILE, (sub.c0 + sub.ncol - 1) // TILE + 1)]
+        newest = max((t.stat().st_mtime for t in tiles if t.exists()), default=0)
+        patch = None
+        if f.exists() and f.stat().st_mtime >= newest:
+            try:
+                with np.load(f) as z:
+                    patch = z["haz"]
+            except (OSError, ValueError, KeyError):
+                patch = None
+        if patch is None or patch.shape != (sub.nrow, sub.ncol):
+            patch = channel_hazards(sub, hm)
+            rr, cc = np.mgrid[0:sub.nrow, 0:sub.ncol]
+            lat = sub.north - (rr + 0.5) * sub.dlat
+            lon = sub.west + (cc + 0.5) * sub.dlon
+            k = math.cos(math.radians(line[0][0]))
+            X, Y = (lon - line[0][1]) * 111_320.0 * k, (lat - line[0][0]) * 111_320.0
+            off = np.full(X.shape, np.inf)
+            for (p1, q1), (p2, q2) in zip(line, line[1:]):
+                x1, y1 = (q1 - line[0][1]) * 111_320.0 * k, (p1 - line[0][0]) * 111_320.0
+                x2, y2 = (q2 - line[0][1]) * 111_320.0 * k, (p2 - line[0][0]) * 111_320.0
+                L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 or 1.0
+                t = np.clip(((X - x1) * (x2 - x1) + (Y - y1) * (y2 - y1)) / L2, 0, 1)
+                off = np.minimum(off, np.hypot(X - x1 - t * (x2 - x1), Y - y1 - t * (y2 - y1)))
+            patch = np.where(off <= depth_mod.PASS_CORRIDOR_M, patch, np.iinfo(np.int16).min).astype(np.int16)
+            GRID_CACHE.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp.npz")
+            np.savez_compressed(tmp, haz=patch)
+            os.replace(tmp, f)
+            log(f"  {name}: channel painted at {hm:g} m from hazards")
+        part = patch[a0 - sub.r0:a1 - sub.r0, b0 - sub.c0:b1 - sub.c0]
+        view = out["haz"][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0]
+        inside = part != np.iinfo(np.int16).min          # outside the channel: the tiles' value stays
+        view[inside] = part[inside]
+        out.setdefault("channel", np.zeros(out["haz"].shape, dtype=bool))
+        out["channel"][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] |= inside
+
+
 def window(grid: Grid, min_m: float, log=print):
-    """(cls, hazard) of the grid's window for a minimum depth (window_depths, then classify)."""
-    return classify(window_depths(grid, log), min_m)
+    """(cls, hazard) of the grid's window for a minimum depth (window_depths, then classify); in the
+    passes' channels for the boat's pass depth (draft + pass margin) where that is less."""
+    d = window_depths(grid, log)
+    cls, hazard = classify(d, min_m)
+    pass_m = boat_mod.current().pass_depth_ft / FT_PER_M
+    ch = d.get("channel")
+    if ch is not None and ch.any() and pass_m < min_m:
+        c2, h2 = classify(d, pass_m)
+        cls[ch], hazard[ch] = c2[ch], h2[ch]
+    return cls, hazard
 
 
 def clearance(blocked, k=CLEAR_CELLS):
@@ -736,10 +845,12 @@ def _line_cells(a, b):
     return {(round(a[0] + (b[0] - a[0]) * i / n), round(a[1] + (b[1] - a[1]) * i / n)) for i in range(n + 1)}
 
 
-def straighten(path, dist, band, lookahead=60):
-    """Indexes into path of the waypoints: from each one, the farthest later path cell reachable
-    along a straight line with no less clearance than the path has there, and no band cells
-    unless the path crosses one too."""
+TURN_COST_CELLS = 2.0      # straighten: a waypoint costs this many cells (150 m) of distance
+CANDIDATE_STEP = 4         # straighten: every 4th path cell (300 m) is a candidate waypoint, besides the greedy ones
+
+
+def _greedy(path, dist, band, lookahead):
+    """The farthest-reach waypoints: from each one, the farthest later path cell it sees (_sees)."""
     keep = [0]
     i = 0
     while i < len(path) - 1:
@@ -747,13 +858,78 @@ def straighten(path, dist, band, lookahead=60):
         for j in range(i + 1, len(path)):
             need = min(need, int(dist[path[j]]))
             has_band = has_band or bool(band[path[j]])
-            ok = all(dist[x] >= need and (has_band or not band[x]) for x in _line_cells(path[i], path[j]))
-            if ok:
+            if _sees(path[i], path[j], dist, band, need, has_band):
                 best = j
             elif j - best > lookahead:
                 break
         keep.append(best)
         i = best
+    return keep
+
+
+def _sees(a, b, dist, band, need, has_band) -> bool:
+    """Whether every cell of the straight line a-b (the cells of _line_cells) has at least `need`
+    clearance and, unless has_band, is no band cell."""
+    import numpy as np
+    n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1
+    t = np.arange(n + 1) / n
+    rr = np.rint(a[0] + (b[0] - a[0]) * t).astype(np.intp)
+    cc = np.rint(a[1] + (b[1] - a[1]) * t).astype(np.intp)
+    if dist[rr, cc].min() < need:
+        return False
+    return has_band or not band[rr, cc].any()
+
+
+def straighten(path, dist, band, lookahead=60):
+    """Indexes into path of the waypoints: the legs, each a straight line between two path cells with
+    no less clearance than the path has between them and no band cells unless the path crosses one
+    too (_sees), with the least total length plus TURN_COST_CELLS per waypoint (the user, 2026-12-23:
+    the farthest reach from each waypoint, _greedy, can overshoot a headland's turn and need a dog-leg
+    back, as off Point Wells to Possession Point). Candidates: every CANDIDATE_STEP-th path cell and the
+    greedy waypoints, so the result is never longer than the greedy one; a candidate looks ahead until
+    `lookahead` cells pass with none seen."""
+    import math
+    greedy = _greedy(path, dist, band, lookahead)
+    n = len(path)
+    if n <= 2:
+        return greedy
+    cand = sorted(set(range(0, n, CANDIDATE_STEP)) | set(greedy) | {n - 1})
+    pos = {c: k for k, c in enumerate(cand)}
+    # running minimum clearance and band along the path, for any stretch i..j
+    clr = [int(dist[p]) for p in path]
+    bnd = [bool(band[p]) for p in path]
+    cost = [math.inf] * len(cand)
+    prev = [-1] * len(cand)
+    cost[0] = 0.0
+    nxt = {a: b for a, b in zip(greedy, greedy[1:])}
+    for ki, i in enumerate(cand):
+        if cost[ki] == math.inf:
+            continue
+        need, has_band, last = max(1, clr[i]), bnd[i], i
+        j_prev = i
+        for kj in range(ki + 1, len(cand)):
+            j = cand[kj]
+            for x in range(j_prev + 1, j + 1):
+                need = min(need, clr[x])
+                has_band = has_band or bnd[x]
+            j_prev = j
+            if j - last > lookahead and nxt.get(i) != j:
+                if j > nxt.get(i, -1):
+                    break
+                continue
+            if nxt.get(i) == j or _sees(path[i], path[j], dist, band, need, has_band):
+                last = j
+                c = cost[ki] + math.hypot(path[j][0] - path[i][0], path[j][1] - path[i][1]) + TURN_COST_CELLS
+                if c < cost[kj]:
+                    cost[kj], prev[kj] = c, ki
+    if cost[-1] == math.inf:                       # cannot happen (the greedy chain is a candidate path)
+        keep = greedy
+    else:
+        keep, k = [], len(cand) - 1
+        while k >= 0:
+            keep.append(cand[k])
+            k = prev[k]
+        keep.reverse()
     # second pass: drop a waypoint where its neighbours see each other with at most one cell
     # less clearance than the path between them (in narrow channels the path zig-zags between
     # cells; the depth check of the legs comes after)
@@ -927,13 +1103,13 @@ def low_crossings(grid, log=print):
             best = low - tides.BRIDGE_MARGIN_FT
         elif ref == "HHWLT":                         # Canadian: above HHWLT, the tide from chart datum up
             try:
-                best = low + tides.chs_datums(cy, cx)["HHWLT"] - tides.BRIDGE_MARGIN_FT
-            except LookupError:
+                best = low + tides.bridge_datum(cy, cx, "HHWLT")["HHWLT"] - tides.BRIDGE_MARGIN_FT
+            except (LookupError, *common.SERVER_DOWN):
                 continue
         else:
             try:
-                best = low + tides.datums(cy, cx, need=("MHW", "MLLW"))["MHW"] - tides.BRIDGE_MARGIN_FT
-            except LookupError:
+                best = low + tides.bridge_datum(cy, cx, "MHW")["MHW"] - tides.BRIDGE_MARGIN_FT
+            except (LookupError, *common.SERVER_DOWN):
                 continue                               # no datum found: route.py says to work it out by hand
         if best >= air:
             continue
@@ -1314,6 +1490,8 @@ def parse_points(args: list[str]) -> list[Point]:
 
 
 def main() -> None:
+    from .common import mark_busy
+    mark_busy()                                  # the background download waits while this runs
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("points", nargs="*", help='start, via points and end: "lat,lon,name" or a waypoints JSON file')
     ap.add_argument("-o", "--out", help='write the waypoints to this JSON file ({"waypoints": [...]}) for route.py')

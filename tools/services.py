@@ -95,6 +95,9 @@ def blank_image(png: bytes) -> bool:
     return sum(hist[:24]) > 0.6 * sum(hist)
 
 
+CHART_ANY_AGE_DAYS = 180     # chart outlines and pictures kept whatever NOAA's chart updates (the user, 2026-12-23); the answer store drops answers at 2 x 90 days anyway
+
+
 class NoaaChartServer(Service):
     """gis.charttools.noaa.gov: ENC Direct (chart data) and NOAAChartDisplay (chart images). It reset
     this computer's connections twice on 2026-12-17, at up to 306 requests a minute."""
@@ -105,17 +108,20 @@ class NoaaChartServer(Service):
     tries = 2          # a reset connection or a 5xx: the next try seconds later usually works
     QUERY_TRIES = 3    # a valid query answered with an error (an answer, not a failed request)
 
-    def query(self, url: str, params: dict, timeout: float = 60) -> dict:
+    def query(self, url: str, params: dict, timeout: float = 60, any_age: bool = False) -> dict:
         """POST an ENC Direct query, keeping the answer in .cache/enc/ until a chart cell covering
         the query's box changes (tools/encupdates.py), at most ENC_MAX_AGE_DAYS. Repeated queries
         (the same leg, the same chart tile) are then read from disk. The server sometimes answers a
         valid query with an error (400 "Failed to execute query", a different layer each time, the
-        same query working seconds later): asked up to QUERY_TRIES times, 2 and 4 s apart."""
+        same query working seconds later): asked up to QUERY_TRIES times, 2 and 4 s apart. any_age: kept
+        CHART_ANY_AGE_DAYS whatever NOAA's chart updates (the outlines for pictures and distances by water;
+        the user, 2026-12-23: the latest charts are not needed there)."""
         from . import encupdates
         box = encupdates.query_box(params)
         for attempt in range(self.QUERY_TRIES):
-            d = stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True,
-                            fresh=lambda mt: encupdates.fresh(mt, box))
+            d = (stored_json(url, params, ENC_CACHE, CHART_ANY_AGE_DAYS, timeout, post=True) if any_age else
+                 stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True,
+                             fresh=lambda mt: encupdates.fresh(mt, box)))
             if not (isinstance(d, dict) and "error" in d):
                 return d
             if attempt == self.QUERY_TRIES - 1:       # still an error: the answer kept, if any, though out of date
