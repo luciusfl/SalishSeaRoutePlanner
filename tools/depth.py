@@ -652,55 +652,67 @@ class _Layer(list):
         return lay
 
     def arrays(self) -> dict:
+        """The arrays, packed once: the leg checks run 4 at a time, and without the lock each of
+        them would pack a large layer on its own (1.6 s for the 14,159 harbour depth areas)."""
         if self._arr is None:
-            np = _np()
-            n = len(self)
-            pts, pown, P, Q, eown = [], [], [], [], []
-            poly = np.zeros(n, dtype=bool)
-            for i, f in enumerate(self):
-                parts = f["parts"]
-                if not parts:
-                    continue
-                if f["kind"] != "point" and any(len(x) > 1 for x in parts):
-                    for x in parts:
-                        if len(x) > 1:
-                            P.append(x[:-1])
-                            Q.append(x[1:])
-                            eown.append(np.full(len(x) - 1, i))
-                    poly[i] = f["kind"] == "polygon"
-                else:
-                    allp = np.vstack(parts)
-                    pts.append(allp)
-                    pown.append(np.full(len(allp), i))
-            cat = lambda xs, shape: np.concatenate(xs) if xs else np.zeros(shape)
-            pown, eown = cat(pown, (0,)).astype(np.int64), cat(eown, (0,)).astype(np.int64)
-            feat = np.arange(n)                # each feature's points are one slice (in order)
-            P, Q = cat(P, (0, 2)), cat(Q, (0, 2))
-            # edges by latitude band: each edge is listed in every band its latitude span touches
-            ylo = np.floor(np.minimum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
-            yhi = np.floor(np.maximum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
-            reps = yhi - ylo + 1
-            band = _ranges(ylo, yhi + 1)
-            edge = np.repeat(np.arange(len(P)), reps)
-            order = np.argsort(band, kind="stable")
-            self._arr = {"bbox": np.array([f["bbox"] for f in self], dtype=float).reshape(n, 4),
-                         "pts": cat(pts, (0, 2)), "pown": pown, "p0": np.searchsorted(pown, feat), "p1": np.searchsorted(pown, feat, "right"),
-                         "P": P, "Q": Q, "eown": eown, "poly": poly,
-                         "band": band[order], "band_edge": edge[order]}
+            with _PACK_LOCK:
+                if self._arr is None:
+                    self._arr = self._pack()
         return self._arr
+
+    def _pack(self) -> dict:
+        """Packs the geometry into the arrays (see the class)."""
+        np = _np()
+        n = len(self)
+        pts, pown, P, Q, eown = [], [], [], [], []
+        poly = np.zeros(n, dtype=bool)
+        for i, f in enumerate(self):
+            parts = f["parts"]
+            if not parts:
+                continue
+            if f["kind"] != "point" and any(len(x) > 1 for x in parts):
+                for x in parts:
+                    if len(x) > 1:
+                        P.append(x[:-1])
+                        Q.append(x[1:])
+                        eown.append(np.full(len(x) - 1, i))
+                poly[i] = f["kind"] == "polygon"
+            else:
+                allp = np.vstack(parts)
+                pts.append(allp)
+                pown.append(np.full(len(allp), i))
+        cat = lambda xs, shape: np.concatenate(xs) if xs else np.zeros(shape)
+        pown, eown = cat(pown, (0,)).astype(np.int64), cat(eown, (0,)).astype(np.int64)
+        feat = np.arange(n)                # each feature's points are one slice (in order)
+        P, Q = cat(P, (0, 2)), cat(Q, (0, 2))
+        # edges by latitude band: each edge is listed in every band its latitude span touches
+        ylo = np.floor(np.minimum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
+        yhi = np.floor(np.maximum(P[:, 1], Q[:, 1]) / EDGE_BAND_DEG).astype(np.int64)
+        reps = yhi - ylo + 1
+        band = _ranges(ylo, yhi + 1)
+        edge = np.repeat(np.arange(len(P)), reps)
+        order = np.argsort(band, kind="stable")
+        return {"bbox": np.array([f["bbox"] for f in self], dtype=float).reshape(n, 4),
+                "pts": cat(pts, (0, 2)), "pown": pown, "p0": np.searchsorted(pown, feat), "p1": np.searchsorted(pown, feat, "right"),
+                "P": P, "Q": Q, "eown": eown, "poly": poly,
+                "band": band[order], "band_edge": edge[order]}
 
     def edges_in(self, lat_lo: float, lat_hi: float):
         """Indexes of the edges whose latitude band lies within lat_lo..lat_hi (a superset of
-        the edges whose latitude span meets that range), each once."""
+        the edges whose latitude span meets that range). An edge that spans several of these bands
+        is listed once for each (once when lat_lo..lat_hi lies in one band, as for the
+        inside-a-polygon test, which counts crossings): removing the repeats cost 60 % of a leg
+        check (sorting the edges of the 1.86 million of the harbour depth areas near the leg), and
+        a repeat in the distance test only marks its feature twice."""
         np = _np()
         A = self.arrays()
         b0, b1 = math.floor(lat_lo / EDGE_BAND_DEG), math.floor(lat_hi / EDGE_BAND_DEG)
         s, e = np.searchsorted(A["band"], b0), np.searchsorted(A["band"], b1, "right")
-        k = A["band_edge"][s:e]
-        return np.unique(k) if b1 > b0 else k
+        return A["band_edge"][s:e]
 
 
 EDGE_BAND_DEG = 0.005      # latitude band of the edge index, about 560 m
+_PACK_LOCK = threading.Lock()   # a layer's arrays are packed by one thread (_Layer.arrays)
 
 
 def _ranges(start, end):

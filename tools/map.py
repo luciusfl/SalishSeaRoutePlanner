@@ -1564,13 +1564,20 @@ def _browser() -> str:
     raise RuntimeError("No Edge or Chrome found to print the PDF")
 
 
-PDF_TRIES = 2      # headless Edge now and then hangs on a page it prints fine the next time (2026-12-24)
+PDF_TRIES = 2      # a browser that still hangs is tried once more
+# Edge's own background requests (component and extension updates, sync, its sidebar and shopping
+# features): with them the print hung, writing nothing, on 5 of 45 tries of one page on 2026-12-24
+# (a headless print waits for every pending request); without them on none of 37
+QUIET_BROWSER = ["--disable-extensions", "--disable-background-networking", "--disable-component-update",
+                 "--disable-sync", "--no-default-browser-check",
+                 "--disable-features=msEdgeSidebar,EdgeCollections,msShopping,Translate"]
 
 
 def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 60) -> Path:
     """Print the map page to PDF (letter, portrait) with a headless Edge/Chrome. The page's print
-    style shows the static picture instead of the interactive map. A browser that hangs (stopped
-    after timeout_s) or writes no PDF is tried again with a fresh profile, PDF_TRIES in all."""
+    style shows the static picture instead of the interactive map. The browser runs without its own
+    background requests (QUIET_BROWSER); one that still hangs (stopped after timeout_s) or writes no
+    PDF is tried again with a fresh profile, PDF_TRIES in all."""
     src, out = Path(html_file).resolve(), Path(pdf_file).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, PDF_TRIES + 1):
@@ -1578,8 +1585,8 @@ def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 60) 
         prof = tempfile.mkdtemp(prefix="routepdf_")
         try:
             subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
-                            "--no-pdf-header-footer", "--virtual-time-budget=10000", f"--print-to-pdf={out}",
-                            src.as_uri()], capture_output=True, timeout=timeout_s)
+                            *QUIET_BROWSER, "--no-pdf-header-footer", "--virtual-time-budget=10000",
+                            f"--print-to-pdf={out}", src.as_uri()], capture_output=True, timeout=timeout_s)
             # Edge on Windows can hand off to a background process and return before the file is written
             t_end, last = time.monotonic() + timeout_s, -1
             while time.monotonic() < t_end:

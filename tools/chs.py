@@ -308,7 +308,7 @@ def objects_near(lat: float, lon: float, layer: int, radius_m: float = 0) -> lis
         for x in tile_objects(i, j, layer):
             a = x["attributes"]
             key = (a.get("objectType"), a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
-                   json.dumps(x["geometry"], sort_keys=True)[:200])
+                   json.dumps(_head(x["geometry"]), sort_keys=True)[:200])
             if key not in seen:
                 seen.add(key)
                 out.append(x)
@@ -388,23 +388,48 @@ D_NONE, D_OPEN, D_BAND, D_SHOAL = 0, 1, 2, 3   # no depth area / at least the mi
 
 
 _tile_depth: dict = {}             # (i, j) -> [(key, kind, object)], for the run: each tile read and parsed once
-_tile_depth_lock = __import__("threading").Lock()
+_tile_depth_lock = threading.Lock()
+_tile_depth_locks: dict[tuple[int, int], threading.Lock] = {}
+
+
+def _head(v, n: int = 40):
+    """An Esri geometry with every list of points or rings cut to its first n: as JSON it starts
+    with the same 200 characters as the whole (40 points or rings are always longer than that), made
+    without writing out every vertex of a large depth area."""
+    if isinstance(v, dict):
+        return {k: _head(x, n) for k, x in v.items()}
+    if isinstance(v, list):
+        if v and isinstance(v[0], list) and not (v[0] and isinstance(v[0][0], list)):
+            return v[:n]                       # a list of points: each point kept whole
+        return [_head(x, n) for x in v[:n]]
+    return v
 
 
 def _tile_depth_objects(k: tuple[int, int]) -> list[tuple]:
     """The depth areas and hazards of one tile (both layers), each with its key for removing the
-    copies a neighbouring tile holds too; read from tile_objects once per run."""
+    copies a neighbouring tile holds too; read from tile_objects once per run (a lock per tile: the
+    leg checks run 4 at a time, and the others wait for the one reading it)."""
     with _tile_depth_lock:
         got = _tile_depth.get(k)
-    if got is not None:
-        return got
+        if got is not None:
+            return got
+        lock = _tile_depth_locks.setdefault(k, threading.Lock())
+    with lock:
+        with _tile_depth_lock:
+            got = _tile_depth.get(k)
+        if got is not None:
+            return got
+        return _read_tile_depth(k)
+
+
+def _read_tile_depth(k: tuple[int, int]) -> list[tuple]:
     out = []
     for L in (LAYER_DEPTHS, LAYER_HAZARDS):
         for x in tile_objects(k[0], k[1], L):
             a, g = x["attributes"], x["geometry"]
             t = a.get("objectType")
             key = (t, a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
-                   json.dumps(g, sort_keys=True)[:200])
+                   json.dumps(_head(g), sort_keys=True)[:200])
             if t in ("DEPARE", "DRGARE") and g.get("rings"):
                 d1 = _num(a.get("DRVAL1"))
                 d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
