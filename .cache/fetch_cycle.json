@@ -90,6 +90,12 @@
    "refresh_days": 365,
    "source": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas"
   },
+  "fonts/": {
+   "oldest": "2026-12-25T02:04:02+00:00",
+   "newest": "2026-12-25T02:04:02+00:00",
+   "refresh": "never: a fixed version",
+   "source": "Archivo v25 (SIL Open Font License), the WOFF2 files Google Fonts serves (fonts.gstatic.com)"
+  },
   "leaflet/": {
    "oldest": "2026-12-16T00:08:44+00:00",
    "newest": "2026-12-16T00:08:44+00:00",

@@ -543,6 +543,7 @@ FAMILIES = {
     "magvar/": (None, "computed for each new year (WMM2025); the old year's file is deleted", None),
     "sscofs_grid.npz": (None, "fetched again when the SSCOFS mesh changes (element count)", None),
     "leaflet/": (None, "never: a fixed version", None),
+    "fonts/": (None, "never: a fixed version", None),
 }
 # where each family comes from, written into its entry in fetch_cycle.json (see datasources.md)
 SOURCES = {
@@ -572,6 +573,7 @@ SOURCES = {
     "magvar/": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag",
     "sscofs_grid.npz": "NOAA SSCOFS model mesh (opendap.co-ops.nos.noaa.gov/thredds)",
     "leaflet/": "Leaflet 1.9.4, npm package (registry.npmjs.org/leaflet)",
+    "fonts/": "Archivo v25 (SIL Open Font License), the WOFF2 files Google Fonts serves (fonts.gstatic.com)",
 }
 STALE_NOTES: list[str] = []      # families due that are refreshed by a command, not during a plan (for the plan's notes)
 _stale: dict[str, dict] = {}     # what -> {fetched, server}: kept data used past its refresh because the server did not answer

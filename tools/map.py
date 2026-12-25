@@ -45,6 +45,19 @@ from .services import NOAA_CHARTS, blank_image
 
 LEAFLET_VERSION = "1.9.4"
 LEAFLET_TGZ = f"https://registry.npmjs.org/leaflet/-/leaflet-{LEAFLET_VERSION}.tgz"
+# the Archivo web font (SIL Open Font License), its Latin and Latin-extended files as Google Fonts
+# serves them (variable: weight 500-800, width 100-125 %), embedded in the page: the PDF print then
+# fetches nothing (with the font fetched by the browser, headless Edge now and then hung on it), and
+# the page shows its type offline too
+ARCHIVO_VERSION = "v25"
+ARCHIVO_FILES = {   # file -> unicode-range, from fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800
+    "k3kQo8UDI-1M0wlSfdfoLnnA.woff2": "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, "
+                                      "U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, "
+                                      "U+2113, U+2C60-2C7F, U+A720-A7FF",
+    "k3kQo8UDI-1M0wlSfdnoLg.woff2": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, "
+                                    "U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+}
+ARCHIVO_URL = f"https://fonts.gstatic.com/s/archivo/{ARCHIVO_VERSION}/"
 MCS_EXPORT = ("https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/"
               "exts/MaritimeChartService/MapServer/export")
 
@@ -90,6 +103,26 @@ def leaflet_assets() -> tuple[str, str]:
         for f in (js, css):
             record_fetch(f, refresh=f"never: fixed version {LEAFLET_VERSION}")
     return js.read_text(encoding="utf-8"), css.read_text(encoding="utf-8")
+
+
+def font_css() -> str:
+    """The @font-face rules of Archivo with the font files inside (base64), kept in .cache/fonts/."""
+    import base64
+    from .common import record_fetch
+    out = []
+    for name, rng in ARCHIVO_FILES.items():
+        f = CACHE_DIR / "fonts" / f"archivo-{ARCHIVO_VERSION}-{name}"
+        if not f.exists():
+            data = http_bytes(ARCHIVO_URL + name, timeout=60)
+            if data[:4] != b"wOF2":
+                raise RuntimeError(f"Google Fonts sent no WOFF2 file for {name}")
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+            record_fetch(f, refresh=f"never: fixed version {ARCHIVO_VERSION}")
+        b64 = base64.b64encode(f.read_bytes()).decode()
+        out.append("@font-face{font-family:'Archivo';font-style:normal;font-weight:500 800;font-stretch:100% 125%;"
+                   f"font-display:swap;src:url(data:font/woff2;base64,{b64}) format('woff2');unicode-range:{rng}}}")
+    return "\n".join(out)
 
 
 def _merc(lat: float, lon: float) -> tuple[float, float]:
@@ -1194,8 +1227,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_e(title + (" · " + boat_name if boat_name else ""))}</title>
 <meta name="claude:search" content="{_e(search)}">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&display=swap" rel="stylesheet">
+<style>{font_css()}</style>
 <style>{css}</style>
 <style>
 :root{{color-scheme:light dark;--bg:light-dark(#fff,#0e1113);--ink:light-dark(#101418,#e9eef0);--soft:light-dark(#5b6670,#9aa7af);
@@ -1567,26 +1599,32 @@ def _browser() -> str:
 PDF_TRIES = 2      # a browser that still hangs is tried once more
 # Edge's own background requests (component and extension updates, sync, its sidebar and shopping
 # features): with them the print hung, writing nothing, on 5 of 45 tries of one page on 2026-12-24
-# (a headless print waits for every pending request); without them on none of 37
+# (a headless print waits for every pending request); without them on none of 37. No
+# --virtual-time-budget: the printed page needs no script time (the labels of the printed maps are in
+# their pictures; the same PDFs to the byte without it), and with it Edge still hung on 1 of 50 prints
+# of a page that fetches nothing, without it on none of 100
 QUIET_BROWSER = ["--disable-extensions", "--disable-background-networking", "--disable-component-update",
                  "--disable-sync", "--no-default-browser-check",
                  "--disable-features=msEdgeSidebar,EdgeCollections,msShopping,Translate"]
 
 
-def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 60) -> Path:
+def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 20) -> Path:
     """Print the map page to PDF (letter, portrait) with a headless Edge/Chrome. The page's print
     style shows the static picture instead of the interactive map. The browser runs without its own
-    background requests (QUIET_BROWSER); one that still hangs (stopped after timeout_s) or writes no
-    PDF is tried again with a fresh profile, PDF_TRIES in all."""
+    background requests (QUIET_BROWSER); one that still hangs (stopped after timeout_s: a page
+    prints in 2-5 s) or writes no PDF is tried again with a fresh profile, PDF_TRIES in all. Each such
+    try is noted in .cache/service_log.txt, to see how often the browser still hangs."""
+    from .common import _log_service
     src, out = Path(html_file).resolve(), Path(pdf_file).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, PDF_TRIES + 1):
         out.unlink(missing_ok=True)
         prof = tempfile.mkdtemp(prefix="routepdf_")
+        t0, hung = time.monotonic(), False
         try:
             subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
-                            *QUIET_BROWSER, "--no-pdf-header-footer", "--virtual-time-budget=10000",
-                            f"--print-to-pdf={out}", src.as_uri()], capture_output=True, timeout=timeout_s)
+                            *QUIET_BROWSER, "--no-pdf-header-footer", f"--print-to-pdf={out}", src.as_uri()],
+                           capture_output=True, timeout=timeout_s)
             # Edge on Windows can hand off to a background process and return before the file is written
             t_end, last = time.monotonic() + timeout_s, -1
             while time.monotonic() < t_end:
@@ -1596,11 +1634,15 @@ def write_pdf(html_file: str | Path, pdf_file: str | Path, timeout_s: int = 60) 
                 last = size
                 time.sleep(1)
         except subprocess.TimeoutExpired:
-            pass
+            hung = True
         finally:
             shutil.rmtree(prof, ignore_errors=True)
         if out.exists() and out.stat().st_size > 0:
+            if attempt > 1:
+                _log_service(f"PDF: printed on try {attempt} of {PDF_TRIES} ({out.name})")
             return out
+        _log_service(f"PDF: the browser {'hung, stopped after' if hung else 'wrote no PDF in'} "
+                     f"{time.monotonic() - t0:.0f} s (try {attempt} of {PDF_TRIES}, {out.name})")
         if attempt < PDF_TRIES:
             print(f"The browser wrote no PDF (try {attempt} of {PDF_TRIES}): printing again", file=sys.stderr)
     raise RuntimeError(f"The browser wrote no PDF ({out})")
