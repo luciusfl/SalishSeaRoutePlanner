@@ -27,7 +27,8 @@ The numbered sections follow a plan from start to end: 1 in Routing, 2–5 in Ti
 | [design/Caching.md](design/Caching.md) | Caches, chart updates, servers and request limits, data due when its server is down, priming |
 | [design/Performance.md](design/Performance.md) | What makes a plan fast on this computer |
 | [design/Limitations.md](design/Limitations.md) | Known limitations |
-| [design/Testing.md](design/Testing.md) | Test results, what is not tested yet, the smoke tests |
+| [design/Testing.md](design/Testing.md) | How to test, the smoke tests, what is not tested yet, and the index of the results |
+| [design/tests/](design/tests/) | The test results, one file per topic above (tests/Routing.md …) |
 
 ## Which files describe each tool
 
@@ -41,6 +42,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | depth.py | Charts, Routing, Checks, Caching, Testing |
 | chs.py | Charts, Routing, Caching, Checks, Performance, Report, Testing |
 | map.py | Report, Checks, Testing |
+| multiday.py | Report, Testing |
 | tides.py | TidesAndCurrents, Checks, Routing, Testing |
 | currents.py | TidesAndCurrents, Caching, Testing |
 | gates.py | Checks, Timing, Routing, AnchoragesAndMarinas |
@@ -55,7 +57,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |
 | notices.py | NoticesToMariners, Report, Caching, Limitations, Testing |
-| common.py, services.py, prime.py | Caching, Performance, and the files of the tools that call them |
+| common.py, services.py, retry.py, jobs.py, prime.py, refresh.py | Caching, Performance, and the files of the tools that call them |
 | profiles.py | Performance, Testing |
 
 ## Units
@@ -71,7 +73,7 @@ The plan speaks one set of units, whatever each source uses: depths, heights and
 | CHS tide predictions and station heights (HHWLT) | metres above chart datum | to feet, still above chart datum |
 | SSCOFS | m/s (u, v) | knots |
 | NOAA current predictions | knots | none |
-| CHS current predictions | knots (the IWLS phenomenon "wcs" declares `"unit": "kn"`; checked against the CHS tables, see [Testing](design/Testing.md)) | none |
+| CHS current predictions | knots (the IWLS phenomenon "wcs" declares `"unit": "kn"`; checked against the CHS tables, see [tests/TidesAndCurrents](design/tests/TidesAndCurrents.md)) | none |
 | Open-Meteo wind and gusts | asked in knots (`wind_speed_unit=kn`) | none |
 | NWS point forecast | knots | none |
 | US Coast Pilot | feet, nautical miles | the anchorage records keep feet |
