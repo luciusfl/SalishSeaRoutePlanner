@@ -2,6 +2,8 @@
 
 To add your own boat: copy this file to boats/<Your boat>.md (e.g. "boats/Catalina 34.md") and change the Value column for your boat. Then make it the active boat: `uv run -m tools.boat --use "Catalina 34"`.
 
+This file is also the example of how a boat file is laid out. Chance sails with Sail Configuration 1; Configurations 2 and 3 show how to add other sails.
+
 For a powerboat, set boat_type to powerboat and motor_speed_kn to her cruising speed. She then runs at that speed straight along every course, whatever the wind, and the settings marked "Sailing" are ignored.
 
 ## Settings
@@ -64,6 +66,8 @@ Where the numbers come from: an estimate, worked out from the racing certificate
 ### Sail Configuration 2
 
 130% genoa and main sail upwind; spinnaker and main sail downwind.
+
+An example for boats with a spinnaker: Chance does not carry one.
 
 | Setting | Value |
 |---|---|
