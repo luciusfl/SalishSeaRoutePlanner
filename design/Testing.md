@@ -3,7 +3,7 @@
 Part of the planner's design notes; the overview and the index are in [Design.md](../Design.md).
 
 
-There is no automated test suite yet. Everything was tested by hand against the live services on 2026-12-15 and 2026-12-16, with forecasts for 2026-12-15 to 2026-12-19, unless a date is given. Forecast-based numbers will differ on any re-run; the checks below are about behavior, not exact values. Checked again by reading the code on 2026-12-16: the sunrise and sunset times, the polar value at 12 kn / 90°, the hazard list (92,524 features, 1.6 MB), the bridge and cable file (845 records, 185 with a clearance, none with a VERDAT) and the anchorage record counts below.
+The automatic check (`tools/selftest.py`) and the sample plans are run in a full test pass (below). Everything else was tested by hand against the live services on 2026-12-15 and 2026-12-16, with forecasts for 2026-12-15 to 2026-12-19, unless a date is given. Forecast-based numbers will differ on any re-run; the checks below are about behavior, not exact values. Checked again by reading the code on 2026-12-16: the sunrise and sunset times, the polar value at 12 kn / 90°, the hazard list (92,524 features, 1.6 MB), the bridge and cable file (845 records, 185 with a clearance, none with a VERDAT) and the anchorage record counts below.
 
 ## Results
 One file per design topic, in design/tests/. Before changing a tool, read the results files of the topics Design.md names for it (as for its design files); record each new result in the file of its topic, at the end.
@@ -13,15 +13,15 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Boat.md](tests/Boat.md) | The boat and its polar (2 results) |
 | [tests/Timing.md](tests/Timing.md) | The timing (9 results) |
 | [tests/Weather.md](tests/Weather.md) | The weather sources (4 results) |
-| [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (10 results) |
-| [tests/Charts.md](tests/Charts.md) | Charts and depths (9 results) |
-| [tests/Routing.md](tests/Routing.md) | The route finding and the passes (12 results) |
-| [tests/Checks.md](tests/Checks.md) | The checks after the timing and the departure (8 results) |
+| [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (11 results) |
+| [tests/Charts.md](tests/Charts.md) | Charts and depths (10 results) |
+| [tests/Routing.md](tests/Routing.md) | The route finding and the passes (13 results) |
+| [tests/Checks.md](tests/Checks.md) | The checks after the timing and the departure (13 results) |
 | [tests/AnchoragesAndMarinas.md](tests/AnchoragesAndMarinas.md) | Anchorages and marinas (8 results) |
-| [tests/Report.md](tests/Report.md) | The report, map page and PDF (24 results) |
-| [tests/NoticesToMariners.md](tests/NoticesToMariners.md) | The Notices to Mariners (2 results) |
-| [tests/Caching.md](tests/Caching.md) | Caching, servers and the background jobs (13 results) |
-| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (10 results) |
+| [tests/Report.md](tests/Report.md) | The report, map page and PDF (25 results) |
+| [tests/NoticesToMariners.md](tests/NoticesToMariners.md) | The Notices to Mariners (3 results) |
+| [tests/Caching.md](tests/Caching.md) | Caching, servers and the background jobs (14 results) |
+| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (17 results) |
 
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
@@ -33,9 +33,26 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Caching.md](tests/Caching.md)).
 
 ## Re-running the checks
-**The test plans** (the user, 2026-12-25: they replace the single test route, Sequim Bay → Olympia): every plan in SamplePlans/ (Sidney → Nanaimo, Shilshole → Port Townsend, La Conner → Spencer Spit, Shilshole → Echo Bay in two days, Oak Harbor → Nanaimo in three days, which touches most of the planner: both countries, Deception Pass, Mosquito Pass and Dodd Narrows, bridges, park buoys, minus tides, motoring), planned again from the prompt in its header ("Prompt: “…”", on a trip's summary page; `tools.map.prompt_of(pdf)`), made from those words as for a user's request, for the coming days, each day of a trip of several days on its own (`--day N`), each run under py-spy: `py-spy record --idle -r 50 -f speedscope -o <scratch>/<name>.json -- python -m tools.route ... --prompt "<the prompt>"`, then `python -m tools.profiles <name>.json --label sample-<From-To[-dayN]> --log` (.cache/run_times.md, local only). Output to the scratch folder, never over SamplePlans/. Read each plan through, not only its run time: a day taking far longer than its distance suggests, a note that contradicts the times, a via point the route only touches.
+**A full test pass** (the user, 2026-12-26) is the automatic check, then every sample plan. Every test runs under the sampling profiler, and its time is compared with the earlier ones kept on this computer.
 
-Quick smoke tests, from the project folder (each should finish without errors and show the behavior described above):
+**The automatic check** (`python -m tools.selftest`, 20 to 30 s; one check by name, `--list`): what the samples cannot show, that an answer is right and not only the same as before.
+- Known answers: legs over islands and shoals fail the depth check and deep ones pass (US and Canadian charts); a bridge too low is gone round, and no route is found where none exists; a published tide and current; sunrise and sunset; the polar's table; a beam reach's time by arithmetic; the choice of the departure and its reason, also when every one is ruled out; every hour of a June day in the departure window; a depth grid with a gap; the crossing point of a slanted cable; the wording of a leg in a pass's channel; every tool set to print UTF-8 (`common.utf8_console`: Windows gives Python cp1252 when the output is piped, without →, − or ⚠).
+- Servers failing, made in the run itself: the notices given up at the time limit and the reason named; a server's status believed while fresh and not after; a pass's channel painted without the Canadian charts, which must not be kept; a whole plan with every server answering 503, which must still be made and say what it lacks.
+- It uses the charts and predictions kept, so a first run in new water fetches them. A check compares with the median of its last 10 times (`.cache/check_times.json`, local only): SLOWER when over half as long again and by more than 2 s. A wrong answer ends it with exit code 1; a slower one is only reported.
+- A new rule, or a mistake found, gets a check there when its answer can be known.
+
+**The sample plans** (the user, 2026-12-25; the rule is in AGENTS.md):
+1. Take the prompt from the plan's header, on a trip's summary page (`tools.map.prompt_of(pdf)`), and plan it as a user's request. The prompts name no date, only "tomorrow" or "2 days from now" (the user, 2026-12-26), so they always mean the coming days and never go out of date. A trip of several days: each day on its own with `--day N`, then tools/multiday.py.
+2. Run each with `python -m tools.profiles --run sample-<From-To[-dayN]> -- tools.route ... --prompt "<the prompt>" --json FILE --pdf FILE`: it records the run under py-spy, adds it to .cache/run_times.md (local only) and compares it with the last run and the median of the last 5: SLOWER when over 25 % and 5 s longer. `--out FILE` keeps the profile, and `python -m tools.profiles FILE` shows where the time went.
+3. Compare the departure, ETA, warnings and tables with the previous run's, and read the plan through: a day far longer than its distance suggests, a note that contradicts the times, a via point the route only touches. A new forecast changes results too: rule it out before calling a difference harmless.
+
+**Covered by neither,** so checked on their own when a change touches them:
+- the background work: the background download, the chart fill, the refresh, the crawler, the pass line editor;
+- other waters: Hood Canal, western Juan de Fuca, north of Desolation Sound;
+- other requests: `--motor-sog`, `--time-overhead`, `--legs`, another boat;
+- rare cases, met only when the day's tide and weather bring them: no departure possible, a bridge too low all day.
+
+The checks of the single tools, from the project folder (each should finish without errors and show the behavior described above):
 
 ```
 python -m pyflakes tools/*.py                              # after a code change: no "undefined name" (unused imports and variables are only tidying)

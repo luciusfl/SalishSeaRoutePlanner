@@ -61,3 +61,5 @@ Part of [Testing](../Testing.md): the results of the tests of [Report](../Report
 **PDF without `--virtual-time-budget`** (`map.write_pdf`), 2026-12-24: Shilshole → Port Townsend's and Fort Worden → Echo Bay's pages (font inside) printed with and without it: the same PDFs (8 pages each, 2,266,580 and 2,180,648 bytes both ways, the same text and the same 5 pictures). 100 prints without it, the two pages in turn: none hung, 2.4–4.8 s (mean 3.4 s); with it, 1 of 50 had hung.
 
 **Hangs noted in the service log** (`map.write_pdf`), 2026-12-24: a hang made for the first try (the browser call raising its timeout) gave "PDF: the browser hung, stopped after … s (try 1 of 2, hangtest.pdf)" and "PDF: printed on try 2 of 2 (hangtest.pdf)" in .cache/service_log.txt, and the PDF (2,180,648 bytes) from the second try.
+
+**Sources and the last night**, 2026-12-26: in the sample plans each anchorage row ends with its source ("PAC 201 ch 6 (213), p. 6-17"), park buoys only with their owner; the last day's box has its night (Sucia Island, Echo Bay: great, 9–25 kn, lowest tide +0.4 ft at Tue 02:46; Nanaimo: the marina and +6.4 ft).

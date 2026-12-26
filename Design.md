@@ -27,7 +27,7 @@ The numbered sections follow a plan from start to end: 1 in Routing, 2–5 in Ti
 | [design/Caching.md](design/Caching.md) | Caches, chart updates, servers and request limits, data due when its server is down, priming |
 | [design/Performance.md](design/Performance.md) | What makes a plan fast on this computer |
 | [design/Limitations.md](design/Limitations.md) | Known limitations |
-| [design/Testing.md](design/Testing.md) | How to test, the smoke tests, what is not tested yet, and the index of the results |
+| [design/Testing.md](design/Testing.md) | How to test, the checks of the single tools, what the samples do not cover, what is not tested yet, and the index of the results |
 | [design/tests/](design/tests/) | The test results, one file per topic above (tests/Routing.md …) |
 
 ## Which files describe each tool
@@ -58,7 +58,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | encupdates.py | Caching, Testing |
 | notices.py | NoticesToMariners, Report, Caching, Limitations, Testing |
 | common.py, services.py, retry.py, jobs.py, prime.py, refresh.py | Caching, Performance, and the files of the tools that call them |
-| profiles.py | Performance, Testing |
+| profiles.py, progress.py, selftest.py | Performance, Testing |
 
 ## Units
 The plan speaks one set of units, whatever each source uses: depths, heights and clearances in feet, distances in nautical miles, speeds in knots, directions in degrees (true inside the tools, magnetic for the headings to steer). Inside the tools, positions and distances are in metres; the constants are in common.py (`FT_PER_M` 3.28084, `M_PER_NM` 1852, `KN_PER_MS` 1.94384).
