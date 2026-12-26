@@ -26,7 +26,7 @@ import heapq
 import math
 import threading
 
-from .common import SERVER_DOWN, data_missing, distance_m
+from .common import SERVER_DOWN, data_missing, distance_m, M_PER_DEG_LAT
 
 FINE_M = 50.0              # raster cell up to COARSE_FROM_M of search
 COARSE_M = 200.0           # raster cell for longer searches (datums)
@@ -121,7 +121,7 @@ _no_land: list[str] = []      # why the land outlines could not be had in this r
 
 
 def _box(lat, lon, r_m):
-    dlat = r_m / 111_320.0
+    dlat = r_m / M_PER_DEG_LAT
     dlon = dlat / math.cos(math.radians(lat))
     return lat - dlat, lon - dlon, lat + dlat, lon + dlon
 
@@ -164,7 +164,7 @@ def prepare(points: list[tuple[float, float]], margin_m: float = 12_000) -> None
     along a route share it (current station searches reach 10 km). Built at the first lookup
     inside it, so a route that needs none costs nothing."""
     lat0 = sum(p[0] for p in points) / len(points)
-    dlat = margin_m / 111_320.0
+    dlat = margin_m / M_PER_DEG_LAT
     dlon = dlat / math.cos(math.radians(lat0))
     box = (min(p[0] for p in points) - dlat, min(p[1] for p in points) - dlon,
            max(p[0] for p in points) + dlat, max(p[1] for p in points) + dlon)

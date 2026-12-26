@@ -70,7 +70,7 @@ from pathlib import Path
 
 from . import boat as boat_mod
 from .common import (CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
-                     position_link, parse_time, point_in_rings, utf8_console)
+                     position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
 from .services import NOAA_CHARTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -116,17 +116,15 @@ def sector(deg: float) -> str:
 def _download(url: str) -> Path:
     """The PDF at url, in .cache/pilots/ under its own name; fetched unless a copy of the server's
     size is already there."""
-    from .common import http_bytes, http_head
+    from .common import http_bytes, http_head, write_atomic
     PILOTS.mkdir(parents=True, exist_ok=True)
     f = PILOTS / url.rsplit("/", 1)[-1]
     size = http_head(url).get("Content-Length")
     if f.exists() and size and f.stat().st_size == int(size):
         return f
     print(f"downloading {url} ...", file=sys.stderr)
-    data = http_bytes(url, timeout=900)
-    tmp = f.with_suffix(".part")
-    tmp.write_bytes(data)
-    tmp.replace(f)
+    data = http_bytes(url)
+    write_atomic(f, data)
     return f
 
 
@@ -148,10 +146,14 @@ def coast_pilot(chapter: str) -> dict:
     .cache/coastpilot/<chapter>.json (in git). Checked against NOAA's PDF (its size and date) when
     the text is more than a month old or with --build, and read again from the PDF when that changed.
     If NOAA can't be reached, the text kept is used."""
+    from . import common
     from .common import _now_iso, family_due, http_head
     cache = CACHE_DIR / "coastpilot" / f"{chapter}.json"
     d = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else None
-    if d and not ((CHECK_SOURCES or family_due("coastpilot/")) and f"cp{chapter}" not in _checked):
+    if d and common.PLAN and family_due("coastpilot/"):
+        common.want_refresh("family", "coastpilot/")    # checked by the background download
+        _used_due("coastpilot/")
+    if d and not ((CHECK_SOURCES or (family_due("coastpilot/") and not common.PLAN)) and f"cp{chapter}" not in _checked):
         return d
     _checked.add(f"cp{chapter}")
     started = _now_iso()
@@ -214,16 +216,20 @@ def sailing_directions(vol: str = "PAC201") -> dict:
     (in git). Checked against the CHS listing when the text is more than a year old or with --build:
     a new edition has a new address, and is then downloaded (PAC 201 about 90 MB, PAC 202 about 34 MB,
     into .cache/pilots/) and read. If the CHS can't be reached, the text kept is used."""
+    from . import common
     from .common import _now_iso, family_due, http_bytes, record_family
     fam, name = sd_family(vol), sd_name(vol)
     cache = CACHE_DIR / fam
     d = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else None
-    if d and not ((CHECK_SOURCES or family_due(fam)) and "sd" + vol not in _checked):
+    if d and common.PLAN and family_due(fam):
+        common.want_refresh("family", fam)               # checked by the background download
+        _used_due(fam)
+    if d and not ((CHECK_SOURCES or (family_due(fam) and not common.PLAN)) and "sd" + vol not in _checked):
         return d
     _checked.add("sd" + vol)
     started = _now_iso()
     try:
-        page = http_bytes(SD_LIST, timeout=60).decode("utf-8", "replace")
+        page = http_bytes(SD_LIST).decode("utf-8", "replace")
         m = re.search(SD_LINK.format(vol=vol), page)
         if not m:
             raise RuntimeError(f"no {name} link on {SD_LIST}")
@@ -363,7 +369,8 @@ def _norm(s: str) -> str:
 def check_bridge_quotes() -> list[str]:
     """The quotes of .cache/bridges.json and .cache/passes.json (written by hand, like the anchorage
     records) that are no longer in their pilot paragraph: "file id: chapter ¶n" each, to review by hand."""
-    path = CACHE_DIR / "bridges.json"
+    from .common import record_path, records
+    path, passes = record_path("bridges"), record_path("passes")
     if not path.exists():
         return []
     paras = {}
@@ -371,13 +378,12 @@ def check_bridge_quotes() -> list[str]:
         ps, _ = paragraphs(ch)
         paras[ch] = {p["n"]: p["text"] for p in ps}
     out = []
-    for b in json.loads(path.read_text(encoding="utf-8"))["bridges"]:
+    for b in records("bridges"):
         for src in b["sources"]:
             text = paras.get(src["chapter"], {}).get(src["para"])
             if not text or _norm(src["quote"]) not in _norm(text):
                 out.append(f"bridges.json {b['id']}: {src['chapter']} ¶{src['para']}")
-    passes = CACHE_DIR / "passes.json"
-    for p in json.loads(passes.read_text(encoding="utf-8"))["passes"] if passes.exists() else []:
+    for p in records("passes"):
         for c in p.get("cautions", []):
             src = c["source"]
             if src["doc"] == "local":              # the planner's own note: no pilot paragraph to check
@@ -389,7 +395,21 @@ def check_bridge_quotes() -> list[str]:
     for f in (path, passes):                       # checked: every quote still in the pilot
         if f.exists() and not any(m.startswith(f.name + " ") for m in out):
             record_fetch(f)
+    REVIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
+    REVIEW_FILE.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
+
+
+REVIEW_FILE = CACHE_DIR / "busy" / "records_to_review.json"   # local: the quotes the last check did not find
+
+
+def records_to_review() -> list[str]:
+    """The hand-written bridge and pass records whose quote the last check (check_bridge_quotes, run by
+    the background download when due) did not find in the pilot text: to correct by hand."""
+    try:
+        return json.loads(REVIEW_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
 
 
 # ================================================================ chart data (NOAA ENC)
@@ -417,7 +437,7 @@ def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | No
              "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
         if offset:
             p["maxAllowableOffset"] = offset
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, timeout=180, any_age=any_age)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, any_age=any_age)
         if "error" in d:
             raise RuntimeError(f"{svc} {suffix}: {d['error']}")
         fs = d.get("features", [])
@@ -837,16 +857,8 @@ def _in_pass(lat: float, lon: float, p: dict, near_m: float = 0.0) -> bool:
         return True
     if near_m <= 0:
         return False
-    k = 111320 * math.cos(math.radians(lat))
-    for a in p["areas"]:
-        for ring in a:
-            for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
-                ax, ay, bx, by = (x1 - lon) * k, (y1 - lat) * 111320, (x2 - lon) * k, (y2 - lat) * 111320
-                dx, dy = bx - ax, by - ay
-                t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
-                if math.hypot(ax + t * dx, ay + t * dy) <= near_m:
-                    return True
-    return False
+    from .common import off_rings_m
+    return any(off_rings_m(lat, lon, a) <= near_m for a in p["areas"])
 
 
 def pass_closures(points: list, land, cell_m: float = WATER_CELL_M) -> list[tuple[dict, "object"]]:
@@ -865,7 +877,7 @@ def pass_closures(points: list, land, cell_m: float = WATER_CELL_M) -> list[tupl
     out = []
     for p in narrow_passes():
         if "radius_m" in p:
-            pad = p["radius_m"] / 111320 + 0.01
+            pad = p["radius_m"] / M_PER_DEG_LAT + 0.01
             if not (min(lats) - 5 / 60 - pad <= p["lat"] <= max(lats) + 5 / 60 + pad):
                 continue
         if any(_in_pass(la, lo, p, PASS_TRACK_M) for la, lo in zip(lats, lons)):
@@ -1270,28 +1282,36 @@ def assess(r: dict, arrive: datetime, hours: int = 12, park: dict | None = None)
     return out
 
 
+def _used_due(fam: str) -> None:
+    """A due family a plan used as kept, for its out-of-date warning (common.used_due)."""
+    from . import common
+    t = common.fetched_at(next(iter(common.family_files(fam)), CACHE_DIR / fam))
+    days = common.FAMILIES[fam][0]
+    if t and days:
+        common.used_due(common._family_words(fam, "")[0], t, t + days * 86400, days)
+
+
 def _pilot_note() -> None:
     """A note for the plan when the Coast Pilot or Sailing Directions text is due for its check
-    (monthly, yearly): the anchorages were taken from it as it is."""
+    (monthly, yearly), outside a plan: in one the background download checks them (and fetches the
+    mooring buoys again), so only the hand-written bridge and pass records get a reminder."""
+    from . import common
     from .common import STALE_NOTES, family_due, fetched_at
     for fam, what, f in [("coastpilot/", "Coast Pilot", CACHE_DIR / "coastpilot" / "7.json")] + [
             (sd_family(v), f"Sailing Directions {sd_name(v)}", CACHE_DIR / sd_family(v)) for v in SD_VOLUMES]:
-        if family_due(fam):
+        if family_due(fam) and not common.PLAN:
             t = fetched_at(f)
             when = datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "long ago"
             note = (f"The {what} text was last checked against its source on {when}: check it for a new edition "
                     f"(python -m tools.anchorages --check-sources); this plan's anchorages use it as it is.")
             if note not in STALE_NOTES:
                 STALE_NOTES.append(note)
-    for fam, what in (("bridges.json", "bridge records"), ("passes.json", "pass records"),
-                      ("mooring_buoys.json", "public mooring buoys")):
-        if (CACHE_DIR / fam).exists() and family_due(fam):
-            t = fetched_at(CACHE_DIR / fam)
-            when = datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "long ago"
-            note = (f"The {what} (.cache/{fam}) were last checked on {when}, more than a year ago: "
-                    f"check them again (python -m tools.anchorages --build); this plan uses them as they are.")
-            if note not in STALE_NOTES:
-                STALE_NOTES.append(note)
+    for fam in ("bridges.json", "passes.json", "mooring_buoys.json"):
+        # the buoys fetched again, the hand-written records' quotes checked, by the background download
+        if common.PLAN and (CACHE_DIR / fam).exists() and family_due(fam):
+            common.want_refresh("family", fam)
+            if fam == "mooring_buoys.json":
+                _used_due(fam)
 
 
 AT_END_NM = 0.3   # an anchorage this near the destination is the destination itself: not listed
@@ -1308,22 +1328,13 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
     arrival. points: the track in order, the first one the departure point, the last one the
     destination."""
     _pilot_note()
-    data = load()
+    records, park_of = _records()
     # distance along the track back to the start from each point
     back = [0.0] * len(points)
     for i in range(1, len(points)):
         back[i] = back[i - 1] + distance_m(*points[i - 1][:2], *points[i][:2]) / M_PER_NM
-    # public mooring buoys: tied to a pilot anchorage, or a shelter of their own
-    parks = [p for p in buoy_parks() if p.get("lat") is not None and not p.get("day_use_only")]
-    # each park a choice of its own, next to the pilot's anchorage: there with its shelter, depth
-    # and fetch, else with the fetch and grid depth at its buoys
-    by_id = {r["id"]: r for r in data["anchorages"]}
-    alone = [_park_record(p, by_id.get(p.get("anchorage"))) for p in parks]
-    park_of = {r["id"]: p for r, p in zip(alone, parks)}
     cand = []
-    for r in data["anchorages"] + alone:
-        if r["kind"] not in OFFERED:
-            continue
+    for r in records:
         if r.get("dries") and not include_shallow:
             continue
         straight = min(distance_m(la, lo, r["lat"], r["lon"]) for la, lo, _ in points) / M_PER_NM
@@ -1386,13 +1397,41 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
     for (i, off, t, r), arrive, a in rated:
         if a["rating"] == "unusable" and not include_shallow:
             continue
-        out.append({"id": r["id"], "name": r["name"], "lat": r["lat"], "lon": r["lon"], "kind": r["kind"],
-                    "off_nm": round(off, 1), "abeam": t.isoformat(), "arrive": arrive.isoformat(), **a,
-                    "depth_ft": r.get("depth_ft"), "bottom": r.get("bottom"), "cautions": r.get("cautions", ""),
-                    "quote": r["quote"], "source": r["source"], "page": (r.get("check") or {}).get("page"),
-                    "link": position_link(r["lat"], r["lon"], r["name"]),
-                    "buoys": _buoy_text(park_of.get(r["id"]))})
+        out.append(_entry(r, off, t, arrive, a, park_of))
     return out
+
+
+def _records() -> tuple[list[dict], dict]:
+    """(the anchorages a plan can offer: the pilots' records of an OFFERED kind and each public buoy
+    park as a choice of its own, {record id: its park}). A park lies next to the pilot's anchorage:
+    there with its shelter, depth and fetch, else with the fetch and grid depth at its buoys."""
+    data = load()
+    parks = [p for p in buoy_parks() if p.get("lat") is not None and not p.get("day_use_only")]
+    by_id = {r["id"]: r for r in data["anchorages"]}
+    alone = [_park_record(p, by_id.get(p.get("anchorage"))) for p in parks]
+    park_of = {r["id"]: p for r, p in zip(alone, parks)}
+    return [r for r in data["anchorages"] + alone if r["kind"] in OFFERED], park_of
+
+
+def _entry(r: dict, off: float, t: datetime, arrive: datetime, a: dict, park_of: dict) -> dict:
+    """One anchorage of a plan: its record, where and when the boat reaches it, and its rating (assess)."""
+    return {"id": r["id"], "name": r["name"], "lat": r["lat"], "lon": r["lon"], "kind": r["kind"],
+            "off_nm": round(off, 1), "abeam": t.isoformat(), "arrive": arrive.isoformat(), **a,
+            "depth_ft": r.get("depth_ft"), "bottom": r.get("bottom"), "cautions": r.get("cautions", ""),
+            "quote": r["quote"], "source": r["source"], "page": (r.get("check") or {}).get("page"),
+            "link": position_link(r["lat"], r["lon"], r["name"]),
+            "buoys": _buoy_text(park_of.get(r["id"]))}
+
+
+def at_destination(lat: float, lon: float, arrive: datetime, hours: int = 12) -> list[dict]:
+    """The anchorages at the destination itself (within AT_END_NM, which along_route leaves out), rated
+    for the night from arrival like those along the route, best first: the night's stop of one day of
+    a trip of several days (route.py --day, tools/trip.py)."""
+    records, park_of = _records()
+    here = [r for r in records if distance_m(lat, lon, r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM]
+    order = {"great": 0, "good": 1, "acceptable": 2, "unknown": 3, "not advised": 4, "unusable": 5}
+    out = [_entry(r, 0.0, arrive, arrive, assess(r, arrive, hours, park_of.get(r["id"])), park_of) for r in here]
+    return sorted(out, key=lambda x: order.get(x["rating"], 9))
 
 
 # ================================================================ CLI

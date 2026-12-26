@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from . import boat as boat_mod
 from . import common
 from .common import (CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
-                     utf8_console)
+                     utf8_console, M_PER_DEG_LAT)
 
 CELL_M = 75                # grid cell
 MARGIN_NM = 3.0            # area searched: the box around the points plus this...
@@ -90,8 +90,8 @@ TILE = 1024                # cells per tile side: 77 km at 75 m
 # Islands, Johnstone and Queen Charlotte Straits and the west coast of Vancouver Island, so every cell
 # kept its place and a tile painted before only took new numbers (row + 1, column + 3 at 75 m).
 _N0, _W0, _GROW_N, _GROW_W = 50.5, -125.4, 1, 3
-LAT_N = _N0 + _GROW_N * TILE * 75 / 111_320.0
-LON_W = _W0 - _GROW_W * TILE * 75 / (111_320.0 * math.cos(math.radians(LAT_REF)))
+LAT_N = _N0 + _GROW_N * TILE * 75 / M_PER_DEG_LAT
+LON_W = _W0 - _GROW_W * TILE * 75 / (M_PER_DEG_LAT * math.cos(math.radians(LAT_REF)))
 LAT_S, LON_E = 46.9, -122.0
 # The part painted ahead by --build and python -m tools.prime: the region planned and tested, to
 # Desolation Sound (the tiles of the lattice before it was widened). Beyond it a tile is painted the
@@ -105,8 +105,8 @@ GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as lo
 
 def lattice(cell_m: float = CELL_M) -> tuple[float, float, int, int]:
     """(dlat, dlon, rows, cols) of the region's lattice for this cell size."""
-    dlat = cell_m / 111_320.0
-    dlon = cell_m / (111_320.0 * math.cos(math.radians(LAT_REF)))
+    dlat = cell_m / M_PER_DEG_LAT
+    dlon = cell_m / (M_PER_DEG_LAT * math.cos(math.radians(LAT_REF)))
     return dlat, dlon, math.ceil((LAT_N - LAT_S) / dlat), math.ceil((LON_E - LON_W) / dlon)
 
 
@@ -274,8 +274,8 @@ def _paint_hazards(grid: Grid, coords: list, area_haz: list, hm: float):
         rows = np.floor((grid.north - xy[:, 1]) / grid.dlat).astype(np.int64)
         cols = np.floor((xy[:, 0] - grid.west) / grid.dlon).astype(np.int64)
         val = xy[:, 2].astype(np.int16)
-        dy = grid.dlat * 111_320.0
-        dxs = grid.dlon * 111_320.0 * np.cos(np.radians(xy[:, 1]))
+        dy = grid.dlat * M_PER_DEG_LAT
+        dxs = grid.dlon * M_PER_DEG_LAT * np.cos(np.radians(xy[:, 1]))
         rad = int(math.ceil((hm + max(dy, float(dxs.max()))) / min(dy, float(dxs.min()))))
         for dr in range(-rad, rad + 1):
             for dc in range(-rad, rad + 1):
@@ -288,8 +288,8 @@ def _paint_hazards(grid: Grid, coords: list, area_haz: list, hm: float):
     # the cells within HAZARD_M of it; painted on the window widened by that radius, so an area just
     # outside still reaches in
     if area_haz:
-        dy = grid.dlat * 111_320.0
-        dx = grid.dlon * 111_320.0 * math.cos(math.radians((n + s) / 2))
+        dy = grid.dlat * M_PER_DEG_LAT
+        dx = grid.dlon * M_PER_DEG_LAT * math.cos(math.radians((n + s) / 2))
         k = int(math.ceil(hm / min(dy, dx))) + 1
         big = Grid(grid.r0 - k, grid.c0 - k, grid.nrow + 2 * k, grid.ncol + 2 * k, grid.cell_m)
         painted = _min_paint(big, area_haz, True)
@@ -317,7 +317,7 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
     polys = noaa_polygons(grid)
     s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
     # point hazards, and obstruction and wreck areas, within the blocked radius of the window too: they reach into it
-    pad = (hm + 2 * grid.cell_m) / 111_320.0
+    pad = (hm + 2 * grid.cell_m) / M_PER_DEG_LAT
     padx = pad / math.cos(math.radians(n))
     area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
     for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
@@ -437,6 +437,12 @@ def tile_due(ti: int, tj: int, cell_m: float = CELL_M) -> bool:
     """True if the tile is not painted, or painted before a change of its charts (encupdates.fresh,
     one day later than the answers it was painted from; a tile with Canadian chart cells after
     GRID_CHS_DAYS)."""
+    return tile_due_since(ti, tj, cell_m) is not None
+
+
+def tile_due_since(ti: int, tj: int, cell_m: float = CELL_M) -> tuple[float, float, float] | None:
+    """(painted, fell due, refresh interval in days), all epoch s but the last, of a tile due; None
+    while current; (now, now, GRID_MAX_AGE_DAYS) for one not painted."""
     import time
     import numpy as np
     from . import encupdates
@@ -446,24 +452,28 @@ def tile_due(ti: int, tj: int, cell_m: float = CELL_M) -> bool:
         with np.load(path) as z:
             canadian = "canadian" in z.files and bool(z["canadian"])
     except (OSError, ValueError):
-        return True
+        return time.time(), time.time(), GRID_MAX_AGE_DAYS
     _, _, nr, nc = lattice(cell_m)
     e = Grid(ti * TILE, tj * TILE, min(TILE, nr - ti * TILE), min(TILE, nc - tj * TILE), cell_m).envelope()
-    if not encupdates.fresh(mt, (e["ymin"], e["xmin"], e["ymax"], e["xmax"]), settle_days=1):
-        return True
-    return canadian and time.time() - mt >= GRID_CHS_DAYS * 86400
+    since = encupdates.due_since(mt, (e["ymin"], e["xmin"], e["ymax"], e["xmax"]), settle_days=1)
+    if since is not None:
+        return mt, since, encupdates.MAX_DAYS
+    if canadian and time.time() - mt >= GRID_CHS_DAYS * 86400:
+        return mt, mt + GRID_CHS_DAYS * 86400, GRID_CHS_DAYS
+    return None
 
 
 def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
     """The depths of one tile (chart_depths): from GRID_CACHE unless due (tile_due), else painted now
-    (chart polygons for the tile, hazards from the region's list) and kept. The same tile serves every
+    (chart polygons for the tile, hazards from the region's list) and kept; in a plan a due tile kept
+    is used and left to the background download (common.want_refresh). The same tile serves every
     boat: the classes for its minimum depth come from classify."""
     import os
     import time
     import numpy as np
     global _tile_pruned
     GRID_CACHE.mkdir(parents=True, exist_ok=True)
-    if not _tile_pruned:                       # old tiles (and tiles of an older painting) go
+    if not _tile_pruned and not common.PLAN:   # old tiles (and tiles of an older painting) go; not in a plan
         _tile_pruned = True
         for f in GRID_CACHE.glob("*.npz"):
             try:
@@ -473,10 +483,15 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
             except OSError:
                 pass
     path = _tile_file(ti, tj, cell_m)
-    if not tile_due(ti, tj, cell_m):
+    due = tile_due_since(ti, tj, cell_m)
+    if due is None or (common.PLAN and path.exists()):   # a plan uses a due tile as kept: the background paints it
         try:
             with np.load(path) as z:
-                return {k: z[k] for k in DEPTH_KEYS}
+                out = {k: z[k] for k in DEPTH_KEYS}
+            if due is not None:
+                common.want_refresh("tile", f"{ti},{tj},{cell_m:g}")
+                common.used_due("the path finder's chart tiles", *due)
+            return out
         except (OSError, ValueError, KeyError):
             pass
     _, _, nr, nc = lattice(cell_m)
@@ -500,9 +515,7 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
     if common.STALE_USED > stale_before:         # painted from answers out of date: painted again next time
         log(f"chart tile {ti},{tj}: painted from chart answers kept past their refresh; tile not kept")
         return {k: d[k] for k in DEPTH_KEYS}
-    tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.npz")
-    np.savez_compressed(tmp, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))))
-    os.replace(tmp, path)
+    common.save_npz(path, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))))
     return {k: d[k] for k in DEPTH_KEYS}
 
 
@@ -555,7 +568,7 @@ def channel_hazards(grid: Grid, hm: float):
     from . import chs
     env = grid.envelope()
     s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
-    pad = (hm + 2 * grid.cell_m) / 111_320.0
+    pad = (hm + 2 * grid.cell_m) / M_PER_DEG_LAT
     padx = pad / math.cos(math.radians(n))
     area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
     if n > chs.REGION[0] and s < chs.REGION[2] and e > chs.REGION[1] and w < chs.REGION[3]:
@@ -605,19 +618,16 @@ def _channel_hazards(grid: Grid, out: dict, log=print) -> None:
             lat = sub.north - (rr + 0.5) * sub.dlat
             lon = sub.west + (cc + 0.5) * sub.dlon
             k = math.cos(math.radians(line[0][0]))
-            X, Y = (lon - line[0][1]) * 111_320.0 * k, (lat - line[0][0]) * 111_320.0
+            X, Y = (lon - line[0][1]) * M_PER_DEG_LAT * k, (lat - line[0][0]) * M_PER_DEG_LAT
             off = np.full(X.shape, np.inf)
             for (p1, q1), (p2, q2) in zip(line, line[1:]):
-                x1, y1 = (q1 - line[0][1]) * 111_320.0 * k, (p1 - line[0][0]) * 111_320.0
-                x2, y2 = (q2 - line[0][1]) * 111_320.0 * k, (p2 - line[0][0]) * 111_320.0
+                x1, y1 = (q1 - line[0][1]) * M_PER_DEG_LAT * k, (p1 - line[0][0]) * M_PER_DEG_LAT
+                x2, y2 = (q2 - line[0][1]) * M_PER_DEG_LAT * k, (p2 - line[0][0]) * M_PER_DEG_LAT
                 L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 or 1.0
                 t = np.clip(((X - x1) * (x2 - x1) + (Y - y1) * (y2 - y1)) / L2, 0, 1)
                 off = np.minimum(off, np.hypot(X - x1 - t * (x2 - x1), Y - y1 - t * (y2 - y1)))
             patch = np.where(off <= depth_mod.PASS_CORRIDOR_M, patch, np.iinfo(np.int16).min).astype(np.int16)
-            GRID_CACHE.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_suffix(".tmp.npz")
-            np.savez_compressed(tmp, haz=patch)
-            os.replace(tmp, f)
+            common.save_npz(f, haz=patch)
             log(f"  {name}: channel painted at {hm:g} m from hazards")
         part = patch[a0 - sub.r0:a1 - sub.r0, b0 - sub.c0:b1 - sub.c0]
         view = out["haz"][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0]
@@ -993,7 +1003,6 @@ def _water_name(lat, lon, waters):
     return min(inside, key=size)["name"]
 
 
-PASSES = CACHE_DIR / "passes.json"
 
 
 LINE_GAP = 3                 # cells off a stored line that still count as following it
@@ -1006,10 +1015,7 @@ def open_lines(grid, dist) -> dict:
     no chart is read for it. A line opens only if the depth it keeps at MLLW (line_depth_ft) is at least
     the boat's draft + pass margin, or the pass has a least depth (least_depth_ft), whose tide route.py
     checks at passing."""
-    try:
-        passes = json.loads(PASSES.read_text(encoding="utf-8"))["passes"]
-    except (OSError, ValueError, KeyError):
-        return {}
+    passes = common.records("passes")
     need = boat_mod.current().pass_depth_ft
     on = {}
     for p in passes:
@@ -1164,7 +1170,7 @@ def _behind_bridge_fine(p, target, items):
     from .anchorages import _enc_query
     if not items:
         return []
-    pad = 300 / 111_320
+    pad = 300 / M_PER_DEG_LAT
     s, n = min(p.lat, target[0]) - pad, max(p.lat, target[0]) + pad
     padx = pad / math.cos(math.radians(n))
     w, e = min(p.lon, target[1]) - padx, max(p.lon, target[1]) + padx
@@ -1214,6 +1220,18 @@ def _geojson(f) -> dict:
             else {"type": "Polygon", "coordinates": [p.tolist() for p in f["parts"]]})
 
 
+def _turns(path, on, name, i, j) -> list[tuple[int, int]]:
+    """A stretch i..j of the path along one stored line, split where it turns back along the line (a
+    via point inside a pass reached from one end and left by the same end): [(i, t), (t, j)], else
+    [(i, j)]. Without the split the stretch would run from one end to the same end: a leg of no length."""
+    ss = [(k, on[path[k]][2]) for k in range(i, j + 1) if path[k] in on and on[path[k]][0] == name]
+    s0, s1 = ss[0][1], ss[-1][1]
+    for k, s in (min(ss, key=lambda x: x[1]), max(ss, key=lambda x: x[1])):
+        if i < k < j and min(abs(s - s0), abs(s - s1)) >= 1:
+            return _turns(path, on, name, i, k) + _turns(path, on, name, k, j)
+    return [(i, j)]
+
+
 def _line_runs(path, on, line=None) -> list[tuple[int, int, str, list]]:
     """The stretches of the path along a stored line: (first, last path index, pass name, the line's
     points between them in the direction sailed, the ends at their place on the line)."""
@@ -1230,15 +1248,16 @@ def _line_runs(path, on, line=None) -> list[tuple[int, int, str, list]]:
             elif path[k] in on:
                 break
             k += 1
-        s1 = on[path[j]][2]
-        own = line is not None and any(line[c] == 2 for c in path[i:j + 1])   # through cells only the line opens
-        if (j - i >= 2 and abs(s1 - s0) >= 1) or own:
-            last = runs[-1] if runs else None
-            if (last and last[2] == name and (s1 - s0) * (last[4] - last[3]) > 0
-                    and (s0 - last[4]) * (s1 - s0) >= -1):  # the same line again, onward: one stretch with it
-                runs[-1] = (last[0], j, name, last[3], s1, pts)
-            else:
-                runs.append((i, j, name, s0, s1, pts))
+        for i1, j1 in _turns(path, on, name, i, j):   # in along a line and back out: one stretch each way
+            s0, s1 = on[path[i1]][2], on[path[j1]][2]
+            own = line is not None and any(line[c] == 2 for c in path[i1:j1 + 1])   # through cells only the line opens
+            if (j1 - i1 >= 2 and abs(s1 - s0) >= 1) or own:
+                last = runs[-1] if runs else None
+                if (last and last[2] == name and (s1 - s0) * (last[4] - last[3]) > 0
+                        and (s0 - last[4]) * (s1 - s0) >= -1):  # the same line again, onward: one stretch with it
+                    runs[-1] = (last[0], j1, name, last[3], s1, pts)
+                else:
+                    runs.append((i1, j1, name, s0, s1, pts))
         i = j + 1
     out = []
     for i, j, name, s0, s1, pts in runs:

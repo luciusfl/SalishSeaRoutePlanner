@@ -23,7 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
-                     http_json, position_link, point_in_rings, points_along, stored_json, utf8_console)
+                     http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
+from . import retry
 from .services import NOAA_CHARTS
 from .tides import datums
 
@@ -47,7 +48,6 @@ BUFFER_M = 100
 # 30 m (15 m on a shallow pass) when they were written.
 PASS_BUFFER_M = 50
 PASS_CORRIDOR_M = 300
-PASSES_FILE = CACHE_DIR / "passes.json"   # the stored lines (lineeditor.py points it at a trial copy)
 _corridors = None
 
 
@@ -55,40 +55,24 @@ def pass_corridors() -> list[tuple[str, list, tuple]]:
     """[(pass name, line points, (south, west, north, east) of the channel)] of every stored line."""
     global _corridors
     if _corridors is None:
-        import json
-        try:
-            passes = json.loads(PASSES_FILE.read_text(encoding="utf-8"))["passes"]
-        except (OSError, ValueError, KeyError):
-            passes = []
+        from .common import records
         _corridors = []
-        for p in passes:
+        for p in records("passes"):         # (the pass line editor's trial copy too: common.records_from)
             pts = p.get("line") or []
             if len(pts) < 2:
                 continue
-            pad = PASS_CORRIDOR_M / 111_320.0
+            pad = PASS_CORRIDOR_M / M_PER_DEG_LAT
             padx = pad / math.cos(math.radians(pts[0][0]))
             _corridors.append((p["name"], pts, (min(a for a, _ in pts) - pad, min(b for _, b in pts) - padx,
                                                 max(a for a, _ in pts) + pad, max(b for _, b in pts) + padx)))
     return _corridors
 
 
-def _off_line_m(lat, lon, pts) -> float:
-    """Distance (m) from a point to a polyline, on a local flat projection."""
-    k = math.cos(math.radians(lat))
-    best = float("inf")
-    for (a1, b1), (a2, b2) in zip(pts, pts[1:]):
-        x1, y1, x2, y2 = (b1 - lon) * k, a1 - lat, (b2 - lon) * k, a2 - lat
-        dx, dy = x2 - x1, y2 - y1
-        t = max(0.0, min(1.0, -(x1 * dx + y1 * dy) / (dx * dx + dy * dy or 1e-18)))
-        best = min(best, math.hypot(x1 + t * dx, y1 + t * dy) * 111_320.0)
-    return best
-
-
 def in_pass_channel(lat1, lon1, lat2=None, lon2=None) -> str | None:
     """The pass whose channel holds the point, or the whole leg (every 50 m of it), else None."""
     pts = [(lat1, lon1)] if lat2 is None else points_along(lat1, lon1, lat2, lon2, 50)
     for name, line, (s, w, n, e) in pass_corridors():
-        if all(s <= a <= n and w <= b <= e and _off_line_m(a, b, line) <= PASS_CORRIDOR_M for a, b in pts):
+        if all(s <= a <= n and w <= b <= e and off_line_m(a, b, line) <= PASS_CORRIDOR_M for a, b in pts):
             return name
     return None
 GRID_STEP_M = 25
@@ -202,7 +186,6 @@ def _query_all(line: dict, buffer_m: float, skip: tuple[str, ...] = ()) -> dict[
 
 AREA_MARGIN_NM = 3.0       # chart area fetched around the route's waypoints
 _area: "ChartArea | None" = None
-M_PER_DEG = 111_320.0
 
 
 def _np():
@@ -254,7 +237,7 @@ class ChartArea:
 
     def contains(self, lat1, lon1, lat2, lon2, pad_m: float) -> bool:
         s, w, n, e = self.box
-        dlat = pad_m / M_PER_DEG
+        dlat = pad_m / M_PER_DEG_LAT
         dlon = dlat / max(0.2, math.cos(math.radians((lat1 + lat2) / 2)))
         return (min(lat1, lat2) - dlat >= s and max(lat1, lat2) + dlat <= n
                 and min(lon1, lon2) - dlon >= w and max(lon1, lon2) + dlon <= e)
@@ -281,7 +264,7 @@ def _query_envelope(svc: str, lid: int, env: dict, starts: list | None = None) -
     while True:
         if starts is not None:
             starts.append(start)
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", _page_params(env, start), timeout=180)
+        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", _page_params(env, start))
         if "error" in d:
             raise RuntimeError(f"{svc}/{lid}: {d['error']}")
         fs = d.get("features", [])
@@ -556,23 +539,20 @@ def build_hazards() -> dict:
     """Every sounding, rock, wreck and obstruction (points and areas) on the US charts of the
     Salish Sea box, all scales, written to HAZARD_FILE: about 92,000 features, 2-3 MB."""
     import gzip
-    import os
     from . import encupdates
     jobs = [(svc, key, lid) for svc in SCALES for key, lid in _layer_ids(svc).items() if key in HAZARD_LAYERS]
     layers = {}
     for svc, key, lid in jobs:               # pages of one layer in parallel; layers one after the other
         have = {f["name"] for f in stored_json(f"{ENC}/{svc}/MapServer/{lid}", {"f": "json"}, ENC_CACHE,
-                                               ENC_MAX_AGE_DAYS, fresh=encupdates.fresh).get("fields", [])}
+                                               ENC_MAX_AGE_DAYS, due_since=encupdates.due_since).get("fields", [])}
         fields = ",".join(x for x in HAZARD_FIELDS.get(key, HAZARD_ATTRS).split(",") if x in have)
         feats = _region_features(svc, lid, fields, SALISH_BOX)
         layers[f"{svc}|{key}"] = [{"attributes": {k: v for k, v in f["attributes"].items() if v is not None},
                                    "geometry": f.get("geometry")} for f in feats]
     data = {"built": time.strftime("%Y-%m-%d %H:%M"), "box": SALISH_BOX, "layers": layers}
-    HAZARD_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = HAZARD_FILE.with_name(f"{HAZARD_FILE.name}.{os.getpid()}.tmp")
-    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+    from .common import atomic_file
+    with atomic_file(HAZARD_FILE) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
-    os.replace(tmp, HAZARD_FILE)
     return data
 
 
@@ -580,15 +560,23 @@ def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
     """The region's soundings and hazards per (scale, layer key), as _Layer for _near. Built from
     HAZARD_FILE, which is fetched again when a chart cell of the region changes (tools/encupdates.py);
     if that fails (offline, server down) the old file is used. A leg or a path-finder tile then
-    needs no hazard query of its own."""
+    needs no hazard query of its own. In a plan a list due is used as kept (the background download
+    fetches it again)."""
     global _hazards
     if _hazards is None:
         import gzip
         from . import encupdates
         data = None
         b = SALISH_BOX
-        stale = HAZARD_FILE.exists() and not encupdates.fresh(HAZARD_FILE.stat().st_mtime,
+        since = HAZARD_FILE.exists() and encupdates.due_since(HAZARD_FILE.stat().st_mtime,
                                                               (b["ymin"], b["xmin"], b["ymax"], b["xmax"]))
+        stale = bool(since)
+        from . import common
+        if stale and common.PLAN:               # a plan uses it as kept: the background download fetches it
+            common.want_refresh("hazards", "us")
+            common.used_due("the charted soundings, rocks, wrecks and obstructions (US charts)",
+                            HAZARD_FILE.stat().st_mtime, since, encupdates.MAX_DAYS)
+            stale = False
         if not HAZARD_FILE.exists() or stale:
             import sys
             print("Fetching the charted soundings and hazards of the Salish Sea (after a chart update, about a minute) ...",
@@ -736,7 +724,7 @@ def _near(feats, lat1, lon1, lat2, lon2, buf, raw=False) -> list:
     if not feats:
         return []
     A = feats.arrays()
-    kx, ky = M_PER_DEG * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG
+    kx, ky = M_PER_DEG_LAT * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG_LAT
     a, b = np.array([0.0, 0.0]), np.array([(lon2 - lon1) * kx, (lat2 - lat1) * ky])
     lo_lat, hi_lat = min(lat1, lat2) - (buf + 1) / ky, max(lat1, lat2) + (buf + 1) / ky
     lo_lon, hi_lon = min(lon1, lon2) - (buf + 1) / kx, max(lon1, lon2) + (buf + 1) / kx
@@ -787,7 +775,7 @@ def _frac_along(raw: dict, lat1, lon1, lat2, lon2) -> float | None:
            for p in part]
     if not pts:
         return None
-    kx, ky = M_PER_DEG * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG
+    kx, ky = M_PER_DEG_LAT * math.cos(math.radians((lat1 + lat2) / 2)), M_PER_DEG_LAT
     b = np.array([(lon2 - lon1) * kx, (lat2 - lat1) * ky])
     P = np.array([[(x - lon1) * kx, (y - lat1) * ky] for x, y in pts])
     L2 = float(b @ b)
@@ -896,15 +884,18 @@ _db_lock = None
 
 def _samples_db():
     """The sample store: (grid, point) -> m NAVD88 or NULL (no data, or not on NAVD88). Rows older
-    than SAMPLE_MAX_AGE_DAYS are deleted when it is opened."""
+    than SAMPLE_MAX_AGE_DAYS are sampled again by the background download (refresh_samples); rows older
+    than common.STORED_KEEP times that are deleted when a run other than a plan opens it."""
     global _db, _db_lock
     if _db is None:
         import threading
         SAMPLE_DB.parent.mkdir(parents=True, exist_ok=True)
         con = sqlite3.connect(SAMPLE_DB, check_same_thread=False, timeout=30)
         con.execute("create table if not exists samples (grid text, pt text, v real, ts real, primary key (grid, pt))")
-        con.execute("delete from samples where ts < ?", (time.time() - SAMPLE_MAX_AGE_DAYS * 86400,))
-        con.commit()
+        from . import common
+        if not common.PLAN:
+            con.execute("delete from samples where ts < ?", (time.time() - common.STORED_KEEP * SAMPLE_MAX_AGE_DAYS * 86400,))
+            con.commit()
         _db_lock = threading.Lock()
         _db = con
     return _db
@@ -927,6 +918,14 @@ def cached_samples(grid: str, pts: list[tuple[float, float]], fetch) -> list[flo
             q = f"select pt, v from samples where grid = ? and pt in ({','.join('?' * len(part))})"
             have.update(con.execute(q, [grid, *part]).fetchall())
     miss = [i for i, k in enumerate(keys) if k not in have]
+    from . import common
+    if common.PLAN and len(miss) < len(keys):    # samples past their age are used in a plan: warn when overdue
+        with _db_lock:
+            row = con.execute(f"select min(ts) from samples where grid = ? and pt in ({','.join('?' * min(len(keys), 500))})",
+                              [grid, *keys[:500]]).fetchone()
+        if row and row[0]:
+            common.used_due(f"the depth grid samples ({'NCEI DEM' if grid == 'ncei' else 'BlueTopo'})", row[0],
+                            row[0] + SAMPLE_MAX_AGE_DAYS * 86400, SAMPLE_MAX_AGE_DAYS)
     if miss:
         vals = fetch([pts[i] for i in miss])
         now = time.time()
@@ -939,6 +938,31 @@ def cached_samples(grid: str, pts: list[tuple[float, float]], fetch) -> list[flo
     return [have[k] for k in keys]
 
 
+def refresh_samples(log=print, stopped=lambda: False, batch: int = 500) -> int:
+    """Sample again the points kept longer than SAMPLE_MAX_AGE_DAYS (for the background download),
+    batch points at a time per grid; returns how many."""
+    con = _samples_db()
+    old = time.time() - SAMPLE_MAX_AGE_DAYS * 86400
+    done = 0
+    for grid, fetch in (("ncei", _ncei_fetch), ("bluetopo", _bluetopo_fetch)):
+        while not stopped():
+            with _db_lock:
+                keys = [r[0] for r in con.execute("select pt from samples where grid = ? and ts < ? limit ?",
+                                                  (grid, old, batch))]
+            if not keys:
+                break
+            pts = [tuple(map(float, k.split(","))) for k in keys]
+            vals = fetch(pts)
+            now = time.time()
+            with _db_lock:
+                con.executemany("insert or replace into samples values (?, ?, ?, ?)",
+                                [(grid, k, v, now) for k, v in zip(keys, vals)])
+                con.commit()
+            done += len(keys)
+            log(f"depth samples ({grid}) sampled again: {done}")
+    return done
+
+
 def ncei_elevations(pts: list[tuple[float, float]]) -> list[float | None]:
     """NCEI DEM elevation (m NAVD88) per point; None where no data or not on NAVD88."""
     return cached_samples("ncei", pts, _ncei_fetch)
@@ -949,8 +973,7 @@ def _ncei_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
     def batch(chunk):
         geom = {"points": [[lon, lat] for lat, lon in chunk], "spatialReference": {"wkid": 4326}}
         d = http_json(f"{NCEI}/getSamples", {"geometry": json.dumps(geom), "geometryType": "esriGeometryMultipoint",
-                                             "returnFirstValueOnly": "true", "f": "json"}, post=True,
-                     timeout=NCEI_TIMEOUT_S)
+                                             "returnFirstValueOnly": "true", "f": "json"}, post=True)
         if "error" in d:                       # never stored as "no data": the caller falls back to BlueTopo
             raise RuntimeError(f"NCEI getSamples: {d['error']}")
         vals: list[float | None] = [None] * len(chunk)
@@ -979,7 +1002,7 @@ def _bluetopo_scheme() -> sqlite3.Connection:
         try:
             listing = http_bytes(f"{BLUETOPO_S3}/", {"list-type": "2", "prefix": "BlueTopo/_BlueTopo_Tile_Scheme/"}).decode()
             key = sorted(re.findall(r"<Key>([^<]+\.gpkg)</Key>", listing))[-1]
-            body = http_bytes(f"{BLUETOPO_S3}/{key}", timeout=300)
+            body = http_bytes(f"{BLUETOPO_S3}/{key}")
         except Exception:
             if not path.exists():
                 raise
@@ -1017,7 +1040,7 @@ def _bluetopo_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
         tiles = sorted((t for t in _bt_tiles if t[0] <= lon <= t[1] and t[2] <= lat <= t[3]), key=lambda t: t[4])
         val = None
         for *_, link in tiles:
-            for attempt in range(3):           # a block read over HTTP now and then arrives corrupt
+            for attempt in retry.attempts(1.0):   # a block read over HTTP now and then arrives corrupt: once more
                 ds = _bt_open.get(link) or _bt_open.setdefault(link, rasterio.open("/vsicurl/" + link))
                 try:
                     x, y = transform("EPSG:4326", ds.crs, [lon], [lat])
@@ -1029,9 +1052,8 @@ def _bluetopo_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
                     break
                 except rasterio.errors.RasterioIOError as ex:
                     _bt_open.pop(link, None)    # open it again: GDAL may keep the bad block
-                    if attempt == 2:
+                    if attempt == 1:
                         raise RuntimeError(f"BlueTopo read failed ({link.rsplit('/', 1)[-1]}): {ex}") from ex
-                    time.sleep(1.0 + attempt)
             if not math.isnan(v) and (ds.nodata is None or math.isnan(ds.nodata) or v != ds.nodata):
                 val = float(v)
                 break
@@ -1039,7 +1061,6 @@ def _bluetopo_fetch(pts: list[tuple[float, float]]) -> list[float | None]:
     return out
 
 
-NCEI_TIMEOUT_S = 60          # a getSamples batch answers in a few seconds when the service is up (tries: services.Ncei)
 _ncei_ok: bool | None = None  # None: not asked yet in this run; False: failed, BlueTopo for the rest of the run
 _ncei_lock = threading.Lock()
 
@@ -1267,7 +1288,7 @@ def main() -> None:
         r = undecided_in_canada(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
     elif r.status == "NO CHART DATA":
         canada_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
-    nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / 1852
+    nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / M_PER_NM
     print(f"Leg {nm:.2f} nm: {r.status}  (depth decision from {r.decision_chart} chart)")
     for why in r.reasons:
         print(f"  - {why}")

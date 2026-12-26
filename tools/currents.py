@@ -14,6 +14,7 @@ import argparse
 import math
 import re
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -22,7 +23,7 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, KN_PER_MS, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
-                     local_str, nearest, now_utc, parse_time, prediction_json)
+                     distance_m, local_str, nearest, now_utc, parse_time, prediction_json, vec_dir)
 
 THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
 SSCOFS_PATH = "NOAA/SSCOFS/MODELS"
@@ -90,7 +91,7 @@ def _day_files(day: datetime) -> set[str]:
     key = day.strftime("%Y%m%d")
     if key not in _available:
         try:
-            xml = forecast_bytes(f"{THREDDS}/catalog/{SSCOFS_PATH}/{day:%Y/%m/%d}/catalog.xml", timeout=60)
+            xml = forecast_bytes(f"{THREDDS}/catalog/{SSCOFS_PATH}/{day:%Y/%m/%d}/catalog.xml")
             _available[key] = {e.get("name") for e in ET.fromstring(xml).iter() if e.get("name", "").endswith(".nc")}
         except Exception:
             _available[key] = set()
@@ -122,7 +123,7 @@ def grid() -> tuple[np.ndarray, np.ndarray]:
         cyc = _cycles_newest_first()[0]
         # The cached grid is valid only while the model mesh is unchanged: compare element counts.
         try:
-            dds = http_bytes(_file_url(cyc, 0) + ".dds?lonc", timeout=60).decode()
+            dds = http_bytes(_file_url(cyc, 0) + ".dds?lonc").decode()
             m = re.search(r"lonc\[nele = (\d+)\]", dds)
             nele = int(m.group(1)) if m else -1
         except Exception:                      # the server not answering: the saved mesh, if any
@@ -134,7 +135,7 @@ def grid() -> tuple[np.ndarray, np.ndarray]:
             if nele is None or len(z["lonc"]) == nele:
                 _grid = (z["lonc"], z["latc"])
         if _grid is None:
-            d = _read_dods(http_bytes(_file_url(cyc, 0) + ".dods?lonc,latc", timeout=180))
+            d = _read_dods(http_bytes(_file_url(cyc, 0) + ".dods?lonc,latc"))
             lonc = np.where(d["lonc"] > 180, d["lonc"] - 360, d["lonc"]).astype(np.float32)
             CACHE_DIR.mkdir(exist_ok=True)
             np.savez(path, lonc=lonc, latc=d["latc"])
@@ -240,17 +241,13 @@ def _disk_load(url: str) -> None:
 
 
 def _disk_save(url: str) -> None:
-    import os
     items = sorted(_uv.get(url, {}).items())
     if not items:
         return
-    SSCOFS_CACHE.mkdir(parents=True, exist_ok=True)
-    f = _disk_file(url)
-    tmp = f.with_name(f"{f.stem}.{os.getpid()}.tmp.npz")
-    np.savez(tmp, elem=np.array([e for e, _ in items], dtype=np.int32),
+    from .common import save_npz
+    save_npz(_disk_file(url), compressed=False, elem=np.array([e for e, _ in items], dtype=np.int32),
              u=np.array([uv[0] for _, uv in items], dtype=np.float32),
              v=np.array([uv[1] for _, uv in items], dtype=np.float32))
-    os.replace(tmp, f)
 
 
 _file_locks: dict[str, "threading.Lock"] = {}
@@ -260,7 +257,6 @@ def _fetch_uv(url: str, elems: set[int]) -> None:
     """Surface u, v for the given elements of one file. Contiguous index ranges, one request each.
     Values fetched before (this run or an earlier one, see _disk_load) are not fetched again.
     One thread at a time per file (its values and its .npz)."""
-    import threading
     with _file_locks.setdefault(url, threading.Lock()):
         _fetch_uv_locked(url, elems)
 
@@ -280,7 +276,7 @@ def _fetch_uv_locked(url: str, elems: set[int]) -> None:
     groups.append((start, prev))
     for a, b in groups:
         c = f"u[0:1:0][0:1:0][{a}:1:{b}],v[0:1:0][0:1:0][{a}:1:{b}]"
-        d = _read_dods(http_bytes(url + ".dods?" + _enc(c), timeout=120))
+        d = _read_dods(http_bytes(url + ".dods?" + _enc(c)))
         u, v = d["u"].ravel(), d["v"].ravel()
         for e in need:
             if a <= e <= b:
@@ -347,7 +343,7 @@ def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Curren
         u = sum(_uv[url][elem][0] * w for url, w in parts)
         v = sum(_uv[url][elem][1] * w for url, w in parts)
         out.append(Current(parse_time(t), math.hypot(u, v) * KN_PER_MS,
-                           math.degrees(math.atan2(u, v)) % 360, f"SSCOFS run {cyc:%m-%d %H}z"))
+                           vec_dir(u, v), f"SSCOFS run {cyc:%m-%d %H}z"))
     return out
 
 
@@ -466,11 +462,43 @@ def station_series(st: dict, t0: datetime, t1: datetime) -> list[tuple[datetime,
     return rows
 
 
+_open: list[dict] | None = None
+
+
+def open_water_stations() -> list[dict]:
+    """The current stations outside the narrow passes: every station but those of the narrow tidal
+    gates (gates.narrow_stations). A pass station's jet (Porlier Pass, Dodd Narrows: 8-9 kn) is not the
+    current of the channel beside it, so it is used only inside its pass (pass_station)."""
+    global _open
+    if _open is None:
+        from . import gates
+        narrow = {st["id"] for _, st, _ in gates.narrow_stations()}
+        _open = [s for s in current_stations() if s["id"] not in narrow]
+    return _open
+
+
+def pass_station(lat: float, lon: float) -> tuple[dict, float] | None:
+    """(station, distance by water m) of the narrow tidal gate whose radius holds the point, by water
+    (gates.narrow_stations), or None."""
+    from . import gates, water
+    for _, st, r in gates.narrow_stations():
+        if distance_m(lat, lon, st["lat"], st["lng"]) <= r:
+            d = water.distance(st["lat"], st["lng"], lat, lon, r * 1.5)
+            if d is not None and d <= r:
+                return st, d
+    return None
+
+
 def station_current(lat: float, lon: float, t: datetime | str) -> Current | None:
-    """Prediction of the station nearest by water (NOAA or CHS), within MAX_STATION_DIST_M by
-    water: a station across land is not used (tools/water.py). CHS speeds are knots (the IWLS says so, and they match the CHS tables)."""
+    """Prediction of the station for the point: inside a narrow pass (pass_station), the pass's own;
+    elsewhere the open-water station nearest by water (open_water_stations), within
+    MAX_STATION_DIST_M by water: a station across land is not used (tools/water.py). CHS speeds are
+    knots (the IWLS says so, and they match the CHS tables)."""
     from . import water
-    found = water.nearest(current_stations(), lat, lon, MAX_STATION_DIST_M, kind="current")
+    found = pass_station(lat, lon)
+    if found is not None:
+        return station_value(found[0], t, found[1])
+    found = water.nearest(open_water_stations(), lat, lon, MAX_STATION_DIST_M, kind="current")
     if found is None:
         return None
     dist, st, _ = found

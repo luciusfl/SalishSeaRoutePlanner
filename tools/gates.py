@@ -18,27 +18,24 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .common import utf8_console, clock, distance_m, parse_time, LOCAL_TZ
+from .common import utf8_console, clock, distance_m, parse_time, LOCAL_TZ, M_PER_NM
 
-NM = 1852.0
 WINDOW_H = 10         # slack and max events are searched this far either side of the passing time
 
 def _gates() -> list[tuple[str, str, float]]:
     """(name, station id (currents.current_stations), radius nm) of each pass in .cache/passes.json
     with a current station, in the file's order. The radius covers the pass, not its approaches; the
     next gate along a channel is farther than the sum of both radii."""
-    from .common import CACHE_DIR
-    try:
-        passes = json.loads((CACHE_DIR / "passes.json").read_text(encoding="utf-8"))["passes"]
-    except (OSError, ValueError, KeyError):
-        return []
-    return [(p["name"], p["gate"]["station"], p["gate"]["radius_nm"]) for p in passes if "gate" in p]
+    from .common import records
+    return [(p["name"], p["gate"]["station"], p["gate"]["radius_nm"]) for p in records("passes") if "gate" in p]
 
 
 GATES = _gates()
 
 NARROW_GATE_NM = 0.7      # a tidal gate of this radius or less is a narrow pass (wider: Admiralty Inlet, Rosario Strait …)
 _narrow: list | None = None
+_narrow_st: list | None = None    # narrow_stations, once per run
+_by_id: dict | None = None        # current stations by id, once per run
 
 
 def narrow_passes() -> list[dict]:
@@ -50,18 +47,15 @@ def narrow_passes() -> list[dict]:
     global _narrow
     if _narrow is None:
         from . import currents
-        from .common import CACHE_DIR
-        try:
-            passes = json.loads((CACHE_DIR / "passes.json").read_text(encoding="utf-8"))["passes"]
-        except (OSError, ValueError, KeyError):
-            passes = []
+        from .common import records
+        passes = records("passes")
         sts = {s["id"]: s for s in currents.current_stations()}
         out = []
         for p in passes:
             g = p.get("gate")
             if g and g["radius_nm"] <= NARROW_GATE_NM and g["station"] in sts:
                 s = sts[g["station"]]
-                out.append({"name": p["name"], "lat": s["lat"], "lon": s["lng"], "radius_m": g["radius_nm"] * NM})
+                out.append({"name": p["name"], "lat": s["lat"], "lon": s["lng"], "radius_m": g["radius_nm"] * M_PER_NM})
             if p.get("areas"):
                 out.append({"name": p["name"], "areas": p["areas"]})
         _narrow = out
@@ -118,12 +112,15 @@ def narrow_stations() -> list[tuple[str, dict, float]]:
     less: Deception Pass, Agate Passage, Rich Passage, Thatcher Pass, Dodd Narrows, the rapids …). In
     such a pass the station, measured in it, times the current better than SSCOFS, whose mesh is too
     coarse for the jet (the user's decision, 2026-12-20); route.py takes it there."""
-    out = []
-    for name, sid, r_nm in GATES:
-        st = _station(sid) if r_nm <= NARROW_GATE_NM else None
-        if st is not None:
-            out.append((name, st, r_nm * NM))
-    return out
+    global _narrow_st
+    if _narrow_st is None:
+        out = []
+        for name, sid, r_nm in GATES:
+            st = _station(sid) if r_nm <= NARROW_GATE_NM else None
+            if st is not None:
+                out.append((name, st, r_nm * M_PER_NM))
+        _narrow_st = out
+    return _narrow_st
 
 
 def station_of(name: str) -> dict | None:
@@ -133,8 +130,11 @@ def station_of(name: str) -> dict | None:
 
 
 def _station(sid: str) -> dict | None:
-    from . import currents
-    return next((s for s in currents.current_stations() if s["id"] == sid), None)
+    global _by_id
+    if _by_id is None:
+        from . import currents
+        _by_id = {s["id"]: s for s in currents.current_stations()}
+    return _by_id.get(sid)
 
 
 def along_route(steps: list[dict]) -> list[dict]:
@@ -148,10 +148,10 @@ def along_route(steps: list[dict]) -> list[dict]:
             continue
         i = min(range(len(steps)), key=lambda k: distance_m(st["lat"], st["lng"], steps[k]["lat"], steps[k]["lon"]))
         s = steps[i]
-        if distance_m(st["lat"], st["lng"], s["lat"], s["lon"]) > r_nm * NM:
+        if distance_m(st["lat"], st["lng"], s["lat"], s["lon"]) > r_nm * M_PER_NM:
             continue
         # by water: a track on the far side of a point or island has not passed through the gate
-        if water.distance(st["lat"], st["lng"], s["lat"], s["lon"], r_nm * NM * 1.5) is None:
+        if water.distance(st["lat"], st["lng"], s["lat"], s["lon"], r_nm * M_PER_NM * 1.5) is None:
             continue
         t = parse_time(s["t"])
         series = currents.station_series(st, t - timedelta(hours=WINDOW_H), t + timedelta(hours=WINDOW_H))

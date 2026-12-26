@@ -60,14 +60,11 @@ def _load() -> dict:
 
 
 def _save(st: dict) -> None:
-    import os
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_name(f"updates.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(st), encoding="utf-8")
+    from .common import write_atomic
     try:
-        os.replace(tmp, STATE_FILE)
+        write_atomic(STATE_FILE, json.dumps(st))
     except OSError:
-        tmp.unlink(missing_ok=True)
+        pass
 
 
 def _day_end(d: str | None) -> float | None:
@@ -114,8 +111,7 @@ def _counts() -> dict[str, int]:
         from .services import NOAA_CHARTS
         d = NOAA_CHARTS.answer(f"{depth.ENC}/{svc}/MapServer/{lid}/query",
                                {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
-                                "spatialRel": "esriSpatialRelIntersects", "returnCountOnly": "true", "f": "json"},
-                               timeout=60)
+                                "spatialRel": "esriSpatialRelIntersects", "returnCountOnly": "true", "f": "json"})
         if "count" not in d:
             raise RuntimeError(f"{svc}/{k}: {str(d)[:120]}")
         return f"{svc}|{k}", int(d["count"])
@@ -125,7 +121,8 @@ def _counts() -> dict[str, int]:
 
 def check(force: bool = False, log=None) -> dict:
     """The state, with the catalogue and ENC Direct's counts checked if that is due (each weekly, at
-    most once a run). A failed check keeps the state as it was: tried again in the next run."""
+    most once a run; in a plan only when no catalogue is kept, else by the background download). A
+    failed check keeps the state as it was: tried again in the next run."""
     global _state, _checked
     log = log or (lambda m: print(m, file=sys.stderr))
     with _lock:
@@ -133,11 +130,13 @@ def check(force: bool = False, log=None) -> dict:
             return _state
         st = _load()
         now = time.time()
-        due = force or not _checked
+        from . import common
+        # a plan does not check (the background download does), unless there is no catalogue kept at all
+        due = force or (not _checked and not (common.PLAN and st.get("cells")))
         _checked = True
         if due and now - st.get("catalog_checked", 0) > CATALOG_EVERY_DAYS * DAY:
             try:
-                cells = parse_catalog(http_bytes(CATALOG_URL, None, timeout=180))
+                cells = parse_catalog(http_bytes(CATALOG_URL, None))
                 if not cells:
                     raise ValueError("no cells in the region")
                 st["cells"], st["catalog_checked"] = cells, now
@@ -176,19 +175,32 @@ def fresh(fetched: float, box: tuple | None = None, settle_days: float = 0) -> b
     """Whether something fetched (or built) at epoch `fetched` about box (s, w, n, e; None: the whole
     region) is still current. settle_days: extra wait for what is built from kept answers (a
     path-finder tile, painted from answers up to a day old, waits one day longer)."""
+    return due_since(fetched, box, settle_days) is None
+
+
+def due_since(fetched: float, box: tuple | None = None, settle_days: float = 0) -> float | None:
+    """When something fetched at epoch `fetched` about box fell due (epoch s), None while it is current
+    (fresh): MAX_DAYS after its fetch; when ENC Direct changed (reloaded); without the catalogue,
+    FALLBACK_DAYS after its fetch; else at the issue of the newest cell in its box issued after it
+    (or a day after its fetch, while ENC Direct may not have loaded that cell yet). For the plans'
+    out-of-date warnings (common.used_due), counted against MAX_DAYS."""
     now = time.time()
     age = now - fetched
-    if age > MAX_DAYS * DAY or age < -DAY:
-        return False
+    if age > MAX_DAYS * DAY:
+        return fetched + MAX_DAYS * DAY
+    if age < -DAY:
+        return now
     st = check()
     if fetched < st.get("reloaded", 0):
-        return False
+        return st["reloaded"]
     if not st.get("cells") or now - st.get("catalog_checked", 0) > CATALOG_VALID_DAYS * DAY:
-        return age < FALLBACK_DAYS * DAY
+        return None if age < FALLBACK_DAYS * DAY else fetched + FALLBACK_DAYS * DAY
     u = last_change(box, st)
     if u is None or fetched >= u + (LAG_DAYS + settle_days) * DAY:
-        return True
-    return fetched >= u and age < DAY       # ENC Direct may not have loaded the new cell yet: ask daily
+        return None
+    if fetched >= u:
+        return None if age < DAY else fetched + DAY   # ENC Direct may not have loaded the new cell yet: ask daily
+    return u
 
 
 def query_box(params: dict) -> tuple | None:

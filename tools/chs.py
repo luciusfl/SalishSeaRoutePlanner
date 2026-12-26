@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from .common import CACHE_DIR, http_json, is_fresh, record_fetch
+from .common import CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, FT_PER_M, M_PER_DEG_LAT, M_PER_NM
 
 MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer"
        "/exts/MaritimeChartService/MapServer")
@@ -76,7 +76,7 @@ def _identify(box, layer: int) -> list[dict]:
         "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
         "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
         "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{DISPLAY_PX},{DISPLAY_PX},96",
-        "returnGeometry": "true", "f": "json"}, timeout=180)
+        "returnGeometry": "true", "f": "json"})
     if "error" in d:
         raise RuntimeError(f"CHS identify: {d['error']}")
     return d.get("results", [])
@@ -166,6 +166,25 @@ def _tile_image(grid):
     return im
 
 
+def water_points(step: int):
+    """The water of every land tile kept (none fetched): for each tile with water, (i, j, lats, lons)
+    of its water cells' centres, every step-th cell each way (numpy arrays). For choosing what to fetch
+    over Canadian chart water (prime.py)."""
+    import numpy as np
+    ni, nj = _n_tiles()
+    for i in range(ni):
+        for j in range(nj):
+            t = tile(i, j, fetch=False)
+            if t is None:
+                continue
+            a = np.asarray(t)[::step, ::step]
+            rows, cols = np.nonzero(a == WATER)
+            if not len(rows):
+                continue
+            s, w, n, e = _tile_box(i, j)
+            yield i, j, n - (rows + 0.5) * (n - s) / a.shape[0], w + (cols + 0.5) * (e - w) / a.shape[1]
+
+
 def tile(i: int, j: int, fetch: bool = True, force: bool = False):
     """The tile's class array, fetched when missing (or, with force, again: build() when the family
     of tiles is due); None if it can't be had (offline and never fetched). A tile whose fetch failed
@@ -188,10 +207,8 @@ def tile(i: int, j: int, fetch: bool = True, force: bool = False):
         if fetch and not fresh:
             try:
                 grid = _paint(_tile_box(i, j))
-                TILE_DIR.mkdir(parents=True, exist_ok=True)
-                tmp = p.with_suffix(".tmp")
-                _tile_image(grid).save(tmp, format="PNG", optimize=True)
-                tmp.replace(p)
+                with atomic_file(p) as tmp:
+                    _tile_image(grid).save(tmp, format="PNG", optimize=True)
                 record_fetch(p)
             except Exception:
                 grid = None
@@ -278,11 +295,7 @@ def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
     s, w, n, e = box
     CHS_CHART.check()
     try:
-        d = stored_json(f"{MCS}/identify", {
-            "geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
-            "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
-            "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{px},{px},96",
-            "returnGeometry": "true", "f": "json"}, OBJ_CACHE, OBJ_MAX_AGE_DAYS, timeout=180)
+        d = stored_json(f"{MCS}/identify", _identify_params(box, layer, px), OBJ_CACHE, OBJ_MAX_AGE_DAYS)
     except RuntimeError as ex:
         if depth >= 2:
             # even a box a sixteenth the size fails: the service is down (or refuses this computer),
@@ -299,16 +312,24 @@ def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
     return d.get("results", [])
 
 
+def _identify_params(box, layer: int, px: int) -> dict:
+    s, w, n, e = box
+    return {"geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n}),
+            "geometryType": "esriGeometryEnvelope", "sr": 4326, "layers": f"all:{layer}", "tolerance": 0,
+            "mapExtent": f"{w},{s},{e},{n}", "imageDisplay": f"{px},{px},96",
+            "returnGeometry": "true", "f": "json"}
+
+
 def objects_near(lat: float, lon: float, layer: int, radius_m: float = 0) -> list[dict]:
     """Objects of a layer in the tiles within radius_m of a point (merged, each object once)."""
-    dlat = radius_m / 111_320
+    dlat = radius_m / M_PER_DEG_LAT
     dlon = dlat / math.cos(math.radians(lat))
     seen, out = set(), []
     for i, j in tiles_for_box(lat - dlat, lon - dlon, lat + dlat, lon + dlon):
         for x in tile_objects(i, j, layer):
             a = x["attributes"]
             key = (a.get("objectType"), a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
-                   json.dumps(_head(x["geometry"]), sort_keys=True)[:200])
+                   _sig(x["geometry"]))
             if key not in seen:
                 seen.add(key)
                 out.append(x)
@@ -392,17 +413,18 @@ _tile_depth_lock = threading.Lock()
 _tile_depth_locks: dict[tuple[int, int], threading.Lock] = {}
 
 
-def _head(v, n: int = 40):
-    """An Esri geometry with every list of points or rings cut to its first n: as JSON it starts
-    with the same 200 characters as the whole (40 points or rings are always longer than that), made
-    without writing out every vertex of a large depth area."""
-    if isinstance(v, dict):
-        return {k: _head(x, n) for k, x in v.items()}
-    if isinstance(v, list):
-        if v and isinstance(v[0], list) and not (v[0] and isinstance(v[0][0], list)):
-            return v[:n]                       # a list of points: each point kept whole
-        return [_head(x, n) for x in v[:n]]
-    return v
+def _sig(g: dict, n: int = 12) -> tuple:
+    """A short fingerprint of an Esri geometry, to tell the copy of an object a neighbouring tile
+    holds too: a point's x, y; else the kind, the number of rings, paths or points, and the first n
+    points of the first one. Made without writing out the vertices of a large depth area."""
+    if "x" in g:
+        return (g["x"], g.get("y"))
+    for kind in ("rings", "paths", "points"):
+        v = g.get(kind)
+        if v:
+            first = v[0] if v[0] and isinstance(v[0][0], list) else v    # rings and paths: lists of points
+            return (kind, len(v), tuple(tuple(p[:2]) for p in first[:n]))
+    return ()
 
 
 def _tile_depth_objects(k: tuple[int, int]) -> list[tuple]:
@@ -422,14 +444,60 @@ def _tile_depth_objects(k: tuple[int, int]) -> list[tuple]:
         return _read_tile_depth(k)
 
 
+TILE_PREPARED_VERSION = 1      # raise when _parse_tile_depth's output changes: the kept forms are made again
+
+
+def _tile_answer_times(k: tuple[int, int]) -> list[float] | None:
+    """The fetch times of the kept answers of both layers of tile k, or None when either is not kept
+    whole (a tile asked in quarters) or is past OBJ_MAX_AGE_DAYS (tile_objects would ask it again)."""
+    from .common import answer_fetched, answer_key
+    now, out = time.time(), []
+    for L in (LAYER_DEPTHS, LAYER_HAZARDS):
+        mt = answer_fetched(OBJ_CACHE, OBJ_MAX_AGE_DAYS,
+                            answer_key(f"{MCS}/identify", _identify_params(_tile_box(*k), L, DISPLAY_PX)))
+        if mt is None or now - mt >= OBJ_MAX_AGE_DAYS * 86400:
+            return None
+        out.append(mt)
+    return out
+
+
 def _read_tile_depth(k: tuple[int, int]) -> list[tuple]:
+    """_parse_tile_depth, from the ready-to-use form kept in the answer store (prepared_get: marshal,
+    zlib level 1) while both answers it was made from are the kept ones (_tile_answer_times): three
+    times faster than the answers' JSON (the 12 tiles around Gabriola Island: 2.4 s -> 0.8 s), about
+    1.3 MB a tile. The form is Python's own (marshal), so the key holds the Python version."""
+    import marshal
+    import sys
+    import zlib
+    from .common import answer_key, prepared_get, prepared_put
+    pkey = answer_key(f"chs-tile-depth{TILE_PREPARED_VERSION}|py{sys.version_info[0]}.{sys.version_info[1]}",
+                      {"tile": list(k)})
+    times = _tile_answer_times(k)
+    out = None
+    if times is not None and (got := prepared_get(OBJ_CACHE, OBJ_MAX_AGE_DAYS, pkey)) is not None and got[0]["times"] == times:
+        try:
+            out = marshal.loads(zlib.decompress(got[1]))
+        except (ValueError, EOFError, TypeError, zlib.error):
+            out = None
+    if out is None:
+        out = _parse_tile_depth(k)
+        times = _tile_answer_times(k)
+        if times is not None:
+            prepared_put(OBJ_CACHE, OBJ_MAX_AGE_DAYS, pkey, {"times": times}, zlib.compress(marshal.dumps(out), 1))
+    with _tile_depth_lock:
+        _tile_depth[k] = out
+    return out
+
+
+def _parse_tile_depth(k: tuple[int, int]) -> list[tuple]:
+    """The depth areas and hazards of tile k from its kept answers (tile_objects), each with its key."""
     out = []
     for L in (LAYER_DEPTHS, LAYER_HAZARDS):
         for x in tile_objects(k[0], k[1], L):
             a, g = x["attributes"], x["geometry"]
             t = a.get("objectType")
             key = (t, a.get("cellName") or a.get("dsnm"), a.get("OBJECTID") or a.get("LNAM"),
-                   json.dumps(_head(g), sort_keys=True)[:200])
+                   _sig(g))
             if t in ("DEPARE", "DRGARE") and g.get("rings"):
                 d1 = _num(a.get("DRVAL1"))
                 d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
@@ -450,8 +518,6 @@ def _read_tile_depth(k: tuple[int, int]) -> list[tuple]:
             elif t in ("UWTROC", "WRECKS", "OBSTRN") and "x" in g:
                 out.append((key, "hz", [{"x": g["x"], "y": g["y"], "kind": {"UWTROC": "rock", "WRECKS": "wreck"}.get(t, "obstruction"),
                                          "depth": _num(a.get("VALSOU")), "name": a.get("OBJNAM") or ""}]))
-    with _tile_depth_lock:
-        _tile_depth[k] = out
     return out
 
 
@@ -615,7 +681,7 @@ def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=No
     return out
 
 
-def land_name_near(lat: float, lon: float, radius_m: float = 1852) -> str:
+def land_name_near(lat: float, lon: float, radius_m: float = M_PER_NM) -> str:
     """The nearest named land on the Canadian chart (LNDRGN: points, heads, islands) within
     radius_m, by nearest vertex or label point; "" when none."""
     from .common import distance_m
@@ -640,10 +706,6 @@ NONNA_WCS = "https://nonna-geoserver.data.chs-shc.ca/geoserver/wcs"
 NONNA_COVERAGE = "nonna__NONNA 10 Coverage"
 
 
-def _merc(lat, lon):
-    return lon * 20037508.342789 / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137
-
-
 NONNA_SQUARE_M = 4096.0          # fixed squares of Web Mercator m (about 2.7 km on the ground at 49 N, 214 cells a side)
 NONNA_DIR = CACHE_DIR / "enc" / "nonna"   # local only, like the chart answers
 NONNA_MAX_AGE_DAYS = 180         # surveys are added a few times a year
@@ -656,8 +718,10 @@ _nonna_lock = threading.Lock()
 def _nonna_square(i: int, j: int):
     """One fixed NONNA square (i, j) of NONNA_SQUARE_M: (elevation float32 with NaN, inverse transform,
     m per cell in Mercator) or None where NONNA has no grid; kept in .cache/enc/nonna/ (an npz per
-    square), so each square is fetched once and every later leg and plan reads it from disk. While the
-    service does not answer, a kept square past its age is used; with none, None for this run."""
+    square), so each square is fetched once and every later leg and plan reads it from disk. In a plan
+    (common.PLAN) a kept square past its age is used as kept and put on the background download's list
+    (_want); elsewhere it is fetched again, and kept if the service does not answer. A square not had
+    is None for this run, noted in _nonna_failed (the leg's warning says so) and data_missing."""
     import io
     import numpy as np
     key = (i, j)
@@ -674,20 +738,30 @@ def _nonna_square(i: int, j: int):
             with np.load(path) as z:
                 kept = (z["elev"], tuple(z["transform"])) if z["elev"].size else (None, None)
             age = (time.time() - path.stat().st_mtime) / 86400
-            if age < (NONNA_MAX_AGE_DAYS if kept[0] is not None else NONNA_EMPTY_DAYS):
+            current = age < (NONNA_MAX_AGE_DAYS if kept[0] is not None else NONNA_EMPTY_DAYS)
+            from . import common
+            if current or common.PLAN:
+                if not current:
+                    _want(key)                  # the background download fetches it again
+                    days = NONNA_MAX_AGE_DAYS if kept[0] is not None else NONNA_EMPTY_DAYS
+                    mt = path.stat().st_mtime
+                    common.used_due("the CHS depth grid (NONNA)", mt, mt + days * 86400, days)
                 return _nonna_set(key, *kept)
-        from .common import http_bytes
+        from .common import data_missing, http_bytes
         x0, y0 = i * NONNA_SQUARE_M, j * NONNA_SQUARE_M
         params = [("service", "WCS"), ("request", "GetCoverage"), ("version", "2.0.1"), ("CoverageId", NONNA_COVERAGE),
                   ("format", "image/tiff"), ("subset", f"X({x0},{x0 + NONNA_SQUARE_M})"),
                   ("subset", f"Y({y0},{y0 + NONNA_SQUARE_M})")]
         try:
-            data = http_bytes(NONNA_WCS, params, timeout=120)
+            data = http_bytes(NONNA_WCS, params)
         except Exception:
+            _want(key)                      # the background download fetches it first
             if kept is not None:
                 return _nonna_set(key, *kept)
             with _nonna_lock:
                 _nonna_mem[key] = None      # not asked again in this run
+                _nonna_failed.add(key)
+            data_missing("the CHS depth grid (NONNA) for some Canadian legs", NONNA_WCS)
             return None
         elev, tr = None, None
         if data.startswith((b"II*", b"MM\x00*")):
@@ -699,12 +773,80 @@ def _nonna_square(i: int, j: int):
                 tr = (t.a, t.b, t.c, t.d, t.e, t.f)
             if not np.isfinite(elev).any():
                 elev, tr = None, None
-        NONNA_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp.npz")
-        np.savez_compressed(tmp, elev=elev if elev is not None else np.zeros(0, np.float32),
-                            transform=np.array(tr if tr else (0,) * 6, float))
-        tmp.replace(path)
+        save_npz(path, elev=elev if elev is not None else np.zeros(0, np.float32),
+                 transform=np.array(tr if tr else (0,) * 6, float))
         return _nonna_set(key, elev, tr)
+
+
+NONNA_WANTED = NONNA_DIR / "wanted.json"   # squares a plan asked for and could not get, or used past their age
+_nonna_failed: set[tuple[int, int]] = set()   # squares not had in this run (the service did not answer)
+
+
+def nonna_failed_near(pts: list[tuple[float, float]], radius_m: float = 0) -> bool:
+    """Whether a square these points read (nonna_depths) could not be had in this run."""
+    return any(k in _nonna_failed for lat, lon in pts for k in nonna_squares_near(lat, lon, radius_m))
+_want_lock = threading.Lock()
+
+
+def _want(key) -> None:
+    with _want_lock:
+        have = nonna_wanted()
+        if key not in have:
+            try:
+                write_atomic(NONNA_WANTED, json.dumps([list(k) for k in have + [key]]))
+            except OSError:
+                pass
+
+
+def nonna_wanted() -> list[tuple[int, int]]:
+    """The squares plans asked for and could not get, not kept since (the background download's first)."""
+    try:
+        keys = [tuple(k) for k in json.loads(NONNA_WANTED.read_text(encoding="utf-8"))]
+    except (OSError, ValueError):
+        return []
+    return [k for k in keys if not nonna_kept(*k)]
+
+
+def nonna_kept(i: int, j: int) -> bool:
+    """Whether square (i, j) is kept and current (a grid within NONNA_MAX_AGE_DAYS, an empty answer
+    within NONNA_EMPTY_DAYS)."""
+    path = NONNA_DIR / f"{i}_{j}.npz"
+    try:
+        age = (time.time() - path.stat().st_mtime) / 86400
+        if age >= NONNA_MAX_AGE_DAYS:
+            return False
+        if age < NONNA_EMPTY_DAYS:
+            return True
+        import numpy as np
+        with np.load(path) as z:
+            return bool(z["elev"].size)
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def nonna_square_fetch(i: int, j: int) -> None:
+    """Fetch square (i, j) if it is not kept and current (the background download)."""
+    if not nonna_kept(i, j):
+        with _nonna_lock:
+            _nonna_mem.pop((i, j), None)
+        _nonna_square(i, j)
+
+
+def nonna_square_of(lat: float, lon: float) -> tuple[int, int]:
+    x, y = merc(lat, lon)
+    return int(math.floor(x / NONNA_SQUARE_M)), int(math.floor(y / NONNA_SQUARE_M))
+
+
+def nonna_square_centre(i: int, j: int) -> tuple[float, float]:
+    return unmerc((i + 0.5) * NONNA_SQUARE_M, (j + 0.5) * NONNA_SQUARE_M)
+
+
+def nonna_squares_near(lat: float, lon: float, radius_m: float) -> list[tuple[int, int]]:
+    """The squares a circle of radius_m (ground m) around the point touches."""
+    x, y = merc(lat, lon)
+    r = radius_m / math.cos(math.radians(lat))
+    return [(i, j) for i in range(int(math.floor((x - r) / NONNA_SQUARE_M)), int(math.floor((x + r) / NONNA_SQUARE_M)) + 1)
+            for j in range(int(math.floor((y - r) / NONNA_SQUARE_M)), int(math.floor((y + r) / NONNA_SQUARE_M)) + 1)]
 
 
 def _nonna_set(key, elev, tr):
@@ -726,23 +868,22 @@ def nonna_depths(pts: list[tuple[float, float]], radius_m: float = 0) -> list[fl
         return [None] * len(pts)
     out: list[float | None] = [None] * len(pts)
     for k, (lat, lon) in enumerate(pts):
-        x, y = _merc(lat, lon)
+        x, y = merc(lat, lon)
         r_merc = radius_m / math.cos(math.radians(lat))          # ground m to Mercator m
         best = None
-        for i in range(int(math.floor((x - r_merc) / NONNA_SQUARE_M)), int(math.floor((x + r_merc) / NONNA_SQUARE_M)) + 1):
-            for j in range(int(math.floor((y - r_merc) / NONNA_SQUARE_M)), int(math.floor((y + r_merc) / NONNA_SQUARE_M)) + 1):
-                sq = _nonna_square(i, j)
-                if sq is None:
-                    continue
-                elev, inv, cell = sq
-                rc = int(math.ceil(r_merc / cell)) if r_merc else 0
-                c, r = inv * (x, y)
-                r, c = int(math.floor(r)), int(math.floor(c))
-                r0, c0 = max(0, r - rc), max(0, c - rc)
-                win = elev[r0:max(r0, r + rc + 1), c0:max(c0, c + rc + 1)]
-                if win.size and np.isfinite(win).any():
-                    v = float(np.nanmax(win))                  # the shallowest: highest elevation
-                    best = v if best is None else max(best, v)
+        for i, j in nonna_squares_near(lat, lon, radius_m):
+            sq = _nonna_square(i, j)
+            if sq is None:
+                continue
+            elev, inv, cell = sq
+            rc = int(math.ceil(r_merc / cell)) if r_merc else 0
+            c, r = inv * (x, y)
+            r, c = int(math.floor(r)), int(math.floor(c))
+            r0, c0 = max(0, r - rc), max(0, c - rc)
+            win = elev[r0:max(r0, r + rc + 1), c0:max(c0, c + rc + 1)]
+            if win.size and np.isfinite(win).any():
+                v = float(np.nanmax(win))                  # the shallowest: highest elevation
+                best = v if best is None else max(best, v)
         if best is not None:
             out[k] = -best
     return out
@@ -767,11 +908,11 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     if cl is None or not ((cl == WATER) | (cl == LAND)).any():
         res.update(status="NO CHART DATA", covered=False, reasons=["no Canadian chart"])
         return res
-    pad = (buffer_m + 50) / 111_320
+    pad = (buffer_m + 50) / M_PER_DEG_LAT
     padx = pad / math.cos(math.radians(max(lat1, lat2)))
     objs = depth_objects(min(lat1, lat2) - pad, min(lon1, lon2) - padx, max(lat1, lat2) + pad, max(lon1, lon2) + padx)
     dc = depth_classes_along(pts, min_m, objs)
-    ft = lambda m: f"{m * 3.28084:.0f} ft"
+    ft = lambda m: f"{m * FT_PER_M:.0f} ft"
     if (cl == LAND).any():
         res["status"] = "FAIL"
         res["reasons"].append("crosses land (Canadian chart)")
@@ -789,15 +930,11 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     # hazards within buffer_m of the leg
     _, hz = objs
     if hz:
-        c0 = math.cos(math.radians(lat1))
-        bx, by = (lon2 - lon1) * c0 * 111_320, (lat2 - lat1) * 111_320
-        L2 = bx * bx + by * by or 1.0
+        from .common import off_line_m
         for h in hz:
             if h["depth"] is not None and h["depth"] >= min_m:
                 continue
-            hx, hy = (h["x"] - lon1) * c0 * 111_320, (h["y"] - lat1) * 111_320
-            t = max(0.0, min(1.0, (hx * bx + hy * by) / L2))
-            if math.hypot(hx - t * bx, hy - t * by) <= buffer_m:
+            if off_line_m(h["y"], h["x"], [(lat1, lon1), (lat2, lon2)]) <= buffer_m:
                 res["status"] = "FAIL"
                 what = h["kind"] if h["kind"] != "sounding" else "sounding"
                 dep = ft(h["depth"]) if h["depth"] is not None else "unknown depth"
@@ -819,7 +956,8 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
         else:
             res["status"] = "UNDECIDED"
             res["reasons"].append(f"Canadian chart depth band spans {ft(min_m)} for {len(band) * D / (n - 1):.0f} m"
-                                  + ("; NONNA has no data for all of it" if nd else ""))
+                                  + ("; the NONNA depth grid could not be fetched for it (its server did not answer)"
+                                     if nonna_failed_near(sel, 25) else "; NONNA has no data for all of it" if nd else ""))
     return res
 
 

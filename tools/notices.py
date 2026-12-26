@@ -54,7 +54,7 @@ def _kept(name: str, url: str, params: dict | None = None) -> bytes:
     path = DIR / f"{name}-{key}.bin"
     if path.exists() and time.time() - path.stat().st_mtime < KEEP_H * 3600:
         return path.read_bytes()
-    body = http_bytes(url, params, timeout=90)
+    body = http_bytes(url, params)
     path.write_bytes(body)
     return body
 

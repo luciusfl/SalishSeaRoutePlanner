@@ -1,0 +1,13 @@
+# Test results: the weather sources
+
+Part of [Testing](../Testing.md): the results of the tests of [Weather](../Weather.md), in the order they were made (each with its date). Record a new result here, at the end.
+
+**wind.py**
+- At a point at the east end of the Strait of Juan de Fuca (48.4 N, 123.0 W) the model switched as the forecast reached further ahead: HRRR at +30 h, RRFS at +60 h, GFS at +100 h.
+- Strait of Georgia (49.4 N, 123.9 W): HRRR and RRFS both have data.
+
+**ecmarine.py**, 2026-12-17: all seven areas read, issued 04:00 PST 17 Dec; gale warnings in effect for the three Juan de Fuca areas and both Strait of Georgia areas, none for Haro Strait and Howe Sound. On Shilshole → Desolation Sound (depart 18 Dec 08:00) the track crosses Haro Strait and both Strait of Georgia areas, and the two gale warnings head the warnings with their wind text, the three areas linked under the NWS zone. The east entrance of Juan de Fuca, first matched by its box on the US side north of Port Townsend, dropped out with the boundary test. The boundary test: points either side in Juan de Fuca, Haro Strait and Boundary Pass on the right side.
+
+**Steps that needed Claude, done by route.py**, 2026-12-25: the NWS advisories (`nws_advisories`): Sequim Bay → Port Madison, Sat 26 Dec 09:00, crossed PZZ132, PZZ134 and PZZ135; one request gave a Gale Warning (Fri 22:00 to Sat 16:00) for PZZ130–134 and a Small Craft Advisory for PZZ135 (Sat 10:00–22:00): two warnings at the top, PZZ132 and PZZ134 in one; the plan made an hour before had missed them, as none was passed with `--warn`. Environment Canada (`forecast_end`): Haro Strait and the central strait, issued 25 Dec 16:00, a Gale warning: a passage on Sat 26 Dec as issued with its wind, one on Mon 28 Dec "in effect now … the forecast ends Sat 26 Dec, before this passage". The proposal from the prompt (`asks_departure`): true for the three sample prompts that ask ("Propose Departure time.", "Recommend departure time.", "Recommend best departure time.") and "When should we leave …?", false for the two multi-day ones and for "… leaving at 9" and "Leave at 08:30 …". The hand records' quote check (`check_bridge_quotes`, now a refresh.py builder): 0 quotes not found, records_to_review.json empty.
+
+**Zones crossed** (`route.zones_crossed`, `nws_zone_outlines`), 2026-12-23: the six outlines fetched in 1.5 s, thinned to 274–7,072 points (345 KB). Points: Shilshole, Hood Canal and Budd Inlet in PZZ135; Port Townsend and mid Admiralty Inlet PZZ134; off Sequim Bay PZZ132; both Swinomish Channel ends, Saratoga Passage, Sucia and Haro Strait PZZ133. Saved tracks: Sequim Bay → Olympia (946 steps) PZZ132, PZZ134, PZZ135 in that order; Drayton Harbor → Semiahmoo Bay PZZ133. 5,000 points in 0.3 s.

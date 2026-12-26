@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .common import (FORECAST_CACHE, utf8_console, distance_m, floor_hour, hours, local_str, now_utc,
-                     parse_time, record_forecast_time, stale_used, UTC)
+                     parse_time, record_forecast_time, stale_used, UTC, M_PER_NM, vec_dir)
 from .services import OPEN_METEO, WindUnavailable
 
 API = "https://api.open-meteo.com/v1/gfs"
@@ -33,7 +33,7 @@ DAYS = 16                  # forecast days asked; route.py sets it from the depa
 # for the nearest point within NEAR_M, the newest such, and the plan warns that it is out of date.
 KEPT = FORECAST_CACHE / "wind"
 KEEP_DAYS = 3
-NEAR_M = 5 * 1852          # 5 nm
+NEAR_M = 5 * M_PER_NM          # 5 nm
 _kept_lock = threading.Lock()
 _kept_list: list | None = None
 OFF = False                      # route.py --no-wind: ask no wind forecast at all; every point has none
@@ -121,9 +121,8 @@ def _keep(got: list) -> None:
             [p[0], p[1], {t.isoformat(): [w.speed_kn, w.dir_from, w.gust_kn, w.model] for t, w in s.items()}]
             for p, s in got]}
         path = KEPT / f"{int(rec['fetched'])}_{os.getpid()}_{threading.get_ident()}_{len(got)}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rec), encoding="utf-8")
-        os.replace(tmp, path)
+        from .common import write_atomic
+        write_atomic(path, json.dumps(rec))
     except OSError:
         pass
 
@@ -191,7 +190,7 @@ def wind_at(lat: float, lon: float, t: datetime | str) -> Wind | None:
     ub, vb = _uv(b.speed_kn, b.dir_from)
     u, v = ua + (ub - ua) * f, va + (vb - va) * f
     gust = None if a.gust_kn is None or b.gust_kn is None else a.gust_kn + (b.gust_kn - a.gust_kn) * f
-    return Wind(t, math.hypot(u, v), (math.degrees(math.atan2(-u, -v))) % 360, gust,
+    return Wind(t, math.hypot(u, v), vec_dir(-u, -v), gust,
                 a.model if a.model == b.model else f"{a.model}/{b.model}")
 
 

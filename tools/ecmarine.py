@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import re
 
-from .common import html_text, utf8_console
+from .common import LOCAL_TZ, html_text, utf8_console
 
 PAGE = "https://weather.gc.ca/marine/forecast_e.html?mapID=02&siteID={site}"
 
@@ -83,7 +83,7 @@ def area_forecast(site: str) -> dict:
     area, from its forecast page. Raises on a failed fetch."""
     from .common import forecast_bytes
     url = PAGE.format(site=site)
-    t = _text(forecast_bytes(url, timeout=30).decode("utf-8", "replace"))
+    t = _text(forecast_bytes(url).decode("utf-8", "replace"))
     name = dict((s, n) for s, n, _ in AREAS).get(site, site)
     out = {"site": site, "name": name, "url": url, "warnings": [], "issued": "", "wind": ""}
     i, j = t.find("\nWarnings\n"), t.find("\nForecast\n")
@@ -108,10 +108,22 @@ def area_forecast(site: str) -> dict:
     return out
 
 
-def route_warnings(points: list[tuple[float, float]]) -> tuple[list[str], list[dict], list[str]]:
+def forecast_end(issued: str):
+    """The last day an area forecast covers: the day after its issue ("04:00 PM PCT 25 December 2026":
+    tonight and Saturday, 26 December); None when the date can't be read."""
+    from datetime import datetime, timedelta
+    m = re.search(r"(\d{1,2}) ([A-Z][a-z]+) (\d{4})", issued or "")
+    try:
+        return (datetime.strptime(" ".join(m.groups()), "%d %B %Y") + timedelta(days=1)).date() if m else None
+    except ValueError:
+        return None
+
+
+def route_warnings(points: list[tuple[float, float]], depart=None) -> tuple[list[str], list[dict], list[str]]:
     """(warnings, marine links, notes) for the areas a track crosses: one warning per area with a
     warning in effect, as issued; a link per area (for the Marine Weather section); a note per area
-    that could not be read."""
+    that could not be read. depart (a datetime): a passage that starts after the last day the forecast
+    covers (forecast_end) gets its warnings marked as in effect now, not forecast for the passage."""
     warns, links, notes = [], [], []
     for site, name in areas_on(points):
         links.append({"zone": "Environment Canada", "name": name, "url": PAGE.format(site=site)})
@@ -121,10 +133,16 @@ def route_warnings(points: list[tuple[float, float]]) -> tuple[list[str], list[d
             notes.append(f"Environment Canada marine forecast for {name} could not be read ({str(ex)[:60]}): "
                          f"check it before leaving.")
             continue
+        end = forecast_end(f["issued"])
+        later = depart is not None and end is not None and depart.astimezone(LOCAL_TZ).date() > end
         for w in f["warnings"]:
             issued = f" (issued {f['issued']})" if f["issued"] else ""
             wind = f": {f['wind']}" if f["wind"] else ""
-            warns.append(f"Environment Canada, {name}: {w}{issued}{wind}")
+            if later:      # the forecast ends before the passage: what is in effect now, not then
+                warns.append(f"Environment Canada, {name}: {w} now{issued}; the forecast ends {end:%a %d %b}, "
+                             f"before this passage: check it again before leaving.")
+            else:
+                warns.append(f"Environment Canada, {name}: {w}{issued}{wind}")
     return warns, links, notes
 
 

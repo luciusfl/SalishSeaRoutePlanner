@@ -41,23 +41,23 @@ from datetime import date
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, utf8_console
+from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, record_path, records_from, utf8_console, write_atomic
 
-PASSES = CACHE_DIR / "passes.json"
 PAGE = Path(__file__).with_name("lineeditor.html")
 MAX_PX, MIN_M_PX, TILE_PX, MARGIN_M = 6_000_000, 2.5, 2000, 300
 BUFFER_M, SHALLOW_BUFFER_M = 30, 15
 
 
 def _passes() -> dict:
-    return json.loads(PASSES.read_text(encoding="utf-8"))
+    return json.loads(record_path("passes").read_text(encoding="utf-8"))
 
 
 def build(out: str | Path, names: list[str] | None = None, proposal: dict | None = None, log=print) -> Path:
     """The editor page in folder out: index.html, passes.json (each pass: name, old line, proposal, image,
     Mercator box, size, m per px) and one chart image per pass."""
     from PIL import Image
-    from .map import _chart_image, _merc
+    from .common import merc
+    from .map import _chart_image
     out = Path(out)
     (out / "img").mkdir(parents=True, exist_ok=True)
     items = [{"name": p["name"], "old": p["line"], "prop": (proposal or {}).get(p["name"]) or []}
@@ -65,7 +65,7 @@ def build(out: str | Path, names: list[str] | None = None, proposal: dict | None
 
     def one(k_it):
         k, it = k_it
-        pts = [_merc(*p) for p in it["old"] + it["prop"]]
+        pts = [merc(*p) for p in it["old"] + it["prop"]]
         x0, x1 = min(p[0] for p in pts) - MARGIN_M, max(p[0] for p in pts) + MARGIN_M
         y0, y1 = min(p[1] for p in pts) - MARGIN_M, max(p[1] for p in pts) + MARGIN_M
         c = math.cos(math.radians(it["old"][0][0]))          # ground m = Mercator m x cos(lat)
@@ -113,17 +113,15 @@ def _route_through(name: str, line: list, rec: dict, all_passes: dict) -> tuple[
     """The path finder from the stored line's first point to its last, with the drawn line in its place."""
     from . import depth, pathfinder as pf
     tmp = copy_with(all_passes, name, line)
-    old_passes, old_file = pf.PASSES, depth.PASSES_FILE
     logs: list[str] = []
     try:
-        pf.PASSES = depth.PASSES_FILE = Path(tmp)        # the channels too follow the drawn line
-        depth._corridors = None
-        a, b = rec["line"][0], rec["line"][-1]
-        r = pf.find_route([pf.Point(*a, "A"), pf.Point(*b, "B")], check=False, log=logs.append)
+        with records_from("passes", tmp):                 # every tool reads the drawn line, the channels too
+            depth._corridors = None
+            a, b = rec["line"][0], rec["line"][-1]
+            r = pf.find_route([pf.Point(*a, "A"), pf.Point(*b, "B")], check=False, log=logs.append)
     except Exception as ex:
         return False, f"no route ({ex})"
     finally:
-        pf.PASSES, depth.PASSES_FILE = old_passes, old_file
         depth._corridors = None
         os.unlink(tmp)
     end = r.waypoints[-1]
@@ -250,8 +248,8 @@ def apply(drawn: dict[str, list], results: dict[str, dict], accept: list[str] | 
                             f"{r['keep_ft']:g} ft, {r['buffer_m']} m from charted rocks, wrecks, obstructions and soundings: "
                             f"all PASS{grid}; the path finder routes through it.")
         done.append(q["name"])
-    PASSES.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    log(f"{len(done)} lines written to {PASSES}")
+    write_atomic(record_path("passes"), json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    log(f"{len(done)} lines written to {record_path('passes')}")
     return done
 
 

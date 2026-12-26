@@ -43,7 +43,7 @@ def _kinds():
 
     return {
         "tide": (tides.tide_stations, None, tides.MAX_STATION_KM),
-        "current": (currents.current_stations, None, currents.MAX_STATION_DIST_M / 1000),
+        "current": (currents.open_water_stations, None, currents.MAX_STATION_DIST_M / 1000),
         "noaa:MHW+MLLW": (tides._noaa_tide_stations, has(("MHW", "MLLW")), 80),
         "noaa:MLLW+NAVD88": (tides._noaa_tide_stations, has(("NAVD88", "MLLW")), 80),
         "chs:HHWLT": (lambda: [s for s in tides.tide_stations() if s["agency"] == "CHS"], chs_has(("HHWLT",)), 80),
@@ -188,11 +188,8 @@ def water_window(grid, paint: bool = False, log=print):
             yb, xb = min(b.shape[0], nrow - a), min(b.shape[1], ncol - c)
             if ya < yb and xa < xb:
                 water[a + ya:a + yb, c + xa:c + xb] = b[ya:yb, xa:xb] == pf.WATER
-    try:
-        passes = json.loads(pf.PASSES.read_text(encoding="utf-8"))["passes"]
-    except (OSError, ValueError, KeyError):
-        passes = []
-    for p in passes:
+    from .common import records
+    for p in records("passes"):
         pts = p.get("line") or []
         for a, b in zip(pts, pts[1:]):
             ca, cb = grid.cell(*a), grid.cell(*b)
@@ -373,9 +370,8 @@ def build(log=print) -> dict:
         meta["kinds"][kind] = {"ids": ids, "list": list_hash(items), "reach_km": reach_km,
                                "eligible": len(use), "off_map": off_map, "pockets": pockets}
     arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8)
-    tmp = MAP_FILE.with_name("station_maps.tmp.npz")
-    np.savez_compressed(tmp, **arrays)
-    tmp.replace(MAP_FILE)
+    from .common import save_npz
+    save_npz(MAP_FILE, **arrays)
     _cache.clear()
     log(f"wrote {MAP_FILE} ({MAP_FILE.stat().st_size / 1e6:.1f} MB)")
     return meta

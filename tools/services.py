@@ -1,8 +1,9 @@
 """The servers the planner asks, one class each: its request limit and its quirks.
 
 The shared web code (common.http_bytes, with common.Service holding the defaults) does what every
-server needs: kept-alive connections, Retry-After, retries, the spacing and the windows of a request
-limit counted across runs, and the service log. A server with a limit or a quirk of its own has a
+server needs: kept-alive connections, Retry-After, the spacing and the windows of a request
+limit counted across runs, and the service log; every retry follows tools/retry.py (one retry in a
+plan, the background download waiting for a server that does not answer). A server with a limit or a quirk of its own has a
 subclass here: its numbers are those of datasources.md ("Request limit"), so change both together,
 and its quirks are methods that the tools call instead of fetching it themselves. Each class states
 its tries with the reason; a caller does not set them (only robots.txt, whose absence is normal,
@@ -18,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 
+from . import retry
 from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, forecast_json, http_bytes, http_json,
                      prediction_json, register, stored_json, stored_old, utf8_console)
 
@@ -38,7 +40,8 @@ class OpenMeteo(Service):
     hosts = ("api.open-meteo.com",)
     name = "Open-Meteo"
     at_once = 2
-    tries = 2          # a 429 waits its Retry-After (or 5 s) once; still refused, forecast() waits a minute
+    tries = 2          # a 429 is asked once more, a minute later (retry_wait_s): a minute's allowance clears in 60 s
+    retry_wait_s = 60.0
     windows = ((500, 60), (5000, 3600), (10000, 86400))
 
     def cost(self, url: str) -> float:
@@ -48,9 +51,9 @@ class OpenMeteo(Service):
         return points * max(1.0, days / 14)
 
     def forecast(self, url: str, params: dict):
-        """The forecast answer (kept 30 min, common.forecast_json). Refused (429) after its own
-        tries: a minute's allowance clears in 60 s, so wait once; refused again, or the count shows
-        the allowance used up, the run stops with a plain message. Not answering (down, an error page):
+        """The forecast answer (kept 30 min, common.forecast_json). Refused (429) also after its one
+        retry a minute later (a minute's allowance clears in 60 s), or the count shows the allowance
+        used up, the run stops with a plain message. Not answering (down, an error page):
         the run stops with a plain message too, as it is the planner's only wind source. Each stop is a
         WindUnavailable, which wind.py catches to use the wind kept from earlier plans."""
         try:
@@ -58,22 +61,15 @@ class OpenMeteo(Service):
         except QuotaUsed as ex:
             raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS): this computer's free allowance of requests "
                              f"is used up for now. Plan again after {ex.free_at}.") from ex
-        except urllib.error.HTTPError as ex:
-            if ex.code != 429:
-                raise WindUnavailable(_WIND_DOWN.format(why=f"HTTP {ex.code}")) from ex
         except (RuntimeError, OSError, ValueError) as ex:
+            cause = ex.__cause__ if isinstance(ex, RuntimeError) else ex
+            if isinstance(cause, urllib.error.HTTPError) and cause.code == 429:
+                raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS) refuses more requests from this "
+                                      "computer for now (its free allowance: 5,000 calls an hour, 10,000 a day). "
+                                      "Plan again in an hour, or tomorrow.") from ex
+            if isinstance(cause, urllib.error.HTTPError):
+                raise WindUnavailable(_WIND_DOWN.format(why=f"HTTP {cause.code}")) from ex
             raise WindUnavailable(_WIND_DOWN.format(why=str(ex).split(":")[-1].strip() or type(ex).__name__)) from ex
-        import sys
-        print("Wind forecast service: too many requests; waiting 60 s once", file=sys.stderr)
-        time.sleep(60)
-        try:
-            return forecast_json(url, params, retries=1)      # its own last try, after the minute's wait
-        except urllib.error.HTTPError as ex2:
-            if ex2.code != 429:
-                raise WindUnavailable(_WIND_DOWN.format(why=f"HTTP {ex2.code}")) from ex2
-            raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS) refuses more requests from this "
-                               "computer today (its free allowance: 5,000 calls an hour, 10,000 a day). "
-                               "Plan again in an hour, or tomorrow.") from ex2
 
 
 class OpenMeteoHistorical(Service):
@@ -106,53 +102,49 @@ class NoaaChartServer(Service):
     at_once = 8
     interval_s = 0.25
     tries = 2          # a reset connection or a 5xx: the next try seconds later usually works
-    QUERY_TRIES = 3    # a valid query answered with an error (an answer, not a failed request)
+    QUERY_TRIES = 2    # a valid query answered with an error (an answer, not a failed request): one retry
 
-    def query(self, url: str, params: dict, timeout: float = 60, any_age: bool = False) -> dict:
+    def query(self, url: str, params: dict, timeout: float | None = None, any_age: bool = False) -> dict:
         """POST an ENC Direct query, keeping the answer in .cache/enc/ until a chart cell covering
         the query's box changes (tools/encupdates.py), at most ENC_MAX_AGE_DAYS. Repeated queries
         (the same leg, the same chart tile) are then read from disk. The server sometimes answers a
         valid query with an error (400 "Failed to execute query", a different layer each time, the
-        same query working seconds later): asked up to QUERY_TRIES times, 2 and 4 s apart. any_age: kept
+        same query working seconds later): asked QUERY_TRIES times, 2 s apart (retry.attempts). any_age: kept
         CHART_ANY_AGE_DAYS whatever NOAA's chart updates (the outlines for pictures and distances by water;
         the user, 2026-12-23: the latest charts are not needed there)."""
         from . import encupdates
         box = encupdates.query_box(params)
-        for attempt in range(self.QUERY_TRIES):
+        for attempt in retry.attempts(2.0, self.QUERY_TRIES):
             d = (stored_json(url, params, ENC_CACHE, CHART_ANY_AGE_DAYS, timeout, post=True) if any_age else
                  stored_json(url, params, ENC_CACHE, ENC_MAX_AGE_DAYS, timeout, post=True,
-                             fresh=lambda mt: encupdates.fresh(mt, box)))
+                             due_since=lambda mt: encupdates.due_since(mt, box)))
             if not (isinstance(d, dict) and "error" in d):
                 return d
             if attempt == self.QUERY_TRIES - 1:       # still an error: the answer kept, if any, though out of date
                 old = stored_old(url, params, ENC_CACHE, max_age_days=ENC_MAX_AGE_DAYS)
                 return d if old is None else old
-            time.sleep(2.0 * (attempt + 1))
         return d
 
-    def answer(self, url: str, params: dict, timeout: float = 180) -> dict:
+    def answer(self, url: str, params: dict, timeout: float | None = None) -> dict:
         """An ENC Direct query not kept (its answer goes into a file of its own, such as the region's
         hazard list), asked again on an error answer as `query` is; still an error, RuntimeError."""
-        for attempt in range(self.QUERY_TRIES):
+        for _ in retry.attempts(2.0, self.QUERY_TRIES):
             d = http_json(url, params, timeout=timeout, post=True)
             if "error" not in d:
                 return d
-            time.sleep(2.0 * (attempt + 1))
         raise RuntimeError(f"{url}: {d['error']}")
 
-    def image(self, url: str, params: dict, timeout: float = 180) -> bytes | None:
+    def image(self, url: str, params: dict, timeout: float | None = None) -> bytes | None:
         """A chart image (PNG), or None. The server now and then sends back an all-black image (seen
-        on a busy evening): asked up to 3 times, each with a new address so no cache in between
-        returns the same image, 3 and 6 s apart."""
-        for attempt in range(3):
+        on a busy evening): asked once more, with a new address so no cache in between returns the
+        same image, 3 s later (retry.attempts)."""
+        for attempt in retry.attempts(3.0):
             q = dict(params)
             if attempt:
                 q["_try"] = attempt
             img = http_bytes(url, q, timeout=timeout)
             if img.startswith(b"\x89PNG") and not blank_image(img):
                 return img
-            if attempt < 2:
-                time.sleep(3 * (attempt + 1))
         return None
 
 
@@ -175,13 +167,12 @@ class CoopsApi(Service):
 
     def predictions(self, url: str, params: dict, what: str):
         """A prediction answer (kept, common.prediction_json). The API now and then answers a valid
-        request with "No Predictions data was found" and serves it on the next try: asked up to 3
-        times, 2 and 4 s apart; still an error, LookupError."""
-        for attempt in range(3):
+        request with "No Predictions data was found" and serves it on the next try: asked once
+        more, 2 s later (retry.attempts); still an error, LookupError."""
+        for _ in retry.attempts(2.0):
             d = prediction_json(url, params)
             if "error" not in d:
                 return d
-            time.sleep(2 * (attempt + 1))
         raise LookupError(f"{what}: " + d["error"].get("message", "no data"))
 
 
@@ -227,6 +218,8 @@ class Nonna(Service):
     tries = 2          # its refusal (403) is not tried again at all; a passing 5xx once more
     windows = ((20, 60),)
     watched = True
+    skip_after_failure_s = 3600.0   # down (503 for hours, 2026-12-25): a plan asks nothing for an hour;
+                                    # the background download fetches the squares (chs.nonna_wanted)
 
 
 class NwsPoint(Service):
@@ -260,6 +253,15 @@ class NwsPoint(Service):
         return not self.available()
 
 
+class NwsApi(Service):
+    """api.weather.gov, the NWS API: the marine zone outlines (yearly) and the advisories and warnings in
+    force in the zones a plan crosses (one request a plan, kept 30 min). The NWS asks for retries at least
+    a minute apart (weather.gov/abusive-user-block): one try."""
+    hosts = ("api.weather.gov",)
+    name = "NWS API"
+    tries = 1
+
+
 class Overpass(Service):
     """The Overpass API (OpenStreetMap): about 10,000 requests and 1 GB a day per IP published; a
     request refused (429) is to be sent again after 15 s. The main server is for one-off queries;
@@ -271,7 +273,7 @@ class Overpass(Service):
     windows = ((10000, 86400),)
     MIRRORS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
 
-    def query(self, q: str, timeout: float = 180) -> dict:
+    def query(self, q: str, timeout: float | None = None) -> dict:
         last = None
         for url in self.MIRRORS:
             try:
@@ -324,6 +326,7 @@ IWLS = register(Iwls())
 CHS_CHART = register(ChsChart())
 NONNA = register(Nonna())
 NWS_POINT = register(NwsPoint())
+register(NwsApi())
 register(NavCen())
 register(CcgEnav())
 OVERPASS = register(Overpass())

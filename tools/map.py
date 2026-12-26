@@ -39,7 +39,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import wind as wind_mod
-from .common import (CACHE_DIR, bearing_deg, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, position_link,
+from .common import (CACHE_DIR, bearing_deg, merc, unmerc, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, position_link,
                      utf8_console, SERVER_DOWN)
 from .services import NOAA_CHARTS, blank_image
 
@@ -94,7 +94,7 @@ def leaflet_assets() -> tuple[str, str]:
     """(leaflet.js, leaflet.css) text, read from the npm tarball without extracting it."""
     js, css = CACHE_DIR / "leaflet" / f"leaflet-{LEAFLET_VERSION}.js", CACHE_DIR / "leaflet" / f"leaflet-{LEAFLET_VERSION}.css"
     if not (js.exists() and css.exists()):
-        tgz = http_bytes(LEAFLET_TGZ, timeout=120)
+        tgz = http_bytes(LEAFLET_TGZ)
         with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as t:
             js.parent.mkdir(parents=True, exist_ok=True)
             js.write_bytes(t.extractfile("package/dist/leaflet.js").read())
@@ -113,7 +113,7 @@ def font_css() -> str:
     for name, rng in ARCHIVO_FILES.items():
         f = CACHE_DIR / "fonts" / f"archivo-{ARCHIVO_VERSION}-{name}"
         if not f.exists():
-            data = http_bytes(ARCHIVO_URL + name, timeout=60)
+            data = http_bytes(ARCHIVO_URL + name)
             if data[:4] != b"wOF2":
                 raise RuntimeError(f"Google Fonts sent no WOFF2 file for {name}")
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -123,14 +123,6 @@ def font_css() -> str:
         out.append("@font-face{font-family:'Archivo';font-style:normal;font-weight:500 800;font-stretch:100% 125%;"
                    f"font-display:swap;src:url(data:font/woff2;base64,{b64}) format('woff2');unicode-range:{rng}}}")
     return "\n".join(out)
-
-
-def _merc(lat: float, lon: float) -> tuple[float, float]:
-    return lon * 20037508.342789 / 180, math.log(math.tan((90 + lat) * math.pi / 360)) * 6378137
-
-
-def _unmerc(x: float, y: float) -> tuple[float, float]:
-    return math.degrees(2 * math.atan(math.exp(y / 6378137)) - math.pi / 2), x * 180 / 20037508.342789
 
 
 CANADA_CELL_PX = 6           # the Canadian-chart mask is worked out every ... px, then scaled up
@@ -146,16 +138,15 @@ def _canada_mask(bbox_merc: tuple[float, float, float, float], w: int, h: int):
     import numpy as np
     from . import chs
     a, b, c, d = bbox_merc
-    s, w_ = _unmerc(a, b)
-    n, e = _unmerc(c, d)
+    s, w_ = unmerc(a, b)
+    n, e = unmerc(c, d)
     rs, re_, ws, es = chs.REGION[0], chs.REGION[2], chs.REGION[1], chs.REGION[3]
     if n < rs or s > re_ or e < ws or w_ > es:
         return None
     gw, gh = max(2, math.ceil(w / CANADA_CELL_PX)), max(2, math.ceil(h / CANADA_CELL_PX))
     xs = a + (np.arange(gw) + 0.5) * (c - a) / gw
     ys = d - (np.arange(gh) + 0.5) * (d - b) / gh
-    lats = np.degrees(2 * np.arctan(np.exp(ys / 6378137)) - math.pi / 2)
-    lons = xs * 180 / 20037508.342789
+    lats, lons = unmerc(xs, ys)
     LA, LO = np.meshgrid(lats, lons, indexing="ij")
     cls = chs.classes(LA.ravel(), LO.ravel())
     if cls is None:
@@ -193,11 +184,11 @@ def _with_canada(png: bytes, bbox_merc, w: int, h: int) -> bytes:
              "format": "png", "transparent": "false", "f": "image"}
         # depths in feet, as on the NOAA image (Esri Maritime Chart Service: 1 m, 2 ft, 3 fathoms);
         # if the service refuses the setting, its own (metres) image, and the caption says so
-        ca = http_bytes(f"{MCS}/export", {**q, "display_params": FEET_PARAMS}, timeout=180)
+        ca = http_bytes(f"{MCS}/export", {**q, "display_params": FEET_PARAMS})
         if ca.startswith(b"\x89PNG"):
             CHS_USED["feet"] = True
         else:
-            ca = http_bytes(f"{MCS}/export", q, timeout=180)
+            ca = http_bytes(f"{MCS}/export", q)
             CHS_USED["metres"] = True
         if not ca.startswith(b"\x89PNG") or blank_image(ca):
             return png
@@ -215,8 +206,8 @@ def _with_canada(png: bytes, bbox_merc, w: int, h: int) -> bytes:
 
 def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict]:
     """NOAA chart images covering the box, as [{"url": data-URI, "bounds": [[s, w], [n, e]]}]."""
-    x0, y0 = _merc(lat0, lon0)
-    x1, y1 = _merc(lat1, lon1)
+    x0, y0 = merc(lat0, lon0)
+    x1, y1 = merc(lat1, lon1)
     w_m, h_m = x1 - x0, y1 - y0
     # fixed squares (the user, 2026-12-23): a resolution of MIN_M_PER_PX x √2^k and squares of TILE_PX
     # aligned on whole multiples of their size, so a later route through the same water reuses them
@@ -234,8 +225,8 @@ def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict
         img = kept_chart((a, b, c, d), *map(int, size.split(",")))
         if img is None:
             return None
-        s, w = _unmerc(a, b)
-        n, e = _unmerc(c, d)
+        s, w = unmerc(a, b)
+        n, e = unmerc(c, d)
         return {"url": f"data:{_mime(img)};base64," + base64.b64encode(img).decode(), "bounds": [[s, w], [n, e]]}
 
     with ThreadPoolExecutor(max_workers=4) as ex:
@@ -246,14 +237,6 @@ def chart_tiles(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict
 
 def _t(iso: str) -> datetime:
     return datetime.fromisoformat(iso)
-
-
-def _hm(dt: datetime) -> str:
-    return clock(dt)
-
-
-def _hmz(dt: datetime) -> str:
-    return clock(dt, zone=True)
 
 
 def _dur_min(minutes: float) -> str:
@@ -297,7 +280,7 @@ def map_winds(route: dict) -> list[dict]:
         if w:
             winds.append({"lat": la, "lon": lo, "kn": round(w.speed_kn), "from": round(w.dir_from),
                           "gust": round(w.gust_kn) if w.gust_kn is not None else None,
-                          "model": w.model, "time": _hm(_t(s["t"])), "row": row})
+                          "model": w.model, "time": clock(_t(s["t"])), "row": row})
     route["map_winds"] = winds
     return winds
 
@@ -309,7 +292,7 @@ def map_data(route: dict) -> dict:
     times = [legs[0]["start"]] + [l["end"] for l in legs]
 
     currents = [{"lat": s["lat"], "lon": s["lon"], "kn": round(s["cur_speed"], 1), "dir": round(s["cur_set"]),
-                 "time": _hm(_t(s["t"])), "src": s["cur_source"]}
+                 "time": clock(_t(s["t"])), "src": s["cur_source"]}
                 for s in _every(track, CURRENT_SPACING_NM) if s.get("cur_speed") is not None]
 
     winds = map_winds(route)
@@ -402,7 +385,7 @@ def map_data(route: dict) -> dict:
                 last = t
     from .marinas import label_bearings          # the directions toward land, most land first
     return {
-        "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": _hm(_t(t)),
+        "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": clock(_t(t)),
                        "label": shown[i], **({"bearings": label_bearings(w["lat"], w["lon"])} if shown[i] else {})}
                       for i, (w, t) in enumerate(zip(wps, times))],
         "route": [[w["lat"], w["lon"]] for w in wps],
@@ -493,10 +476,8 @@ def to_webp(img: bytes) -> bytes:
 
 
 def _store(f: Path, data: bytes, mtime: float | None = None) -> None:
-    CHART_IMG_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, f)
+    from .common import write_atomic
+    write_atomic(f, data)
     if mtime is not None:                       # a converted picture keeps its download's age
         os.utime(f, (mtime, mtime))
 
@@ -617,8 +598,19 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
     def inside(x, y, m=0):
         return -m <= x <= W + m and -m <= y <= H + m
 
+    sizes = {}
+
+    def textbox(x, y, text, font, anchor):
+        """d.textbbox, measured once per text, font and anchor: the box only moves with (x, y), and
+        a label's place is chosen from up to 80 tries."""
+        key = (text, id(font), anchor)
+        if key not in sizes:
+            sizes[key] = d.textbbox((0, 0), text, font=font, anchor=anchor)
+        l, t, r, b = sizes[key]
+        return l + x, t + y, r + x, b + y
+
     def label(x, y, text, font, color, border=None, anchor="lm"):
-        l, t, r, b = d.textbbox((x, y), text, font=font, anchor=anchor)
+        l, t, r, b = textbox(x, y, text, font, anchor)
         dx = max(0, 6 - l) - max(0, r - (W - 6))       # keep the label inside the picture
         dy = max(0, 5 - t) - max(0, b - (H - 5))
         x, y, l, t, r, b = x + dx, y + dy, l + dx, t + dy, r + dx, b + dy
@@ -640,7 +632,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
         if not at_tail:
             label(x + 8, y + 6, text, font, color)
             return
-        l, t, r, b = d.textbbox((0, 0), text, font=font, anchor="mm")
+        l, t, r, b = textbox(0, 0, text, font, "mm")
         ext = abs(vx) * ((r - l) / 2 + 4) + abs(vy) * ((b - t) / 2 + 3)   # the label box's half-size along the arrow
         gap = 3 + ext
         label(tail[0] - vx * gap, tail[1] - vy * gap, text, font, color, anchor="mm")
@@ -689,7 +681,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
                 cx, cy = x + k * LEADER_PX * math.sin(b), y - k * LEADER_PX * math.cos(b)
                 multi = "\n" in text                  # several lines: PIL anchors them by ascender / descender
                 anchor = ("l" if cx >= x else "r") + (("a" if multi else "t") if cy >= y else ("d" if multi else "s"))
-                l, t, r, bt = d.textbbox((cx, cy), text, font=wp_font, anchor=anchor)
+                l, t, r, bt = textbox(cx, cy, text, wp_font, anchor)
                 box = (l - 4, t - 3, r + 4, bt + 3)
                 ok = (box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
                       and not any(box[0] < q[2] + 6 and q[0] - 6 < box[2] and box[1] < q[3] + 6 and q[1] - 6 < box[3] for q in boxes))
@@ -707,7 +699,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
                 deg, k = cand
                 b = math.radians(deg)
                 cx, cy = x + 38 * k * math.sin(b), y - 30 * k * math.cos(b)
-                l, t, r, bt = d.textbbox((cx, cy), v["text"], font=small, anchor="mm")
+                l, t, r, bt = textbox(cx, cy, v["text"], small, "mm")
                 box = (l - 4, t - 3, r + 4, bt + 3)
                 fits = box[0] >= 6 and box[1] >= 5 and box[2] <= W - 6 and box[3] <= H - 5
                 free = not any(box[0] < q[2] + 12 and q[0] - 12 < box[2] and box[1] < q[3] + 12 and q[1] - 12 < box[3] for q in boxes)
@@ -801,7 +793,7 @@ def _atlas_pages(data: dict, m_per_px: float = DETAIL_M_PER_PX) -> list[tuple[fl
         n = max(1, math.ceil(distance_m(la0, lo0, la1, lo1) / (0.5 * M_PER_NM)))
         pts += [(la0 + (la1 - la0) * i / n, lo0 + (lo1 - lo0) * i / n) for i in range(n)]
     pts.append(tuple(tr[-1]))
-    xy = [_merc(*p) for p in pts]
+    xy = [merc(*p) for p in pts]
     pad = STATIC_PAD_NM * M_PER_NM
     pages, i = [], 0
     while True:
@@ -843,7 +835,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     for t in tiles:
         im = Image.open(io.BytesIO(base64.b64decode(t["url"].split(",", 1)[1]))).convert("RGB")
         (s_, w_), (n_, e_) = t["bounds"]
-        (x0, y0), (x1, y1) = _merc(s_, w_), _merc(n_, e_)
+        (x0, y0), (x1, y1) = merc(s_, w_), merc(n_, e_)
         parts.append((im, x0, y0, x1, y1))
     res = (parts[0][3] - parts[0][1]) / parts[0][0].width          # m per px
     X0, Y1 = min(p[1] for p in parts), max(p[4] for p in parts)
@@ -859,7 +851,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     lat0, lat1 = min(p[0] for p in pts) - m, max(p[0] for p in pts) + m
     mlon = m / math.cos(math.radians(lat1))
     lon0, lon1 = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
-    (cx0, cy0), (cx1, cy1) = _merc(lat0, lon0), _merc(lat1, lon1)
+    (cx0, cy0), (cx1, cy1) = merc(lat0, lon0), merc(lat1, lon1)
     box = (max(0, round((cx0 - X0) / res)), max(0, round((Y1 - cy1) / res)),
            min(W, round((cx1 - X0) / res)), min(H, round((Y1 - cy0) / res)))
     cos = math.cos(math.radians((lat0 + lat1) / 2))
@@ -874,7 +866,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     img = img.resize((round(img.width * f), round(img.height * f)), Image.LANCZOS)
 
     def xy(lat, lon):
-        x, y = _merc(lat, lon)
+        x, y = merc(lat, lon)
         return ((x - X0) / res - box[0]) * f, ((Y1 - y) / res - box[1]) * f
 
     if not atlas:
@@ -898,12 +890,12 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
         img = ov_img
         r_ov = (ov[2] - ov[0]) / STATIC_W
         def xy(lat, lon):
-            x, y = _merc(lat, lon)
+            x, y = merc(lat, lon)
             return (x - ov[0]) / r_ov, (ov[3] - y) / r_ov
     _draw(img, xy, data, full=False)            # the track and the numbered outline of each page
     d = ImageDraw.Draw(img)
     for i, (a, b, c, e) in enumerate(pages):
-        (la_s, lo_w), (la_n, lo_e) = _unmerc(a, b), _unmerc(c, e)
+        (la_s, lo_w), (la_n, lo_e) = unmerc(a, b), unmerc(c, e)
         (px0, py1), (px1, py0) = xy(la_s, lo_w), xy(la_n, lo_e)
         d.rectangle((px0, py0, px1, py1), outline="#1d3557", width=3)
         tx, ty = max(px0, 0) + 6, max(py0, 0) + 4
@@ -917,7 +909,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
         chart_p = _chart_stitched((a, b, c, e), STATIC_W, STATIC_SLICE_H) or Image.new("RGB", (STATIC_W, STATIC_SLICE_H), "#e8eef2")
         r = (c - a) / STATIC_W
         def pxy(lat, lon):
-            x, y = _merc(lat, lon)
+            x, y = merc(lat, lon)
             return (x - a) / r, (e - y) / r
         _draw(chart_p, pxy, data, page_no=f"Map {i + 1} of {len(pages)}")
         return _jpeg(_stamp(chart_p))
@@ -939,11 +931,12 @@ def _md(text: str) -> str:
                   _e(text))
 
 
+PRINT_PAGE = "@page{size:letter;margin:7mm 5.4mm}"   # every printed page: the plans and the trip summary
 DEEPZOOM = "https://deepzoom.com"
 DEEPZOOM_ROUTE_ID = "route-planner"     # one id: opening a newer plan replaces the route sent before
 
 
-def deepzoom_route(route: dict, title: str) -> dict:
+def deepzoom_route(route: dict, title: str, ident: str = DEEPZOOM_ROUTE_ID) -> dict:
     """The planned route as DeepZoom's routeCreate arguments (its Embed API): every waypoint in order,
     exact points (manual: no autorouting of DeepZoom's own), the departure, and each leg's speed made good
     as a speed change, so DeepZoom's passing times follow the plan's. Also the map view to fly to."""
@@ -953,7 +946,7 @@ def deepzoom_route(route: dict, title: str) -> dict:
     for l in legs:
         h = (_t(l["end"]) - _t(l["start"])).total_seconds() / 3600
         speeds.append(round(l["dist_nm"] / h, 2) if h > 0 else 0.0)
-    args = {"id": DEEPZOOM_ROUTE_ID, "name": title, "manual": True,
+    args = {"id": ident, "name": title, "manual": True,
             "coords": [[round(w["lon"], 5), round(w["lat"], 5)] for w in wps],
             "depart": _t(legs[0]["start"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "speed": speeds[0] or 5.0}
@@ -961,7 +954,67 @@ def deepzoom_route(route: dict, title: str) -> dict:
     if changes:
         args["speedChanges"] = changes
     lats, lons = [w["lat"] for w in wps], [w["lon"] for w in wps]
-    return {"args": args, "box": [min(lats), min(lons), max(lats), max(lons)]}
+    return {"routes": [args], "box": [min(lats), min(lons), max(lats), max(lons)]}
+
+
+def deepzoom_trip(parts: list[dict]) -> dict:
+    """Several deepzoom_route() results as one: every route sent, the view fitting them all."""
+    bs = [p["box"] for p in parts]
+    return {"routes": [a for p in parts for a in p["routes"]],
+            "box": [min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)]}
+
+
+# "Route in DeepZoom": DeepZoom's Embed API in window mode (no registration, no sign-in): open
+# DeepZoom, wait for its dz/ready, then send routeCreate for each route and fly the map to them.
+# deepzoom.com/ (not /state?...) keeps the reader's working trip; a route's fixed id replaces an older one.
+DEEPZOOM_JS = """{
+  const Z = JSON.parse(document.getElementById('dzdata').textContent), O = '%s';
+  const btn = document.getElementById('dzbtn'), msg = document.getElementById('dzmsg');
+  let win = null, nextId = 1, timer = null;
+  const pending = new Map();
+  const call = (name, args) => new Promise(res => {
+    const id = nextId++; pending.set(id, res);
+    win.postMessage({jsonrpc: '2.0', id, method: 'tools/call', params: {name, arguments: args}}, O);
+  });
+  const view = () => {
+    const [s, w, n, e] = Z.box, y = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
+    const dx = Math.max(e - w, 0.01) / 360, dy = Math.max(y(n) - y(s), 0.0002) / (2 * Math.PI);
+    const zoom = Math.max(3, Math.min(14, Math.log2(Math.min(1000 / 512 / dx, 650 / 512 / dy))));
+    return {center: [(w + e) / 2, (s + n) / 2], zoom: Math.round(zoom * 10) / 10};
+  };
+  addEventListener('message', async ev => {
+    if (!win || ev.source !== win || !ev.data || ev.data.jsonrpc !== '2.0') return;
+    const m = ev.data;
+    if (m.method === 'dz/ready') {
+      clearTimeout(timer);
+      let r = null, bad = false;
+      for (const a of Z.routes) {
+        r = await call('routeCreate', a);
+        bad = !r.result || r.result.isError;
+        if (bad) break;
+      }
+      msg.textContent = bad ? 'DeepZoom did not take the route: ' + ((r.error && r.error.message) ||
+        (r.result && r.result.content && r.result.content[0] && r.result.content[0].text) || 'no reason given')
+        : '';
+      if (!bad) call('mapFlyTo', view());
+    } else if (m.id != null && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  });
+  btn.addEventListener('click', ev => {
+    ev.preventDefault();
+    win = window.open(O + '/', 'deepzoom');
+    if (!win) { msg.textContent = 'The browser did not open DeepZoom (pop-ups blocked?).'; return; }
+    msg.textContent = '';
+    clearTimeout(timer);
+    timer = setTimeout(() => { msg.textContent = 'DeepZoom opened but did not answer: this page may not be allowed to send it the route.'; }, 30000);
+  });
+}
+"""
+
+
+def deepzoom_block(dz: dict) -> str:
+    """The data and the script behind the page's link id='dzbtn' (status in id='dzmsg')."""
+    return ('<script type="application/json" id="dzdata">' + json.dumps(dz).replace("</", "<\\/") + "</script>\n"
+            "<script>\n" + DEEPZOOM_JS % DEEPZOOM + "</script>")
 
 
 def windy_points(route: dict) -> list[tuple[float, float, str]]:
@@ -1109,7 +1162,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         marg = lambda r: f"−{r['margin_ft']:.0f} ft" if r.get("margin_ft") else "–"
         brow = "".join(
             f"<tr><td><a href='{_e(position_link(r['lat'], r['lon'], r['label']))}' target='_blank' rel='noopener'>{_e(r['label'])}</a></td>"
-            f"<td>{_e(_hm(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}{(' (' + _e(r['charted_src']) + ')') if r.get('charted_src') else ''}</td><td>{refc(r)}</td>"
+            f"<td>{_e(clock(_t(r['time'])))}</td><td>{ft(r['charted_ft'])}{(' (' + _e(r['charted_src']) + ')') if r.get('charted_src') else ''}</td><td>{refc(r)}</td>"
             f"<td>{ft(r.get('tide_ft'), True)}</td><td>{marg(r)}</td><td>{ft(r.get('clearance_ft'))}</td><td>{r['air_ft']:.0f} ft</td><td>{gap(r)}</td></tr>"
             for r in br)
         margin = max((r.get("margin_ft") or 0 for r in br), default=6) or 6
@@ -1145,8 +1198,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                                              ("fastest", r["fastest"])) if on)
             cls = " class='win-best'" if r.get("recommended") else ""   # the recommended row in bold
             g = f"{r['gust']:.0f} kn" if r.get("gust") is not None else "–"
-            return (f"<tr{cls}><td>{_e(_hmz(_t(r['depart'])))}{f' <small>({tag})</small>' if tag else ''}</td>"
-                    f"<td>{_e(_hmz(_t(r['arrive'])))}</td><td>{_e(_dur_min(r['minutes']))}</td><td>{_e(wsog(r))}</td>"
+            return (f"<tr{cls}><td>{_e(clock(_t(r['depart']), zone=True))}{f' <small>({tag})</small>' if tag else ''}</td>"
+                    f"<td>{_e(clock(_t(r['arrive']), zone=True))}</td><td>{_e(_dur_min(r['minutes']))}</td><td>{_e(wsog(r))}</td>"
                     + (f"<td>{_e(_dur_min(r.get('after_sunset') or 0))}</td>" if dark else "")
                     + f"<td>{_e(r['wind'])}</td><td>{g}</td>"
                     + "".join(f"<td>{_e((r.get('passes') or {}).get(n, '–'))}</td>" for n in names) + "</tr>")
@@ -1216,7 +1269,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                       f"<tbody>{mrow}</tbody></table></div>" if mrow else "<p>None.</p>")
                    + (f"<p class='small'>Too shallow for the boat: {_e(shallow)}</p>" if shallow else ""))
     payload = json.dumps({**data, "tiles": tiles}).replace("</", "<\\/")
-    dz_payload = json.dumps(deepzoom_route(route, title)).replace("</", "<\\/")
+    dz = deepzoom_route(route, title)
     search = ("A sailing route map on a NOAA nautical chart, with the planned track, waypoints and passing times. "
               "Arrows show tidal current along the route and true wind nearby at the time the boat passes. "
               "Below the chart is a leg-by-leg table of distance, wind, boat speed, current and speed over ground.")
@@ -1278,7 +1331,7 @@ a{{color:inherit}}
 @media(max-width:600px){{table{{font-size:13px}}.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px}}.stack td{{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}}.stack td::before{{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}}.stack td:empty{{display:none}}}}
 /* print (and PDF): last, so it overrides the rules above */
 @media print{{:root{{color-scheme:light}}#map{{display:none!important}}.static{{display:block!important}}
-  @page{{size:letter;margin:7mm 5.4mm}}body{{font-size:11px}}.band{{padding:6px 0}}h1{{font-size:26px}}.boat{{font-size:13px;margin-bottom:6px}}.eta{{font-size:17px}}
+  {PRINT_PAGE}body{{font-size:11px}}.band{{padding:6px 0}}h1{{font-size:26px}}.boat{{font-size:13px;margin-bottom:6px}}.eta{{font-size:17px}}
   .figs{{margin-top:6px}}.figs b{{font-size:15px}}.warn{{padding:8px 12px;margin-top:10px}}.warn h2{{font-size:15px}}
   .marine{{margin-top:8px;break-inside:avoid}}.marine h2{{font-size:15px}}
   .marine li{{margin:1px 0}}
@@ -1322,49 +1375,7 @@ a{{color:inherit}}
 {assum_html}
 <script>{js}</script>
 <script type="application/json" id="data">{payload}</script>
-<script type="application/json" id="dzdata">{dz_payload}</script>
-<script>
-// "Route in DeepZoom": DeepZoom's Embed API in window mode (no registration, no sign-in): open
-// DeepZoom, wait for its dz/ready, then send routeCreate with the waypoints and fly the map to the route.
-// deepzoom.com/ (not /state?...) keeps the reader's working trip; the route's fixed id replaces an older one.
-{{
-  const Z = JSON.parse(document.getElementById('dzdata').textContent), O = '{DEEPZOOM}';
-  const btn = document.getElementById('dzbtn'), msg = document.getElementById('dzmsg');
-  let win = null, nextId = 1, timer = null;
-  const pending = new Map();
-  const call = (name, args) => new Promise(res => {{
-    const id = nextId++; pending.set(id, res);
-    win.postMessage({{jsonrpc: '2.0', id, method: 'tools/call', params: {{name, arguments: args}}}}, O);
-  }});
-  const view = () => {{
-    const [s, w, n, e] = Z.box, y = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
-    const dx = Math.max(e - w, 0.01) / 360, dy = Math.max(y(n) - y(s), 0.0002) / (2 * Math.PI);
-    const zoom = Math.max(3, Math.min(14, Math.log2(Math.min(1000 / 512 / dx, 650 / 512 / dy))));
-    return {{center: [(w + e) / 2, (s + n) / 2], zoom: Math.round(zoom * 10) / 10}};
-  }};
-  addEventListener('message', async ev => {{
-    if (!win || ev.source !== win || !ev.data || ev.data.jsonrpc !== '2.0') return;
-    const m = ev.data;
-    if (m.method === 'dz/ready') {{
-      clearTimeout(timer);
-      const r = await call('routeCreate', Z.args);
-      const bad = !r.result || r.result.isError;
-      msg.textContent = bad ? 'DeepZoom did not take the route: ' + ((r.error && r.error.message) ||
-        (r.result && r.result.content && r.result.content[0] && r.result.content[0].text) || 'no reason given')
-        : '';
-      if (!bad) call('mapFlyTo', view());
-    }} else if (m.id != null && pending.has(m.id)) {{ pending.get(m.id)(m); pending.delete(m.id); }}
-  }});
-  btn.addEventListener('click', ev => {{
-    ev.preventDefault();
-    win = window.open(O + '/', 'deepzoom');
-    if (!win) {{ msg.textContent = 'The browser did not open DeepZoom (pop-ups blocked?).'; return; }}
-    msg.textContent = '';
-    clearTimeout(timer);
-    timer = setTimeout(() => {{ msg.textContent = 'DeepZoom opened but did not answer: this page may not be allowed to send it the route.'; }}, 30000);
-  }});
-}}
-</script>
+{deepzoom_block(dz)}
 <script>
 {{
 const D = JSON.parse(document.getElementById('data').textContent);

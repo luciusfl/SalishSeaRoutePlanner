@@ -17,7 +17,7 @@ CLI:
   python -m tools.route --date 2026-12-17 route.json      (depart at sunrise; JSON: {"waypoints": [...]})
 Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan to keep and
   email), --map out.html (the interactive map page, for the artifact page), --no-depth,
-  --motor-below KN --motor-speed KN, --motor-sog KN (motor where the SOG under sail would fall below KN), --night-ok,
+  --motor-below KN --motor-speed KN, --motor-sog KN (motor where the speed made good under sail would fall below KN; 2 kn by itself when the passage would arrive after sunset), --night-ok,
   --time-overhead PCT (every step takes PCT % longer: an easy pace; the ETA, departure window, gates
   and anchorage turn-offs all use the slower timing),
   --warn TEXT (repeatable; official advisories, crosscheck findings: listed first, above the table),
@@ -53,7 +53,7 @@ from . import tides as tide_mod
 from . import water
 from . import wind as wind_mod
 from .common import (FT_PER_M, clock, clock_span, set_trip, LOCAL_TZ, M_PER_NM, angle_diff, bearing_deg, destination, distance_m,
-                     local_str, now_utc, position_link, parse_time, points_along, sun_times, utf8_console)
+                     local_str, now_utc, position_link, parse_time, points_along, sun_times, utf8_console, M_PER_DEG_LAT)
 from . import boat as boat_mod
 from . import common
 from .polar import load as load_polar
@@ -109,7 +109,7 @@ class Step:
     sog: float = 0.0
     dt_h: float = 0.0
     in_pass: str = ""            # the narrow pass the step lies in: motored there on the straight line
-    slow: bool = False           # motored because under sail its SOG would fall below --motor-sog
+    slow: bool = False           # motored because under sail its speed made good would fall below --motor-sog (or AUTO_MOTOR_SOG)
     no_room: bool = False        # no room for the boards there (every lane crosses shallow water or land): motor
     wave: float = 0.0            # share of the boat speed under sail lost to the waves (sailing_wave_speed_loss)
     turns: float = 0.0           # tacks or gybes on the step (turns_per_nm × dist), each TURN_MIN minutes
@@ -279,7 +279,9 @@ def _wind_key(lat, lon):
 
 NO_WIND = "none"          # the wind model of a step with no wind data: timed at the boat's average speed under sail
 TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer (0.1 = 10 %)
-MOTOR_SOG = 0.0           # --motor-sog: motor where the SOG under sail (current included) would fall below this
+MOTOR_SOG = 0.0           # --motor-sog: motor where the speed made good under sail (current included) would fall below this
+AUTO_MOTOR_SOG = 2.0      # without --motor-sog or --night-ok: a passage that would arrive after sunset motors below this (the user's rule, 2026-12-25)
+NIGHT_OK = False          # --night-ok: no motoring to beat sunset
 
 
 def over_ground(vmg: float, c, course: float) -> float:
@@ -307,16 +309,12 @@ def plan_currents(queries: list[tuple[float, float, datetime]]) -> list:
     """The current the plan is timed with at each (lat, lon, time): in a narrow tidal gate (within its
     radius of the station, by water; gates.narrow_stations) the station's prediction, measured in the
     pass; everywhere else SSCOFS, the station nearest by water as its backup (currents.currents_at)."""
-    from . import gates as gates_mod, water
-    gs = gates_mod.narrow_stations()
     out: list = [None] * len(queries)
     rest = []
     for k, (la, lo, t) in enumerate(queries):
-        g = next((g for g in gs if distance_m(la, lo, g[1]["lat"], g[1]["lng"]) <= g[2]), None)
+        g = cur_mod.pass_station(la, lo)
         if g is not None:
-            d = water.distance(g[1]["lat"], g[1]["lng"], la, lo, g[2] * 1.5)
-            if d is not None and d <= g[2]:
-                out[k] = cur_mod.station_value(g[1], t)
+            out[k] = cur_mod.station_value(g[0], t)
         if out[k] is None:
             rest.append(k)
     for k, c in zip(rest, cur_mod.currents_at([queries[k] for k in rest]) if rest else []):
@@ -324,11 +322,49 @@ def plan_currents(queries: list[tuple[float, float, datetime]]) -> list:
     return out
 
 
+def made_good_kn(s) -> float:
+    """A step's speed made good toward the mark under sail: its speed over ground along the course (VMG +
+    current), with the time of the tacks or gybes it needs (TURN_MIN each) taken off; the test for
+    motoring (the user's rule, 2026-12-25: tacking at 3 kn over ground can make good less than 2 kn)."""
+    h = s.dist_nm / s.sog + turns_per_nm(s.mode, s.twa, s.sail_twa) * s.dist_nm * TURN_MIN / 60
+    return s.dist_nm / h if h > 0 else s.sog
+
+
+def missed_sunset(end: datetime, lat: float, lon: float) -> datetime | None:
+    """The sunset an arrival at `end` (at lat, lon) comes after: the arrival day's, or the evening before's
+    for an arrival after midnight before dawn; None when it arrives in daylight."""
+    day = end.astimezone(LOCAL_TZ).date()
+    srise, sset = sun_times(lat, lon, day)
+    if end < srise:
+        _, sset = sun_times(lat, lon, day - timedelta(days=1))
+    return sset if end > sset else None
+
+
+def time_legs(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None) -> None:
+    """simulate(), and when the passage would arrive after sunset (no --motor-sog, no --night-ok) again,
+    motoring wherever the speed made good under sail would fall below AUTO_MOTOR_SOG (the user's rule,
+    2026-12-25). Kept when it arrives earlier (before sunset, or less of it in the dark)."""
+    simulate(legs, depart, motor_below, motor_speed, current_fn)
+    if MOTOR_SOG or NIGHT_OK or not legs:
+        return
+    end = legs[-1].end
+    if missed_sunset(end, legs[-1].b.lat, legs[-1].b.lon) is None:
+        return
+    simulate(legs, depart, motor_below, motor_speed, current_fn, motor_sog=AUTO_MOTOR_SOG)
+    if legs[-1].end >= end:                       # motoring gains nothing: under sail, as it was
+        simulate(legs, depart, motor_below, motor_speed, current_fn)
+
+
+def auto_motored(legs) -> bool:
+    """Whether time_legs motored this passage to beat sunset."""
+    return not MOTOR_SOG and any(s.slow for l in legs for s in l.steps)
+
+
 def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None,
              motor_sog: float | None = None) -> None:
     """current_fn([(lat, lon, time)]) -> currents; default plan_currents (the station in a narrow tidal
     gate, SSCOFS elsewhere, the stations as its backup).
-    motor_sog: motor where the SOG under sail would fall below it (default MOTOR_SOG, --motor-sog)."""
+    motor_sog: motor where the speed made good under sail would fall below it (default MOTOR_SOG, --motor-sog)."""
     sog_floor = MOTOR_SOG if motor_sog is None else motor_sog
     current_fn = current_fn or plan_currents
     polar = load_polar()
@@ -361,7 +397,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                 s.cur_source = c.source if c else ("pending" if p == 0 else "none")
                 s.sog = over_ground(s.vmg, c, leg.course)
                 s.slow = False
-                if sog_floor and s.mode != "motor" and s.sog < sog_floor:   # too slow under sail: motor
+                if sog_floor and s.mode != "motor" and made_good_kn(s) < sog_floor:   # too slow under sail: motor
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
                     s.sog = over_ground(s.vmg, c, leg.course)
@@ -379,9 +415,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
 def _headings(zig: list[Step], course: float):
     """(h1, h2, o1, o2) for tack/gybe steps: the two headings (wind and sailed TWA averaged by distance)
     and their offsets from the course in radians; None if they don't straddle the course."""
-    u = sum(math.sin(math.radians(s.twd)) * s.dist_nm for s in zig)
-    v = sum(math.cos(math.radians(s.twd)) * s.dist_nm for s in zig)
-    twd = math.degrees(math.atan2(u, v)) % 360
+    twd = common.mean_dir((s.twd, s.dist_nm) for s in zig)
     a = sum(s.sail_twa * s.dist_nm for s in zig) / sum(s.dist_nm for s in zig)
     h1, h2 = (twd + a) % 360, (twd - a) % 360
     o1, o2 = abs(math.radians(angle_diff(h1, course))), abs(math.radians(angle_diff(h2, course)))
@@ -629,10 +663,7 @@ def bridge_records() -> list[dict]:
     """The hand-written bridge records of .cache/bridges.json (the pilots and 33 CFR 117); [] if unreadable."""
     global _bridges
     if _bridges is None:
-        try:
-            _bridges = json.loads((common.CACHE_DIR / "bridges.json").read_text(encoding="utf-8"))["bridges"]
-        except (OSError, ValueError, KeyError):
-            _bridges = []
+        _bridges = [dict(r) for r in common.records("bridges")]   # copies: the feet are added to them
         for r in _bridges:                     # the pilot's figure as published ({value, unit}); feet worked out here
             for k in ("closed", "open"):
                 if isinstance(r.get(k), dict):
@@ -716,27 +747,14 @@ def _near_area(lat: float, lon: float, areas: list, max_m: float) -> bool:
         xs = [x for a in areas for ring in a for x, _ in ring]
         ys = [y for a in areas for ring in a for _, y in ring]
         box = _boxes[id(areas)] = (min(ys), min(xs), max(ys), max(xs))
-    pad = max_m / 111320
+    pad = max_m / M_PER_DEG_LAT
     if not (box[0] - pad <= lat <= box[2] + pad
             and box[1] - pad / max(0.1, math.cos(math.radians(lat))) <= lon <= box[3] + pad / max(0.1, math.cos(math.radians(lat)))):
         return False
-    kx = 111320 * math.cos(math.radians(lat))
-    for a in areas:
-        if point_in_rings(lat, lon, a):
-            return True
-        for ring in a:
-            for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
-                ax, ay = (x1 - lon) * kx, (y1 - lat) * 111320
-                bx, by = (x2 - lon) * kx, (y2 - lat) * 111320
-                dx, dy = bx - ax, by - ay
-                u = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
-                if math.hypot(ax + u * dx, ay + u * dy) <= max_m:
-                    return True
-    return False
+    return any(point_in_rings(lat, lon, a) or common.off_rings_m(lat, lon, a) <= max_m for a in areas)
 
 
 _boxes: dict = {}          # id(areas) → (south, west, north, east), for _near_area
-_passes: list | None = None
 
 
 def line_legs(legs) -> dict:
@@ -771,12 +789,8 @@ def sunset_motoring(wps, legs, depart, motor_below=None, motor_speed=None) -> di
     each try timed again on the same waypoints) whose ETA is at or before sunset. {sog, hours, nm, kn,
     arrive, sunset}, or {possible: False, arrive, sunset} when even motoring wherever sailing is slower
     than motoring arrives after it; None when the plan already arrives before sunset."""
-    end = legs[-1].end
-    day = end.astimezone(LOCAL_TZ).date()
-    srise, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
-    if end < srise:                             # after midnight, before dawn: the evening before is the sunset missed
-        _, sset = sun_times(wps[-1].lat, wps[-1].lon, day - timedelta(days=1))
-    if end <= sset:
+    sset = missed_sunset(legs[-1].end, wps[-1].lat, wps[-1].lon)
+    if sset is None:
         return None
 
     def run(thr):
@@ -787,8 +801,9 @@ def sunset_motoring(wps, legs, depart, motor_below=None, motor_speed=None) -> di
     try:
         hi_legs = run(SUNSET_SOG_MAX)
         if hi_legs[-1].end > sset:
-            return {"possible": False, "arrive": hi_legs[-1].end, "sunset": sset}
-        lo, hi = MOTOR_SOG, SUNSET_SOG_MAX
+            return {"possible": False, "arrive": hi_legs[-1].end, "sunset": sset,
+                    "slower": hi_legs[-1].end >= legs[-1].end}
+        lo, hi = (AUTO_MOTOR_SOG if auto_motored(legs) else MOTOR_SOG), SUNSET_SOG_MAX
         while hi - lo > SUNSET_SOG_STEP:
             mid = (lo + hi) / 2
             alt = run(mid)
@@ -808,11 +823,25 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
     if not r:
         return []
     if r.get("possible") is False:
+        if r.get("slower"):                     # a strong headwind: the engine makes less way than the sails
+            return [f"Motoring does not bring the boat in before sunset ({clock(r['sunset'])}): into this headwind "
+                    f"it is slower under motor than under sail (motoring all the way: ETA {clock(r['arrive'])})."]
         return [f"Even motoring wherever sailing is slower, the boat arrives at {clock(r['arrive'])}, after "
                 f"sunset ({clock(r['sunset'])}): this passage is longer than the daylight."]
     return [f"Arriving before sunset ({clock(r['sunset'])}) needs about {r['hours']:.1f} h of motoring "
-            f"({r['nm']:.1f} nm at {r['kn']}) because of light wind or foul current: motor wherever the speed over ground "
+            f"({r['nm']:.1f} nm at {r['kn']}) because of light wind or foul current: motor wherever the speed made good "
             f"under sail falls below {r['sog']:g} kn; the ETA is then {clock(r['arrive'])}."]
+
+
+def auto_motor_note(legs) -> list[str]:
+    """The note when time_legs motored the passage to beat sunset: the skipper starts the engine there."""
+    if not auto_motored(legs):
+        return []
+    f = run_figures(legs)["slow"]
+    late = missed_sunset(legs[-1].end, legs[-1].b.lat, legs[-1].b.lon)
+    why = "to arrive before sunset" if late is None else "to arrive as early as it can (still after sunset)"
+    return [f"Motoring assumed {why}: {f['nm']:.1f} nm ({_dur(f['h'] * 60)}, {f['where']}) at {f['kn']}, wherever "
+            f"sailing would make good less than {AUTO_MOTOR_SOG:g} kn toward the mark."]
 
 
 def turn_count(legs) -> dict:
@@ -921,9 +950,11 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
     elif no_wind:
         out.append(f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves, where there is no forecast.")
-    if MOTOR_SOG:
-        line = (f"Motoring at {motor:g} kn wherever the speed over ground under sail, current included, would fall "
-                f"below {MOTOR_SOG:g} kn.")
+    thr = MOTOR_SOG or (AUTO_MOTOR_SOG if legs and auto_motored(legs) else 0)
+    if thr:
+        line = (f"Motoring at {motor:g} kn wherever the speed made good toward the mark under sail (current and the time "
+                f"of the tacks or gybes included) would fall below {thr:g} kn"
+                + ("." if MOTOR_SOG else ", because under sail the passage would arrive after sunset."))
         if fig and fig["slow"]["nm"]:
             f_ = fig["slow"]
             line += f" This passage: {f_['nm']:.1f} nm ({f_['h']:.1f} h, {f_['where']}) at {f_['kn']}."
@@ -1061,26 +1092,12 @@ def line_notes(legs) -> list[str]:
 
 def _on_line(lat: float, lon: float, p: dict, max_m: float = 15) -> bool:
     """True if the point lies on the pass's stored line (its waypoints and the legs between them)."""
-    pts = p.get("line") or []
-    kx = 111320 * math.cos(math.radians(lat))
-    for (y1, x1), (y2, x2) in zip(pts, pts[1:]):
-        ax, ay, bx, by = (x1 - lon) * kx, (y1 - lat) * 111320, (x2 - lon) * kx, (y2 - lat) * 111320
-        dx, dy = bx - ax, by - ay
-        u = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
-        if math.hypot(ax + u * dx, ay + u * dy) <= max_m:
-            return True
-    return False
+    return common.off_line_m(lat, lon, p.get("line") or []) <= max_m
 
 
 def pass_records() -> list[dict]:
-    """The passes of .cache/passes.json (written by hand), read once per run; [] if unreadable."""
-    global _passes
-    if _passes is None:
-        try:
-            _passes = json.loads((common.CACHE_DIR / "passes.json").read_text(encoding="utf-8"))["passes"]
-        except (OSError, ValueError, KeyError):
-            _passes = []
-    return _passes
+    """The passes of .cache/passes.json (written by hand); [] if unreadable (common.records)."""
+    return common.records("passes")
 
 
 PASS_STRONG_KN = 2.0   # a caution "strong" applies from this current at passing; "ebb" and "flood" from PASS_PHASE_KN
@@ -1167,7 +1184,7 @@ def shallow_pass_check(legs) -> list[dict]:
             # a pass with a stored line (the user, 2026-12-23): its channel needs only the pass depth at
             # chart datum (depth.PASS_CORRIDOR_M around the line), so the tide at passing is checked too
             inside = [s for l in legs for s in l.steps
-                      if depth_mod._off_line_m(s.lat, s.lon, p["line"]) <= depth_mod.PASS_CORRIDOR_M]
+                      if common.off_line_m(s.lat, s.lon, p["line"]) <= depth_mod.PASS_CORRIDOR_M]
             least = min(float(p.get("line_depth_ft") or b.min_depth_ft), b.pass_depth_ft)
         else:
             continue
@@ -1400,9 +1417,7 @@ def bridge_lines(rows: list[dict]) -> list[str]:
 # ================================================================ report
 
 def _vec_mean_dir(steps, attr_speed, attr_dir, weight):
-    u = sum(getattr(s, attr_speed) * math.sin(math.radians(getattr(s, attr_dir))) * weight(s) for s in steps)
-    v = sum(getattr(s, attr_speed) * math.cos(math.radians(getattr(s, attr_dir))) * weight(s) for s in steps)
-    return math.degrees(math.atan2(u, v)) % 360
+    return common.mean_dir((getattr(s, attr_dir), getattr(s, attr_speed) * weight(s)) for s in steps)
 
 
 def heading_text(leg: Leg) -> str:
@@ -1414,31 +1429,31 @@ def heading_text(leg: Leg) -> str:
     mag = lambda h: f"{magvar.magnetic(h, mid.lat, mid.lon, mid.t):03.0f}°M"
     if any(s.mode in ("tack", "gybe") for s in leg.steps):
         return mag(leg.course)
-    u = v = 0.0
+    heads = []
     for s in leg.steps:
         d = 0.0
         if s.cur_speed and s.boat_kn > 0:
             cross = s.cur_speed * math.sin(math.radians(s.cur_set - leg.course))
             d = math.degrees(math.asin(max(-1.0, min(1.0, cross / s.boat_kn))))
-        h = math.radians(leg.course - d)
-        u, v = u + math.sin(h) * s.dt_h, v + math.cos(h) * s.dt_h
-    return mag(math.degrees(math.atan2(u, v)) % 360)
+        heads.append((leg.course - d, s.dt_h))
+    return mag(common.mean_dir(heads))
 
 
 def leg_summary(leg: Leg) -> dict:
     st = leg.steps
     hrs = sum(s.dt_h for s in st)
-    w = lambda s: s.dt_h / hrs
+    w = lambda s: s.dt_h / hrs if hrs else 1 / len(st)          # a leg of no length: its steps alike
     mean = lambda f: sum(f(s) * w(s) for s in st)
     modes = sorted({s.mode for s in st})
     used = {m for s in st for m in s.wind_model.split("/")}
     models = "/".join(m for m in ("HRRR", "RRFS", "GFS") if m in used) or ("no wind data" if NO_WIND in used else "")
     ws = [s for s in st if s.wind_model != NO_WIND]          # the steps with wind data
     ww = sum(s.dt_h for s in ws)
+    tw = (lambda s: s.dt_h / ww) if ww else (lambda s: 1 / len(ws))
     if ws:
         lo_twa, hi_twa = round(min(s.twa for s in ws)), round(max(s.twa for s in ws))
         twa = f"{lo_twa}°" if lo_twa == hi_twa else f"{lo_twa}–{hi_twa}°"
-        wind = (f"{sum(s.tws * s.dt_h for s in ws) / ww:.0f} kn from {_vec_mean_dir(ws, 'tws', 'twd', lambda s: s.dt_h / ww):03.0f}°"
+        wind = (f"{sum(s.tws * tw(s) for s in ws):.0f} kn from {_vec_mean_dir(ws, 'tws', 'twd', tw):03.0f}°"
                 + (" (part no wind data)" if len(ws) < len(st) else ""))
     else:
         twa, wind = "–", "no wind data"
@@ -1456,7 +1471,7 @@ def leg_summary(leg: Leg) -> dict:
         "vmg": mean(lambda s: s.vmg),
         "cur_along": mean(lambda s: s.cur_along),
         "cur_source": ", ".join(sorted({s.cur_source.split(' run')[0].split(' (')[0] for s in st})),
-        "sog": leg.dist_nm / hrs,
+        "sog": leg.dist_nm / hrs if hrs else mean(lambda s: s.sog),
     }
 
 
@@ -1510,7 +1525,7 @@ def ec_marine(legs: list[Leg]) -> tuple[list[str], list[dict], list[str]]:
     from . import ecmarine
     pts = [(s.lat, s.lon) for l in legs for s in l.steps]
     try:
-        return ecmarine.route_warnings(pts)
+        return ecmarine.route_warnings(pts, legs[0].steps[0].t if legs and legs[0].steps else None)
     except Exception as ex:
         return [], [], [f"Environment Canada marine forecasts could not be read ({str(ex)[:60]}): check them before leaving."]
 
@@ -1539,7 +1554,7 @@ def nws_zone_outlines() -> dict[str, list]:
     try:
         out = {}
         for z in NWS_ZONES:
-            g = common.http_json(NWS_ZONE_API.format(z=z), timeout=60)["geometry"]
+            g = common.http_json(NWS_ZONE_API.format(z=z))["geometry"]
             polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
             out[z] = [[[round(x, 5), round(y, 5)] for x, y in _thin(r, ZONE_SIMPLIFY_M)] for p in polys for r in p]
     except Exception:
@@ -1552,23 +1567,6 @@ def nws_zone_outlines() -> dict[str, list]:
     return out
 
 
-def _inside(rings: list, lon, lat):
-    """Boolean array: which of the points (numpy arrays lon, lat) lie inside the rings (even-odd rule,
-    so a hole is outside)."""
-    import numpy as np
-    hit = np.zeros(len(lon), bool)
-    for r in rings:
-        a = np.asarray(r, float)
-        x0, y0, x1, y1 = a[:-1, 0], a[:-1, 1], a[1:, 0], a[1:, 1]
-        for i in np.flatnonzero((lon >= a[:, 0].min()) & (lon <= a[:, 0].max())
-                                & (lat >= a[:, 1].min()) & (lat <= a[:, 1].max())):
-            cross = (y0 > lat[i]) != (y1 > lat[i])
-            with np.errstate(divide="ignore", invalid="ignore"):
-                xs = x0 + (lat[i] - y0) * (x1 - x0) / (y1 - y0)
-            hit[i] ^= bool(np.count_nonzero(cross & (lon[i] < xs)) % 2)
-    return hit
-
-
 def zones_crossed(points: list[tuple[float, float]]) -> list[str]:
     """The US marine zones the track (lat, lon) points lie in, in the order the track reaches them."""
     import numpy as np
@@ -1578,10 +1576,131 @@ def zones_crossed(points: list[tuple[float, float]]) -> list[str]:
     lon = np.array([p[1] for p in points])
     first = {}
     for z, rings in nws_zone_outlines().items():
-        ins = np.flatnonzero(_inside(rings, lon, lat))
+        ins = np.flatnonzero(common.points_in_rings(lat, lon, rings))
         if len(ins):
             first[z] = ins[0]
     return sorted(first, key=first.get)
+
+
+def zone_spans(legs: list[Leg]) -> dict[str, tuple[datetime, datetime]]:
+    """{zone: (first, last)}: when the boat is in each US marine zone the track crosses (step times, UTC),
+    in the order the track reaches them."""
+    import numpy as np
+    steps = [s for l in legs for s in l.steps]
+    if not steps:
+        return {}
+    lat, lon = np.array([s.lat for s in steps]), np.array([s.lon for s in steps])
+    out = {}
+    for z, rings in nws_zone_outlines().items():
+        ins = np.flatnonzero(common.points_in_rings(lat, lon, rings))
+        if len(ins):
+            out[z] = (steps[ins[0]].t, steps[ins[-1]].t + timedelta(hours=steps[ins[-1]].dt_h))
+    return dict(sorted(out.items(), key=lambda kv: kv[1][0]))
+
+
+NWS_ALERTS_API = "https://api.weather.gov/alerts/active"
+
+
+_NWS_ALERTS: list[dict] | None = None   # this run's active NWS alerts of the Salish Sea zones (nws_alerts)
+
+
+def nws_alerts() -> list[dict]:
+    """The NWS advisories and warnings in force in the US marine zones of the Salish Sea (NWS_ZONES), one
+    request a run (alerts/active, kept 30 min like every forecast): [{"event", "start", "end", "what",
+    "zones"}], start or end None when not given (no end: until further notice). Raises when not read."""
+    global _NWS_ALERTS
+    if _NWS_ALERTS is not None:
+        return _NWS_ALERTS
+    j = common.forecast_json(NWS_ALERTS_API, {"zone": ",".join(NWS_ZONES)})
+
+    def when(s):
+        try:
+            return datetime.fromisoformat(s) if s else None
+        except ValueError:
+            return None
+    out = []
+    for f in j.get("features") or []:
+        p = f.get("properties") or {}
+        if p.get("status", "Actual") != "Actual" or p.get("messageType") == "Cancel":
+            continue
+        m = re.search(r"\*\s*WHAT\.\.\.(.*?)(?=\*\s*[A-Z][A-Z ]*\.\.\.|$)", p.get("description") or "", re.S)
+        out.append({"event": p.get("event") or "Marine warning",
+                    "start": when(p.get("onset") or p.get("effective")), "end": when(p.get("ends")),
+                    "what": " ".join((m[1] if m else p.get("headline") or "").split()).rstrip("."),
+                    "zones": [z.rstrip("/").rsplit("/", 1)[-1] for z in p.get("affectedZones") or []]})
+    _NWS_ALERTS = out
+    return out
+
+
+def _alerts_met(spans: dict, alerts: list[dict]) -> list[tuple[dict, list[str]]]:
+    """The alerts in force in a zone while the boat is in it (spans: zone_spans), each with those zones."""
+    out = []
+    for al in alerts:
+        hit = [z for z in spans if z in al["zones"] and (al["end"] is None or al["end"] > spans[z][0])
+               and (al["start"] is None or al["start"] < spans[z][1])]
+        if hit:
+            out.append((al, hit))
+    return out
+
+
+GALE_EVENTS = re.compile(r"\b(gale|storm|hurricane force wind)\b", re.I)   # an official warning of gale force or more
+
+
+def official_gales(ls: list[Leg]) -> list[str]:
+    """The official warnings of gale force or more on this timing of the route, a departure factor like a
+    gale in the model wind (the user, 2026-12-25): an NWS Gale, Storm or Hurricane Force Wind Warning in
+    force in a US zone while the boat is in it; an Environment Canada gale or storm warning for an area
+    crossed, when the passage is within its forecast. ["Gale Warning, Admiralty Inlet", ...]; [] when
+    none or the sources can't be read (their warning or note comes from nws_advisories, ec_marine)."""
+    out = []
+    try:
+        for al, zs in _alerts_met(zone_spans(ls), nws_alerts()):
+            if GALE_EVENTS.search(al["event"]) and "watch" not in al["event"].lower():
+                out.append(f"{al['event']}, {', '.join(NWS_ZONES.get(z, z) for z in zs)}")
+    except Exception:
+        pass
+    try:
+        from . import ecmarine
+        pts = [(s.lat, s.lon) for l in ls for s in l.steps]
+        day = ls[0].steps[0].t.astimezone(LOCAL_TZ).date()
+        for site, name in ecmarine.areas_on(pts):
+            f = ecmarine.area_forecast(site)
+            end = ecmarine.forecast_end(f["issued"])
+            if end is None or day <= end:
+                out += [f"{w}, {name}" for w in f["warnings"] if GALE_EVENTS.search(w)]
+    except Exception:
+        pass
+    return out
+
+
+def nws_advisories(legs: list[Leg]) -> tuple[list[str], list[str]]:
+    """(warnings, notes): the NWS advisories and warnings in force (Small Craft Advisory, Gale Warning ...)
+    in each US marine zone the track crosses, for the time the boat is in that zone, as issued: the event,
+    the zones, its period and its "WHAT" line; one warning for the zones that share them (nws_alerts); a
+    note when they can't be read."""
+    try:
+        spans = zone_spans(legs)
+    except Exception as ex:
+        return [], [f"NWS marine zones not found ({str(ex)[:60]}): check the NWS marine warnings before leaving."]
+    if not spans:
+        return [], []
+    try:
+        met = _alerts_met(spans, nws_alerts())
+    except Exception as ex:
+        return [], [f"NWS marine warnings could not be read ({str(ex)[:60]}): check the zone forecasts under "
+                    "Marine Weather before leaving."]
+    groups: dict[tuple, list[str]] = {}
+    for al, hit in met:
+        g = groups.setdefault((al["event"], al["start"], al["end"], al["what"]), [])
+        g += [z for z in hit if z not in g]
+    out = []
+    loc = lambda x: x.astimezone(LOCAL_TZ).strftime("%a %H:%M")
+    for (event, start, end, what), zs in sorted(groups.items(), key=lambda kv: min(spans[z][0] for z in kv[1])):
+        names = ", ".join(f"{NWS_ZONES.get(z, z)} ({z})" for z in sorted(zs, key=lambda z: spans[z][0]))
+        period = (f"{loc(start)} to {loc(end)}" if start and end else f"until {loc(end)}" if end
+                  else f"from {loc(start)}, until further notice" if start else "in effect")
+        out.append(f"NWS {event}, {names}, {period}: {what}." if what else f"NWS {event}, {names}, {period}.")
+    return out, []
 
 
 def marine_weather(zones: list[str], legs: list | None = None) -> list[dict]:
@@ -1783,6 +1902,17 @@ def shelter(legs, radius_nm: float = SHELTER_NM, hours: int = SHELTER_HOURS) -> 
             "offered": ok, "not_offered": [x for x in found if x not in ok]}
 
 
+def night_stop(legs, hours: int = SHELTER_HOURS) -> list[dict]:
+    """The anchorages at the destination itself, rated for the night from the ETA, best first, each with
+    its overnight minus tide: the night's stop of one day of a multi-day trip (--day; tools/multiday.py).
+    The anchorage list leaves them out, as the destination is no place to turn off to."""
+    from . import anchorages as anch_mod
+    out = anch_mod.at_destination(legs[-1].b.lat, legs[-1].b.lon, legs[-1].end, hours)
+    for x in out:
+        x["minus_tide"] = overnight_minus_tide(x)
+    return out
+
+
 MINUS_TIDE_FT = -1.0          # a minus tide worth a note, and red in the tables: more than 1.0 ft below the chart
                               # datum (MLLW; LLWLT in Canada) (the user's rule, 2026-12-20)
 MINUS_TIDE_UNTIL_H = 10       # an anchorage's minus tide: from arrival to 10:00 local the next morning
@@ -1792,12 +1922,20 @@ def overnight_minus_tide(x: dict) -> dict | None:
     """The lowest predicted tide at an anchorage from the boat's arrival there to 10:00 local the
     next morning (a night at anchor; the user's rule, 2026-12-20), at the tide station nearest by
     water: {"ft", "time", "station"} when below 0 ft (MLLW; chart datum in Canada), else None."""
+    low = overnight_low_tide(x)
+    return low if low and low["ft"] < 0 else None
+
+
+def overnight_low_tide(x: dict, until: datetime | None = None) -> dict | None:
+    """The lowest predicted tide at an anchorage from the boat's arrival there (x["arrive"]) to until
+    (default 10:00 local the next morning), at the tide station nearest by water: {"ft", "time",
+    "station"}, None without a prediction. The multi-day trip page gives it to the next departure."""
     try:
         arrive = datetime.fromisoformat(x["arrive"])
     except (KeyError, TypeError, ValueError):
         return None
     loc = arrive.astimezone(LOCAL_TZ)
-    end = (loc + timedelta(days=1)).replace(hour=MINUS_TIDE_UNTIL_H, minute=0, second=0, microsecond=0)
+    end = until or (loc + timedelta(days=1)).replace(hour=MINUS_TIDE_UNTIL_H, minute=0, second=0, microsecond=0)
     try:
         found = tide_mod.low_waters([(x["lat"], x["lon"])], arrive, end)
         cands = [(t, h) for st in found for t, h in st["lows"]]
@@ -1811,7 +1949,7 @@ def overnight_minus_tide(x: dict) -> dict | None:
     if not cands:
         return None
     t, h = min(cands, key=lambda c: c[1])
-    return {"ft": round(h, 1), "time": t.isoformat(), "station": station} if h < 0 else None
+    return {"ft": round(h, 1), "time": t.isoformat(), "station": station}
 
 
 def not_advised_text(x: dict) -> str:
@@ -2072,7 +2210,8 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
     out["boat"] = {"name": b.name, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
                    "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary()}
     if anchor is not None:
-        out["anchorages"] = {**anchor, "offered": [{**x, "cells": shelter_cells(x)} for x in anchor["offered"]]}
+        out["anchorages"] = {**anchor, "offered": [{**x, "cells": shelter_cells(x)} for x in anchor["offered"]],
+                              "at_end": [{**x, "cells": shelter_cells(x)} for x in anchor.get("at_end", [])]}
     return out
 
 
@@ -2088,7 +2227,7 @@ TWILIGHT_MIN = 30          # arriving up to this long after sunset (about civil 
 DEPARTURE_FACTORS = [
     ("too shallow", "must", None, "A shallow pass too shallow"),
     ("bridge", "must", None, "Too little room under a bridge or cable"),
-    ("gale", "safety", 4, "Gale-force wind"),
+    ("gale", "safety", 4, "Gale-force wind or a gale warning"),
     ("slack", "safety", 3, "A critical pass more than 30 min from slack"),
     ("dark", "safety", 3, "Arrives after dark"),
     ("twilight", "safety", 1, "Arrives in twilight"),
@@ -2142,7 +2281,7 @@ def depart_row(d: datetime, ls: list[Leg], depart: datetime, sset: datetime, bri
             "tws_max": max(tws) if tws else None,
             "passes": passes, "planned": d == depart, "gates": gates,
             "slack_miss": max((g["miss"] for g in gates if g["miss"] is not None), default=0.0),
-            "bridges_low": low,
+            "bridges_low": low, "gale_warn": [] if ruled_out else official_gales(ls),
             "stalled": any(s.sog <= MIN_SOG + 1e-6 for s in steps),
             "motor_nm": round(sum(s.dist_nm for s in steps if s.slow), 1)}
 
@@ -2160,16 +2299,18 @@ def departure_factors(r: dict, dark: bool, night_ok: bool = False) -> list[tuple
     if r["bridges_low"]:
         out.append(("bridge", "; ".join(r["bridges_low"])))
     tws, gust = r["tws_max"] or 0, r["gust"] or 0
-    if tws >= GALE_KN:
-        out.append(("gale", f"{tws:.0f} kn"))
+    gale = [f"{tws:.0f} kn"] if tws >= GALE_KN else []
+    gale += r.get("gale_warn") or []              # an official gale warning counts the same (the user, 2026-12-25)
+    if gale:
+        out.append(("gale", "; ".join(gale)))
     elif tws > WINDY_KN:
         out.append(("wind", f"{tws:.0f} kn"))
-    if gust >= GUSTY_KN and tws < GALE_KN:
+    if gust >= GUSTY_KN and not gale:
         out.append(("gusts", f"{gust:.0f} kn"))
     if r["slack_miss"] > SLACK_WINDOW_MIN:
         g = max((g for g in r["gates"] if g["miss"] is not None), key=lambda g: g["miss"])
         out.append(("slack", f"{g['name']} {g['miss']:.0f} min from slack"))
-    if not dark and not night_ok and r["after_sunset"] > 0:   # in a dark window every one does: timed below
+    if not night_ok and r["after_sunset"] > 0:   # also in a dark window, where every one does (the user, 2026-12-25)
         out.append(("twilight" if r["after_sunset"] <= TWILIGHT_MIN else "dark",
                     f"{_dur(r['after_sunset'])} after sunset"))
     return out
@@ -2271,7 +2412,7 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, brid
     for d in starts:
         alt = build_legs(wps)
         try:
-            simulate(alt, d, motor_below, motor_speed)
+            time_legs(alt, d, motor_below, motor_speed)
         except SystemExit:                     # beyond the forecast
             continue
         rows.append(depart_row(d, alt, depart, sset, bridges))
@@ -2401,7 +2542,7 @@ def pass_options(wps, legs, depart, anchor=None, motor_below=None, motor_speed=N
                 break
             alt = build_legs(wps)
             try:
-                simulate(alt, d, motor_below, motor_speed)
+                time_legs(alt, d, motor_below, motor_speed)
             except SystemExit:
                 break
             x = _pass_ok(alt, name)
@@ -2497,6 +2638,24 @@ def window_json(win: dict | None) -> dict | None:
                      for r in win["rows"]]}
 
 
+ASKS_DEPARTURE = re.compile(
+    r"\b(propos\w*|recommend\w*|suggest\w*|best|good|right|ideal|optimal)\b[^.?!]{0,40}\b(departure|depart\w*|leav\w*|start\w*)"
+    r"|\bwhen (should|shall|to|do|can|would) (i|we)?\s*(leave|depart|go|start)\b"
+    r"|\b(departure|leaving) time\b[^.?!]{0,20}\b(propos|recommend|suggest)\w*", re.I)
+
+
+GIVES_TIME = re.compile(r"\b(at|by|from)\s+\d{1,2}(:\d{2})?\s*(am|pm|h)?\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}\s*(am|pm)\b", re.I)
+
+
+def asks_departure(prompt: str | None) -> bool:
+    """The request asks for a departure time (instructions/Planning.md, "Proposed departure"): "Propose
+    departure time.", "Recommend best departure time.", "When should we leave?"; then route.py plans with
+    --propose by itself."""
+    if not prompt or GIVES_TIME.search(prompt):   # "leaving at 9", "depart 08:30": the time is given
+        return False
+    return bool(ASKS_DEPARTURE.search(prompt))
+
+
 SLACK_WINDOW_MIN = 30     # a proposed departure passes each critical pass within this of slack (the user, 2026-12-20)
 CRITICAL_KN = 3.0         # a narrow tidal gate is critical where its current runs this strong between the slacks
 
@@ -2539,7 +2698,7 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
             return tried[d]
         ls = build_legs(wps)
         try:
-            simulate(ls, d, motor_below, motor_speed)
+            time_legs(ls, d, motor_below, motor_speed)
         except SystemExit:                       # beyond the forecast
             tried[d] = None
             return None
@@ -2594,7 +2753,9 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
     parts = [f"{g['name']} at {clock(datetime.fromisoformat(g['t']))}, {g['miss']:.0f} min from slack"
              + (f" ({clock(datetime.fromisoformat(g['slack']))})" if g.get("slack") else "")
              for g in rec["gates"] if g["miss"] is not None]
+    after = rec["arrive"] > sset
     note = (f"Proposed departure {clock(rec['depart'])}" + (": " + "; ".join(parts) + "." if parts else
+            ": the least time after sunset, as none arrives before it." if after else
             ": the fastest that arrives before sunset."))
     return rec["depart"], note, warn
 
@@ -2670,7 +2831,7 @@ def parse_waypoints(args: list[str]) -> list[Waypoint]:
 def plan(wps: list[Waypoint], depart: datetime, grid="ncei", depth=True, motor_below=None, motor_speed=None):
     legs = build_legs(wps)
     water.prepare([(w.lat, w.lon) for w in wps])   # land raster for station lookups by water
-    simulate(legs, depart, motor_below, motor_speed)
+    time_legs(legs, depart, motor_below, motor_speed)
     if depth:                                  # the chart for the whole route, fetched once
         depth_mod.prepare_area([(w.lat, w.lon) for w in wps])
 
@@ -2695,7 +2856,7 @@ def plan(wps: list[Waypoint], depart: datetime, grid="ncei", depth=True, motor_b
                     st.no_room = True
                     NO_ROOM.add(_step_key(st))
                 cum += st.dist_nm
-        simulate(legs, depart, motor_below, motor_speed)
+        time_legs(legs, depart, motor_below, motor_speed)
         last = rnd == NO_ROOM_ROUNDS - 1
         for leg in legs:
             leg.zigzag = []
@@ -2732,7 +2893,7 @@ def main() -> None:
     ap.add_argument("--motor-below", type=float, help="motor when TWS is below this (kn)")
     ap.add_argument("--motor-speed", type=float, help="motoring speed (kn)")
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
-                    help="motor where the SOG under sail, current included, would fall below KN (e.g. 2)")
+                    help="motor where the speed made good toward the mark under sail, current and tacks included, would fall below KN (without it: 2 kn when the passage would otherwise arrive after sunset)")
     ap.add_argument("--night-ok", action="store_true", help="night sailing is fine")
     ap.add_argument("--day", type=int, metavar="N", help="this plan is day N of a trip of several days: \"(Day N)\" after the title")
     ap.add_argument("--propose", action="store_true",
@@ -2768,15 +2929,26 @@ def main() -> None:
                          f"marinas (default {MARINA_NM:g}; 0 = none)")
     boat_mod.add_argument(ap)
     a = ap.parse_args()
-    global TIME_OVERHEAD, MOTOR_SOG
+    if not a.propose and asks_departure(a.prompt):   # "propose / recommend / best departure time" in the request
+        a.propose = True
+        print("The request asks for a departure time: proposing one (--propose).", file=sys.stderr)
+    global TIME_OVERHEAD, MOTOR_SOG, NIGHT_OK
     TIME_OVERHEAD = max(0.0, a.time_overhead) / 100
     MOTOR_SOG = max(0.0, a.motor_sog)
+    NIGHT_OK = a.night_ok
+    common.PLAN = True          # a plan does no upkeep of the stores: the background download does it
     utf8_console()
     boat_mod.select(a.boat)
     try:                                         # the background chart download, if the computer was off
         from . import prime
-        if (r := prime.resume_overnight()):
+        if (r := prime.resume_background()):
             print(f"Background chart download: {r}", file=sys.stderr)
+    except Exception:
+        pass
+    try:                                         # for Claude, not the plan: records to correct by hand
+        from .anchorages import records_to_review
+        if (rv := records_to_review()):
+            print("Hand-written records whose pilot quote was not found (correct them): " + "; ".join(rv), file=sys.stderr)
     except Exception:
         pass
     wps = parse_waypoints(a.waypoints)
@@ -2839,6 +3011,8 @@ def main() -> None:
                          not a.no_depth, a.night_ok)
         # Environment Canada warnings of the Canadian marine areas the track crosses
         f_ec = ex.submit(ec_marine, legs)
+        # the NWS advisories and warnings of the US marine zones the track crosses, while the boat is in them
+        f_nw = ex.submit(nws_advisories, legs)
         # the departure and destination marinas and those along the way
         f_mr = ex.submit(marinas_on_route, given, legs, a.marinas) if a.marinas > 0 else None
         # after sunset: how much motoring in light air would bring the boat in before it
@@ -2850,14 +3024,16 @@ def main() -> None:
     cc_warns, cc_notes = f_cc.result() if f_cc else ([], [])
     bridges = f_br.result() if f_br else None
     ec_warns, ec_links, ec_notes = f_ec.result()
-    warns = warnings(wps, legs, depart, a.night_ok, a.warn + ([propose_warn] if propose_warn else []) + ec_warns + cc_warns, bridges)
+    nws_warns, nws_notes = f_nw.result()
+    warns = warnings(wps, legs, depart, a.night_ok, nws_warns + [w for w in a.warn if w not in nws_warns]
+                     + ([propose_warn] if propose_warn else []) + ec_warns + cc_warns, bridges)
     warns += f_sp.result() if f_sp else []
     sp_notes = shallow_pass_notes(legs) if f_sp else []   # deep enough there: the margin, as a note
     if bridges is not None:                    # the table shows only the crossings worth a look
         bridges = shown_bridges(bridges)
     # the notes say what the skipper needs to know, never how the times were worked out (the user, 2026-12-20):
     # that is in the Assumptions
-    notes = a.note + ([propose_note] if propose_note else []) + ec_notes + cc_notes
+    notes = a.note + ([propose_note] if propose_note else []) + nws_notes + ec_notes + cc_notes
     if gap := no_chart_note(legs):
         notes.insert(len(a.note), gap)
     for reach in (no_wind_note(legs), forecast_reach_note(legs)):
@@ -2865,6 +3041,7 @@ def main() -> None:
             notes.insert(len(a.note), reach)
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
+    notes += auto_motor_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth
     notes += stand_on_note(legs)                 # a narrow pass in Canadian waters: the stand-on rule
@@ -2876,6 +3053,8 @@ def main() -> None:
                                   f"{bt.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail.")
     marine = marine_weather(a.zone, legs) + ec_links
     anchor = f_an.result() if f_an else None
+    if anchor is not None and a.day:             # a day of a multi-day trip: the night's stop at its destination
+        anchor["at_end"] = night_stop(legs, anchor["hours"])
     gates, win = f_gt.result()
     # a shallow pass reached with too little water: the ways through it, first in the notes, before the
     # legs' (the user, 2026-12-23)
@@ -2891,7 +3070,17 @@ def main() -> None:
     if mn := marina_note(mar):
         notes.append(mn)
     notes += [n for n in common.STALE_NOTES if n not in notes]   # cached families due for a refresh by hand
+    if common._wanted:                           # due data used as kept: who refreshes it?
+        try:
+            from . import prime
+            if not prime.BACKGROUND_JOB.running() and prime.BACKGROUND_JOB.state().get("state") == "stopped":
+                notes.append("Some data kept on this computer (charts, depths or station lists) is due to be fetched "
+                             "again, and the background download that fetches it is stopped: ask for it to be started "
+                             "again. This plan used the data as kept.")
+        except Exception:
+            pass
     warns += [w for w in common.stale_warnings() if w not in warns]   # kept data used past its refresh: server down
+    warns += [w for w in common.due_warnings() if w not in warns]     # due data used as kept, overdue by > 10 %
     warns += [w for w in common.missing_warnings() if w not in warns]   # data a server did not give: made without
     assum = assumptions(a.night_ok, a.motor_below, a.motor_speed, a.shelter,
                         no_wind=_no_wind_extent(legs), legs=legs)
@@ -2930,5 +3119,19 @@ def main() -> None:
             print(f"PDF: {out['pdf']}")
 
 
+def _resume_fill() -> None:
+    """After the plan: the chart fill started again if it was cut off (prime.resume_fill), so it does not
+    slow the plan."""
+    try:
+        from . import prime
+        if (r := prime.resume_fill()):
+            print(f"Chart fill: {r}", file=sys.stderr)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        _resume_fill()

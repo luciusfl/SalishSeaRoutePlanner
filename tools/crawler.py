@@ -33,7 +33,6 @@ MAX_AGE_DAYS = 30
 MAX_PAGES = 8
 HOST_GAP_S = 2.0
 MAX_CRAWL_DELAY_S = 60.0          # a site asking for more between pages: not crawled (8 pages would take too long)
-PAGE_TIMEOUT_S = 30
 
 # Sites that list other businesses: never a business's own site. OpenStreetMap is the only
 # aggregator the planner uses, and as a data source, not as a web site to crawl.
@@ -87,7 +86,7 @@ def allowed(url: str) -> bool:
         rp = urllib.robotparser.RobotFileParser()
         try:
             _pace(_host(url))
-            rp.parse(http_bytes(key + "/robots.txt", timeout=PAGE_TIMEOUT_S, retries=1)   # none is normal: asked once
+            rp.parse(http_bytes(key + "/robots.txt", retries=1)   # none is normal: asked once
                      .decode("utf-8", "replace").splitlines())
         except Exception:
             rp = None                                   # none, or unreadable: no rules
@@ -130,7 +129,7 @@ def fetch_page(url: str) -> dict | None:
         return None
     _pace(_host(url))
     try:
-        raw = http_bytes(url, timeout=PAGE_TIMEOUT_S)
+        raw = http_bytes(url)
     except Exception:
         return None
     head = raw[:2000].lower()

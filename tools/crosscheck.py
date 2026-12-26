@@ -28,7 +28,7 @@ import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
-from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes, SLOWDOWN
+from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes
 from .services import NWS_POINT as NWS
 
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"
@@ -54,15 +54,10 @@ def model_label(steps) -> str:
 SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 _nws: dict[tuple[float, float], dict[datetime, tuple]] = {}
 NWS_SHARE_M = 2000           # hourly positions this close share one NWS point forecast
-NWS_TIMEOUT_S = 15
 
 
 def _sector(deg: float) -> str:
     return SECTORS[round(deg / 45) % 8]
-
-
-def _hm(t: datetime) -> str:
-    return clock(t)
 
 
 def _rng(vals, unit="", nd=0) -> str:
@@ -96,8 +91,7 @@ def nws_point(lat: float, lon: float) -> dict[datetime, tuple]:
     if not NWS.available():
         return out                             # the site is down or slow: not asked again (not stored)
     try:
-        r = ET.fromstring(forecast_bytes(NWS_POINT, {"lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "FcstType": "digitalDWML"},
-                                         timeout=NWS_TIMEOUT_S * SLOWDOWN, ok=_is_dwml))
+        r = ET.fromstring(forecast_bytes(NWS_POINT, {"lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "FcstType": "digitalDWML"}, ok=_is_dwml))
         times = [datetime.fromisoformat(x.text).astimezone(UTC) for x in r.find(".//time-layout").findall("start-valid-time")]
 
         def vals(path):
@@ -273,7 +267,7 @@ def wind_shifts(legs, legs_of) -> list[str]:
     out = []
     for i, j in _runs(flags):
         seq = samples[i:j + 2]
-        winds = " → ".join(f"{s.tws:.0f} kn {_sector(s.twd)} ({_hm(s.t)})" for s in seq)
+        winds = " → ".join(f"{s.tws:.0f} kn {_sector(s.twd)} ({clock(s.t)})" for s in seq)
         model = model_label(seq)
         out.append(f"Wind changes fast {_where(legs_of, seq[0], seq[-1])}: {winds} ({model}). "
                    f"A front or squalls: reef early and expect a confused sea.")
@@ -286,7 +280,7 @@ def model_changes(legs, legs_of) -> list[str]:
     for a, b in zip(steps, steps[1:]):
         base = lambda m: m.split("/")[0]
         if base(a.wind_model) and base(b.wind_model) and base(a.wind_model) != base(b.wind_model):
-            out.append(f"Wind model changes from {base(a.wind_model)} to {base(b.wind_model)} at {_hm(b.t)} "
+            out.append(f"Wind model changes from {base(a.wind_model)} to {base(b.wind_model)} at {clock(b.t)} "
                        f"({_where(legs_of, b, b)}): beyond that the forecast is coarser.")
     return out
 

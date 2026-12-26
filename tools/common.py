@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -22,6 +23,7 @@ UTC = timezone.utc
 
 M_PER_NM = 1852.0
 FT_PER_M = 3.28084
+M_PER_DEG_LAT = 111_320.0      # metres in a degree of latitude (and of longitude at the equator)
 KN_PER_MS = 1.94384
 USER_AGENT = "RoutePlanner/1.0"
 
@@ -44,6 +46,8 @@ class Service:
     retry_wait_s = 0.0        # least wait before asking again after 429
     windows: tuple[tuple[float, float], ...] = ()   # (at most N, within so many seconds), counted across runs
     watched = False           # failures and refusals logged in SERVICE_LOG with the requests before
+    skip_after_failure_s = 0.0   # a plan asks it nothing for this long after a plan found it not answering
+                                 # (what it serves is fetched by the background download meanwhile)
 
     def cost(self, url: str) -> float:
         """What one request counts as in the windows."""
@@ -218,9 +222,19 @@ def retry_after(value: str | None) -> float:
 # Open connections kept per server and reused (HTTP keep-alive): a new HTTPS connection costs a
 # TCP connect and a TLS handshake, about 0.2 s, and a plan makes hundreds of requests.
 MAX_IDLE_PER_HOST = 8
-CONNECT_TIMEOUT_S = 20
-# A server whose connection fails this many times in a row (refused, no answer within
-# CONNECT_TIMEOUT_S, or closed before any reply) is asked nothing more in this run: every later request to it fails at once.
+# The time limits of a request (the user, 2026-12-25), as WinHTTP's four: finding the server's address
+# (_resolve), connecting (TCP and TLS) and sending the request are fast whatever the answer's size, and
+# get HTTP_SETUP_TIMEOUT_S each; receiving gets HTTP_RECEIVE_TIMEOUT_S for each wait for the next part
+# of the answer (the server's work before its first reply, then each pause in the answer), not for the
+# whole answer: a large answer that keeps coming takes as long as it needs. In the sample plans the
+# longest of these waits was 2.8 s; every longer one was a stalled connection (steps of about 42 s, up to
+# 197 s), which the retry on a new connection got through. The background download, which nobody waits
+# for, gives receiving HTTP_RECEIVE_BACKGROUND_S. A caller may ask for less (timeout), never for more.
+HTTP_SETUP_TIMEOUT_S = 10
+HTTP_RECEIVE_TIMEOUT_S = 30         # the NOAA chart service took 19 s on 2026-12-25 (the user: 20 s too close)
+HTTP_RECEIVE_BACKGROUND_S = 60
+# A server whose connection fails this many times in a row (refused, not found or not connected within
+# HTTP_SETUP_TIMEOUT_S, or closed before any reply) is asked nothing more in this run: every later request to it fails at once.
 # A server that refuses this computer, or is down, then costs seconds, not every request's tries.
 HOST_DOWN_AFTER = 3
 _connect_fails: dict[str, int] = {}
@@ -236,7 +250,138 @@ _requests: dict[str, list[float]] = {}
 _logged_down: set[str] = set()
 
 
+REPLACE_TRIES = 5               # Windows: another process may have the file open for a moment
+
+
+@contextmanager
+def atomic_file(path):
+    """Write a file whole or not at all: yields a temporary path beside path, unique to this process
+    and thread (so two runs, a plan and the background download, never share one), which replaces path
+    when the block ends without an error (tried REPLACE_TRIES times, as Windows refuses while another
+    process reads the file); on an error it is removed and path is left as it was. Its name ends in
+    .tmp, which the readers of a folder skip. Use: `with atomic_file(p) as tmp: tmp.write_bytes(b)`."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        yield tmp
+        for i in range(REPLACE_TRIES):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if i == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.2 * (i + 1))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_atomic(path, data: bytes | str) -> None:
+    """Write bytes, or text as UTF-8, to path whole or not at all (atomic_file)."""
+    with atomic_file(path) as tmp:
+        tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+
+
+def save_npz(path, compressed: bool = True, **arrays) -> None:
+    """numpy arrays to an .npz file whole or not at all (atomic_file); written through an open file, as
+    numpy adds .npz to a name that lacks it."""
+    import numpy as np
+    with atomic_file(path) as tmp, open(tmp, "wb") as f:
+        (np.savez_compressed if compressed else np.savez)(f, **arrays)
+
+
+# The records written by hand in .cache/ (passes.json, bridges.json ...): every tool reads them here, so
+# a trial copy (records_from: the pass line editor's drawn line) is seen by all of them at once.
+_record_paths: dict[str, Path] = {}
+_records_mem: dict[Path, tuple[float, object]] = {}
+
+
+def record_path(name: str) -> Path:
+    """The file of the records NAME ("passes" -> .cache/passes.json), or its trial copy (records_from)."""
+    return _record_paths.get(name, CACHE_DIR / f"{name}.json")
+
+
+def records(name: str, key: str | None = None):
+    """The hand-written records of .cache/NAME.json: the list under key (default NAME, "passes" for
+    passes.json), read once and again only when the file changes; [] when it is missing or unreadable.
+    Shared: copy a record before changing it."""
+    path = record_path(name)
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return []
+    hit = _records_mem.get(path)
+    if hit and hit[0] == mtime:
+        doc = hit[1]
+    else:
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        _records_mem[path] = (mtime, doc)
+    return doc.get(key or name, []) if isinstance(doc, dict) else []
+
+
+@contextmanager
+def records_from(name: str, path):
+    """Within the block every tool reads the records NAME from path (a trial copy)."""
+    old = _record_paths.get(name)
+    _record_paths[name] = Path(path)
+    try:
+        yield
+    finally:
+        if old is None:
+            _record_paths.pop(name, None)
+        else:
+            _record_paths[name] = old
+
+
+LOG_KEEP_BYTES = 200_000        # the background jobs' logs: the last this many bytes kept (several full runs)
+SERVICE_LOG_KEEP_DAYS = 90      # service_log.txt: the lines of the last this many days kept
+_service_log_trimmed = False
+
+
+def trim_log(path, keep_bytes: int = LOG_KEEP_BYTES) -> None:
+    """Cut a log file to its last keep_bytes, from a line start (no half line kept); nothing when smaller."""
+    try:
+        if path.stat().st_size <= keep_bytes:
+            return
+        with open(path, "rb") as f:
+            f.seek(-keep_bytes, 2)
+            tail = f.read()
+        nl = tail.find(b"\n")
+        path.write_bytes(tail[nl + 1:] if nl >= 0 else b"")
+    except OSError:
+        pass
+
+
+def trim_log_days(path, days: int) -> None:
+    """Drop the lines of a log older than DAYS, each line starting with its time "YYYY-MM-DD HH:MM:SS";
+    a line without one (a continuation) goes with the line before it."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    except OSError:
+        return
+    cut = time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))
+    keep, on = [], False
+    for ln in lines:
+        if len(ln) >= 10 and ln[4] == "-" and ln[7] == "-" and ln[:4].isdigit():
+            on = ln[:10] >= cut
+        if on:
+            keep.append(ln)
+    if len(keep) < len(lines):
+        try:
+            path.write_text("".join(keep), encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _log_service(line: str) -> None:
+    global _service_log_trimmed
+    if not _service_log_trimmed:                 # once a run: the last SERVICE_LOG_KEEP_DAYS days kept
+        _service_log_trimmed = True
+        trim_log_days(SERVICE_LOG, SERVICE_LOG_KEEP_DAYS)
     try:
         with open(SERVICE_LOG, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
@@ -279,8 +424,40 @@ _tls = None
 _proxied: bool | None = None
 
 
+def _resolve(host: str, port: int, timeout: float) -> None:
+    """Find the server's address within timeout, once a run per server (the system keeps the answer,
+    so the connection's own lookup then returns at once). Python's lookup has no time limit of its
+    own: it runs in a thread, and one that takes longer is left to finish while this raises
+    _ConnectError. Through a proxy the proxy looks the name up: nothing to do."""
+    import socket
+    import threading
+    if host in _resolved:
+        return
+    out: dict = {}
+
+    def look():
+        try:
+            socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            out["ok"] = True
+        except OSError as e:
+            out["err"] = e
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    t.join(timeout)
+    if "ok" in out:
+        _resolved.add(host)
+        return
+    raise _ConnectError(f"{host}: " + (f"name not found ({out['err']})" if "err" in out else
+                                       f"name not found within {timeout:g} s"))
+
+
+_resolved: set[str] = set()
+
+
 def _connection(scheme: str, host: str, port: int, timeout: float):
-    """An idle connection to the server, or a new one: (connection, reused)."""
+    """An idle connection to the server, or a new one: (connection, reused). Finding the address and
+    connecting (TCP and TLS) are given min(timeout, HTTP_SETUP_TIMEOUT_S); _fetch sets the limits of
+    sending and receiving on it."""
     import http.client
     import ssl
     import threading
@@ -291,27 +468,28 @@ def _connection(scheme: str, host: str, port: int, timeout: float):
         idle = _idle.get((scheme, host, port))
         if idle:
             c = idle.pop()
-            c.timeout = timeout
-            if c.sock is not None:
-                c.sock.settimeout(timeout)
             return c, True
         if scheme == "https" and _tls is None:
             _tls = ssl.create_default_context()
-    # a server that does not answer is given CONNECT_TIMEOUT_S to accept the connection, not the
-    # request's whole timeout (up to 180 s, meant for a large answer coming slowly)
-    wait = min(timeout, CONNECT_TIMEOUT_S)
+    setup = min(timeout, HTTP_SETUP_TIMEOUT_S)
+    _resolve(host, port, setup)
     if scheme == "https":
-        c = http.client.HTTPSConnection(host, port, timeout=wait, context=_tls)
+        c = http.client.HTTPSConnection(host, port, timeout=setup, context=_tls)
     else:
-        c = http.client.HTTPConnection(host, port, timeout=wait)
+        c = http.client.HTTPConnection(host, port, timeout=setup)
     try:
         c.connect()
     except OSError as e:
         c.close()
         raise _ConnectError(f"{host}: {e or type(e).__name__}") from e
-    c.timeout = timeout
-    c.sock.settimeout(timeout)
     return c, False
+
+
+def _step_timeout(c, seconds: float) -> None:
+    """The limit of the connection's next sends or reads."""
+    c.timeout = seconds
+    if c.sock is not None:
+        c.sock.settimeout(seconds)
 
 
 def _release(key, c) -> None:
@@ -344,7 +522,9 @@ def _fetch(url: str, body: bytes | None, timeout: float) -> bytes:
             dropped = (http.client.RemoteDisconnected, http.client.BadStatusLine, ConnectionResetError,
                        BrokenPipeError, ConnectionAbortedError)
             try:
+                _step_timeout(c, min(timeout, HTTP_SETUP_TIMEOUT_S))      # sending
                 c.request(method, path, body=body, headers=headers)
+                _step_timeout(c, receive_timeout(timeout))               # each wait for the answer
                 r = c.getresponse()
             except dropped as e:
                 c.close()
@@ -396,11 +576,14 @@ _background = {"on": False, "last": 0.0}
 _bg_lock = threading.Lock()
 
 
-def background_mode() -> None:
+def background_mode(stop=None, log=None) -> None:
     """This process is the background download: it keeps BACKGROUND_GAP_S between its requests, one
-    at a time. It does not wait for plans: it runs at idle priority (prime._low_priority), so the
+    at a time, and waits for a server that does not answer (retry.set_background; stop() -> bool cuts
+    a wait short; log(message) writes each wait in the job's log, jobs.logger). It does not wait for plans: it runs at idle priority (prime._low_priority), so the
     computer's scheduler gives a plan the time it needs (the user, 2026-12-23)."""
+    from . import retry
     _background["on"] = True
+    retry.set_background(stop, log)
 
 
 def _background_wait() -> None:
@@ -411,15 +594,29 @@ def _background_wait() -> None:
         _background["last"] = time.time()
 
 
-def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2,
+def receive_timeout(timeout: float | None = None) -> float:
+    """The limit of each wait for the answer: HTTP_RECEIVE_TIMEOUT_S, in the background download
+    HTTP_RECEIVE_BACKGROUND_S; timeout, if shorter."""
+    from . import retry
+    most = HTTP_RECEIVE_BACKGROUND_S if retry.background() else HTTP_RECEIVE_TIMEOUT_S
+    return min(timeout or most, most)
+
+
+def http_bytes(url: str, params: dict | None = None, timeout: float | None = None, retries: int = 2,
                post: bool = False) -> bytes:
     """GET (or form POST) a URL and return the body, on a kept-alive connection to the server.
-    At most its Service.at_once requests run at once per server; the rest wait their turn. Retries on
-    network errors and 5xx; on 429 (too many requests) and 503 (server busy) waits as long as the
-    server's Retry-After asks, else 5, 10 s (the server's Service settings: at least its retry_wait_s, at most
-    its tries, its windows and interval_s). After HOST_DOWN_AFTER failed connections in a row
-    to a server, raises RuntimeError at once for every request to it in the rest of the run."""
+    At most its Service.at_once requests run at once per server; the rest wait their turn (its
+    windows and interval_s). The retries follow tools/retry.py: a failure is asked once more at most
+    (retries, the server's Service.tries, retry.PLAN), after about 1 s, or as long as the server's
+    Retry-After asks (after a 429 at least its retry_wait_s), at most a minute; a 4xx other than 429
+    is not asked again. After HOST_DOWN_AFTER failed connections in a row to a server, raises
+    RuntimeError at once for every request to it in the rest of the run. In the background download
+    (retry.set_background) a server that does not answer or refuses (no connection, 403, 429, 502,
+    503, 504) is waited for instead, its gate doubling the wait from 2 s to an hour and then hourly
+    (retry.BACKGROUND, retry.GATE), each wait a line in the download's log (retry.say)."""
     import http.client
+    import sys
+    from . import retry
     body = None
     if params and post:
         body = urllib.parse.urlencode(params).encode()
@@ -428,18 +625,28 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
     elif post:
         body = b""
     last: Exception | None = None
+    timeout = receive_timeout(timeout)            # never longer; setup steps get at most HTTP_SETUP_TIMEOUT_S
     slot = _slot(url)
     host = urllib.parse.urlsplit(url).hostname or ""
     svc = service(host)
-    retries = min(retries, svc.tries)
-    for attempt in range(retries):
-        if host in _host_down:
+    tries = max(1, min(retries, svc.tries, retry.PLAN.tries))
+    bg = retry.background()
+    n = 0                                          # tries of this request since the server last failed it as a server
+    if not bg and svc.skip_after_failure_s and (since := server_down_since(host)) is not None \
+            and time.time() - since < svc.skip_after_failure_s:
+        raise RuntimeError(f"{host} not answering at {time.strftime('%H:%M', time.localtime(since))}: "
+                           "not asked again for now (the background download fetches its data)")
+    while True:
+        if not bg and host in _host_down:
             raise RuntimeError(f"{host} not answering: {_host_down[host]}")
-        if _background["on"]:
+        if bg:
+            retry.GATE.wait(host)
             _background_wait()
+        n += 1
+        server_wait: float | None = None           # set: the server failed (not this request), at least this long
         try:
             with slot:
-                if host in _host_down:
+                if not bg and host in _host_down:
                     raise RuntimeError(f"{host} not answering: {_host_down[host]}")
                 if svc.windows:
                     _window_wait(host, svc.windows, svc.cost(url))
@@ -453,39 +660,100 @@ def http_bytes(url: str, params: dict | None = None, timeout: float = 60, retrie
                 data = _fetch(url, body, timeout)
             with _host_lock:
                 _connect_fails.pop(host, None)
+            if bg:
+                retry.GATE.ok(host)
+            if svc.skip_after_failure_s:
+                _server_down_mark(host, None)
             return data
         except _ConnectError as e:
-            with _host_lock:
-                n = _connect_fails[host] = _connect_fails.get(host, 0) + 1
-                if n >= HOST_DOWN_AFTER and host not in _host_down:
-                    _host_down[host] = f"{n} connections in a row failed ({str(e)[len(host) + 2:][:60]})"
-                    import sys
-                    print(f"{host} is not answering: asked nothing more in this run", file=sys.stderr)
-                    _note_failure(host, f"not answering ({_host_down[host]})")
-                down = _host_down.get(host)
-            if down:
-                raise RuntimeError(f"{host} not answering: {down}") from e
-            last = e
+            last, server_wait = e, 0.0
+            if isinstance(e.__cause__, TimeoutError):
+                _log_service(f"{host}: not connected within {HTTP_SETUP_TIMEOUT_S:g} s")
+            if not bg:
+                with _host_lock:
+                    k = _connect_fails[host] = _connect_fails.get(host, 0) + 1
+                    if k >= HOST_DOWN_AFTER and host not in _host_down:
+                        _host_down[host] = f"{k} connections in a row failed ({str(e)[len(host) + 2:][:60]})"
+                        print(f"{host} is not answering: asked nothing more in this run", file=sys.stderr)
+                        _note_failure(host, f"not answering ({_host_down[host]})")
+                    down = _host_down.get(host)
+                if down:
+                    raise RuntimeError(f"{host} not answering: {down}") from e
         except urllib.error.HTTPError as e:
+            last = e
             if e.code in (403, 429, 503):
                 _note_failure(host, f"HTTP {e.code}")
-            if e.code in (429, 503) and attempt < retries - 1:
-                wait = retry_after(e.headers.get("Retry-After"))
-                time.sleep(min(60.0, max(wait or 5.0 * (attempt + 1), svc.retry_wait_s)))
-                last = e
-                continue
-            if e.code < 500:
+            asked = retry_after(e.headers.get("Retry-After"))
+            if e.code == 429:
+                server_wait = max(asked, svc.retry_wait_s)
+            elif e.code in (502, 503, 504) or (bg and e.code == 403):
+                server_wait = asked
+            elif e.code < 500:
                 raise
+        except (OSError, http.client.HTTPException) as e:   # timeouts, resets after a reply began, TLS
             last = e
-        except (OSError, http.client.HTTPException) as e:   # URLError, timeouts, resets, DNS, TLS
-            last = e
-        if attempt < retries - 1:                     # no wait after the last try
-            time.sleep(1.5 * (attempt + 1))
-    _note_failure(host, f"failed after {retries} tries ({type(last).__name__}: {str(last)[:80]})")
-    raise RuntimeError(f"GET failed after {retries} tries: {url}") from last
+            if isinstance(e, TimeoutError):           # every server: to see whether the limits fit (the user, 2026-12-25)
+                _log_service(f"{host}: no answer within {timeout:g} s (HTTP_RECEIVE_TIMEOUT_S)")
+        if bg and server_wait is not None:         # the background download waits for the server
+            wait = retry.GATE.failed(host, retry.BACKGROUND, server_wait)
+            retry.say(f"{svc.name if svc.hosts else host}: {_why(last)}; asking again in {retry.say_wait(wait)}")
+            n = 0
+            continue
+        if n >= tries:
+            break
+        retry.sleep(min(retry.PLAN.max_s, max(retry.PLAN.delay(n - 1), server_wait or 0.0)))
+    _note_failure(host, f"failed after {n} tries ({type(last).__name__}: {str(last)[:80]})")
+    if not bg and svc.skip_after_failure_s and not (isinstance(last, urllib.error.HTTPError) and last.code < 500
+                                                    and last.code != 429):
+        _server_down_mark(host, time.time())     # the server failed, not this request: skipped for a while
+    raise RuntimeError(f"GET failed after {n} tries: {url}") from last
 
 
-def http_head(url: str, timeout: float = 30) -> dict:
+SERVERS_DOWN = CACHE_DIR / "busy" / "servers_down.json"   # host -> when a plan found it not answering (local only)
+_down: dict | None = None
+
+
+def server_down_since(host: str) -> float | None:
+    """When a plan last found the server not answering (epoch s), None if it answered since. Read once a run."""
+    global _down
+    with _host_lock:
+        if _down is None:
+            try:
+                _down = json.loads(SERVERS_DOWN.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                _down = {}
+        return _down.get(host)
+
+
+def _server_down_mark(host: str, t: float | None) -> None:
+    """Note that the server failed at t, or answered (None); written only when it changes."""
+    global _down
+    if server_down_since(host) == t:
+        return
+    with _host_lock:
+        try:
+            d = json.loads(SERVERS_DOWN.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            d = {}
+        if t is None:
+            d.pop(host, None)
+        else:
+            d[host] = t
+        _down = d
+        try:
+            write_atomic(SERVERS_DOWN, json.dumps(d))
+        except OSError:
+            pass
+
+
+def _why(ex: Exception | None) -> str:
+    """A failure in a few words, for the background download's log."""
+    if isinstance(ex, urllib.error.HTTPError):
+        return f"HTTP {ex.code}"
+    return f"{type(ex).__name__}: {str(ex)[:60]}" if ex else "failed"
+
+
+def http_head(url: str, timeout: float | None = None) -> dict:
     """The headers of url (HEAD request, redirects followed), e.g. Content-Length and Last-Modified
     of a PDF, to see whether it changed without downloading it."""
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
@@ -495,11 +763,11 @@ def http_head(url: str, timeout: float = 30) -> dict:
         if svc.windows:
             _window_wait(host, svc.windows, svc.cost(url))
         _pace(url)
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=receive_timeout(timeout)) as r:   # one limit for every step here
             return dict(r.headers.items())
 
 
-def http_json(url: str, params: dict | None = None, timeout: float = 60, post: bool = False, retries: int = 2):
+def http_json(url: str, params: dict | None = None, timeout: float | None = None, post: bool = False, retries: int = 2):
     return json.loads(http_bytes(url, params, timeout, retries, post=post))
 
 
@@ -537,9 +805,9 @@ FAMILIES = {
     "sailingdirections_pac201.json": (365, "checked yearly against the CHS listing (a new edition has a new address); read again when it changed", None),
     "sailingdirections_pac202.json": (365, "checked yearly against the CHS listing (a new edition has a new address); read again when it changed", None),
     "anchorages.json": (None, "written by hand; checked by python -m tools.anchorages --build after an edit or a new edition", None),
-    "passes.json": (365, "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)", None),
-    "bridges.json": (365, "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)", None),
-    "mooring_buoys.json": (365, "fetched again yearly by python -m tools.anchorages --build (the Washington State Parks list; a plan reminds when due); the Canadian parks written by hand from the BC Parks and Parks Canada pages", None),
+    "passes.json": (365, "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)", None),
+    "bridges.json": (365, "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)", None),
+    "mooring_buoys.json": (365, "fetched again yearly by the background download (refresh.py: anchorages.build_buoys, the Washington State Parks list); the Canadian parks written by hand from the BC Parks and Parks Canada pages", None),
     "magvar/": (None, "computed for each new year (WMM2025); the old year's file is deleted", None),
     "sscofs_grid.npz": (None, "fetched again when the SSCOFS mesh changes (element count)", None),
     "leaflet/": (None, "never: a fixed version", None),
@@ -617,6 +885,89 @@ def missing_warnings() -> list[str]:
     return [f"Data missing: {what} could not be fetched, as the {server} did not answer, so this plan was made "
             f"without them and what depends on them is left out or less exact. Plan again once it answers."
             for what, server in sorted(_missing.items())]
+
+
+DUE_WARN_FRACTION = 0.10   # a plan warns of kept data overdue by more than this part of its refresh interval (the user, 2026-12-25)
+_due_used: dict[str, dict] = {}   # what -> {fetched, since, days}: due data a plan used, overdue by more than that
+
+
+def used_due(what: str, fetched: float | None, since: float | None, interval_days: float) -> None:
+    """A plan used kept data that fell due at `since` (epoch s), refreshed every interval_days: a warning
+    (due_warnings) only when it is overdue by more than DUE_WARN_FRACTION of that interval (100 days:
+    none up to 110 days after its fetch), one per kind of data, with the oldest fetch used."""
+    if since is None or not interval_days or time.time() - since <= DUE_WARN_FRACTION * interval_days * 86400:
+        return
+    with _cycle_lock:
+        e = _due_used.setdefault(what, {"fetched": fetched, "since": since, "days": interval_days})
+        if fetched is not None and (e["fetched"] is None or fetched < e["fetched"]):
+            e["fetched"] = fetched
+        e["since"] = min(e["since"], since)
+
+
+def due_warnings() -> list[str]:
+    """For the plan's warnings: each kind of kept data a plan used though overdue (used_due)."""
+    out = []
+    for what, e in sorted(_due_used.items()):
+        when = f", fetched {time.strftime('%Y-%m-%d', time.localtime(e['fetched']))}" if e["fetched"] else ""
+        late = (time.time() - e["since"]) / 86400
+        ago = f"{late:.0f} day{'' if round(late) == 1 else 's'} ago"
+        out.append(f"Out-of-date data used{when}: {what} were due to be fetched again {ago} (they are "
+                   f"refreshed every {e['days']:g} days). The background download fetches them; this plan used the "
+                   f"copy kept on this computer.")
+    return out
+
+
+REFRESH_WANTED = CACHE_DIR / "busy" / "refresh_wanted.json"   # what plans used as kept though due (local only)
+_wanted: dict[str, dict] = {}
+_wanted_registered = False
+
+
+def want_refresh(kind: str, ident: str, item: dict | None = None) -> None:
+    """A plan used kept data that is due (a family, a stored answer, a path finder tile, the hazard
+    list): put it on the background download's list (refresh.py), written when the run ends."""
+    global _wanted_registered
+    with _cycle_lock:
+        _wanted[f"{kind}|{ident}"] = {"kind": kind, "ident": ident, "item": item}
+        if not _wanted_registered:
+            _wanted_registered = True
+            import atexit
+            atexit.register(_flush_wanted)
+
+
+def _wanted_read() -> dict:
+    try:
+        return json.loads(REFRESH_WANTED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _flush_wanted() -> None:
+    with _cycle_lock:
+        if not _wanted:
+            return
+        d = _wanted_read()
+        d.update(_wanted)
+        _wanted.clear()
+        try:
+            write_atomic(REFRESH_WANTED, json.dumps(d))
+        except OSError:
+            pass
+
+
+def refresh_wanted() -> list[dict]:
+    """What plans used as kept though due, not refreshed yet: [{kind, ident, item}]."""
+    return list(_wanted_read().values())
+
+
+def refresh_done(kind: str, ident: str) -> None:
+    """Take an entry off the list (refreshed, or no longer due)."""
+    with _cycle_lock:
+        d = _wanted_read()
+        if d.pop(f"{kind}|{ident}", None) is not None:
+            try:
+                write_atomic(REFRESH_WANTED, json.dumps(d))
+            except OSError:
+                pass
 
 
 def stale_warnings() -> list[str]:
@@ -716,14 +1067,10 @@ def _cycle_put(name: str, oldest: str | None = None, newest: str | None = None) 
                         "single file. Written by the tools; git does not keep file times, so the age of these files is "
                         "counted from here, from the family's oldest file, not from the file's date.",
                "families": {k: fams[k] for k in sorted(fams)}}
-        tmp = FETCH_CYCLE.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
-        for i in range(5):                      # Windows: another run may be reading it this moment
-            try:
-                os.replace(tmp, FETCH_CYCLE)
-                break
-            except PermissionError:
-                time.sleep(0.2 * (i + 1))
+        try:
+            write_atomic(FETCH_CYCLE, json.dumps(doc, indent=1))
+        except PermissionError:                 # another run kept it open: its next write carries this one's entries
+            pass
 
 
 def record_fetch(path: Path, refresh_days: float | None = None, refresh: str | None = None) -> None:
@@ -773,9 +1120,10 @@ def fetched_at(path: Path) -> float | None:
 
 
 def is_fresh(path: Path, max_age_days: float) -> bool:
-    """The file exists and its family is not due. A due family fetched by cached_json is fetched
-    again as a whole here, once per run; one refreshed by a command (the Canadian chart land) stays
-    in use and gets a note in STALE_NOTES."""
+    """The file exists and its family is not due. In a plan (PLAN) a due family counts as fresh: the
+    plan uses it as kept and the background download refreshes it (refresh.py). Elsewhere a due family
+    fetched by cached_json is fetched again as a whole here, once per run; the Canadian chart land
+    stays in use and gets a note in STALE_NOTES."""
     path = Path(path)
     if not path.exists():
         return False
@@ -784,6 +1132,12 @@ def is_fresh(path: Path, max_age_days: float) -> bool:
         return time.time() - path.stat().st_mtime < max_age_days * 86400
     name = f[0]
     if not family_due(name):
+        return True
+    if PLAN:                                     # a plan uses it as kept: the background download refreshes it
+        want_refresh("family", name)
+        e, days = _cycle_families()[name], FAMILIES[name][0]
+        t = datetime.fromisoformat(e["oldest"]).timestamp()
+        used_due(_family_words(name, "")[0], t, t + days * 86400, days)
         return True
     spec = FAMILIES[name]
     if name == "chs_land/" and name not in _refreshing:
@@ -886,6 +1240,9 @@ def _key_lock(key: str):
 
 
 STORED_KEEP = 2      # stored_json answers past their age are kept this many times longer, to fall back on
+PLAN = False         # set by route.main: the run is a plan, which does no upkeep of the stores (the background download does)
+PRUNE_EVERY_DAYS = 7                     # the answer stores cleared of old answers this often, by the background download
+PRUNED_FILE = CACHE_DIR / "busy" / "answers_pruned.json"   # when they last were (local only)
 
 
 ANSWER_DB = "answers.sqlite"   # the stored_json answers of a folder, all in one file
@@ -893,13 +1250,15 @@ _answer_dbs: dict[str, tuple] = {}
 
 
 def _answer_db(folder: Path, max_age_days: float):
-    """The folder's answer store, made ready once per run (created, pruned, loose files moved in), then a
-    connection per thread, so the threads read at once (WAL) without waiting on each other. Table
-    answers: key (hash of the query), fetched (epoch s), data (the JSON, zlib-compressed). One file
-    instead of one per answer: tens of thousands of small files cost more to open (each scanned by the
-    virus checker on Windows) than to read. When made ready, answers older than STORED_KEEP *
-    max_age_days are deleted, and answers still kept as loose files (<hash>.json) are moved in, with
-    their file times."""
+    """The folder's answer store, made ready once per run (created, pruned outside a plan, loose files
+    moved in), then a connection per thread, so the threads read at once (WAL) without waiting on each
+    other. Table answers: key (hash of the query), fetched (epoch s), data (the JSON, zlib-compressed).
+    One file instead of one per answer: tens of thousands of small files cost more to open (each
+    scanned by the virus checker on Windows) than to read. When made ready, answers still kept as loose
+    files (<hash>.json) are moved in, with their file times, and, unless the run is a plan (PLAN),
+    answers older than STORED_KEEP * max_age_days are deleted (_prune_answers); a plan leaves that to
+    the background download (prune_answers), as it scans the whole store (1.5 s for the 500 MB of
+    .cache/enc/, the plan's threads waiting)."""
     import sqlite3
     import threading
     name = str(folder)
@@ -918,22 +1277,63 @@ def _answer_db(folder: Path, max_age_days: float):
 
 def _answer_db_ready(folder: Path, max_age_days: float) -> None:
     """Create the store if new (WAL: other threads and runs read while one writes), delete the answers
-    past STORED_KEEP * max_age_days, and move in the loose files."""
+    past STORED_KEEP * max_age_days unless the run is a plan, and move in the loose files."""
     import sqlite3
     folder.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(folder / ANSWER_DB, timeout=60)
     try:
         con.execute("pragma journal_mode=wal")
         con.execute("create table if not exists answers (key text primary key, fetched real, data blob)")
-        con.execute("delete from answers where fetched < ?", (time.time() - STORED_KEEP * max_age_days * 86400,))
         # the answers in a ready-to-use form (prepared_get): kept with the fetch times of the answers made from
         con.execute("create table if not exists prepared (key text primary key, fetched text, data blob)")
-        con.execute("delete from prepared where cast(json_extract(fetched, '$.times[0]') as real) < ?",
-                    (time.time() - STORED_KEEP * max_age_days * 86400,))
+        if not PLAN:
+            _prune_answers(con, max_age_days)
         con.commit()
         _move_loose_answers(folder, con, max_age_days)
     finally:
         con.close()
+
+
+def _prune_answers(con, max_age_days: float) -> int:
+    """Delete the answers, and the ready-to-use forms made from them, older than STORED_KEEP *
+    max_age_days; returns how many answers went (not committed)."""
+    old = time.time() - STORED_KEEP * max_age_days * 86400
+    n = con.execute("delete from answers where fetched < ?", (old,)).rowcount
+    con.execute("delete from prepared where cast(json_extract(fetched, '$.times[0]') as real) < ?", (old,))
+    return n
+
+
+def prune_due() -> bool:
+    """The answer stores are due to be cleared of old answers (PRUNE_EVERY_DAYS since the last time)."""
+    try:
+        return time.time() - json.loads(PRUNED_FILE.read_text(encoding="utf-8"))["t"] >= PRUNE_EVERY_DAYS * 86400
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+
+
+def prune_answers(stores, log=print) -> int:
+    """Clear the answer stores of old answers (_prune_answers), for the background download: stores is
+    [(folder, max_age_days)], the age each folder's answers are kept for. Records when (prune_due);
+    returns how many answers went."""
+    import sqlite3
+    total = 0
+    for folder, max_age_days in stores:
+        if not (folder / ANSWER_DB).exists():
+            continue
+        con = sqlite3.connect(folder / ANSWER_DB, timeout=60)
+        try:
+            n = _prune_answers(con, max_age_days)
+            con.commit()
+            total += n
+            if n:
+                log(f"old answers deleted from {folder.relative_to(CACHE_DIR.parent)}: {n}")
+        except sqlite3.Error as ex:               # the store busy: cleared next time
+            log(f"{folder.relative_to(CACHE_DIR.parent)}: not cleared ({ex})")
+            return total
+        finally:
+            con.close()
+    write_atomic(PRUNED_FILE, json.dumps({"t": time.time(), "deleted": total}))
+    return total
 
 
 def _move_loose_answers(folder: Path, con, max_age_days: float) -> None:
@@ -1025,26 +1425,34 @@ def _answer_put(folder: Path, max_age_days: float, key: str, data) -> None:
         pass
 
 
-def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float = 60,
-                post: bool = False, fresh=None):
+def stored_json(url: str, params: dict, folder: Path, max_age_days: float, timeout: float | None = None,
+                post: bool = False, due_since=None):
     """Fetch JSON and keep the answer in folder's answer store (_answer_db, one row per query, keyed by
-    a hash of it), reused for max_age_days, or, with fresh (fetch time in epoch s -> bool), while fresh
-    says so, within max_age_days. Error answers ({"error": ...}) are not kept. An answer due to be
+    a hash of it), reused for max_age_days, or, with due_since (fetch time in epoch s -> when it fell
+    due, None while current: encupdates.due_since), while that says it is current, within max_age_days;
+    in a plan (PLAN) a kept answer past that is used as kept, put on the background download's list
+    (want_refresh), and warned of when overdue by more than DUE_WARN_FRACTION of max_age_days (used_due). Error answers ({"error": ...}) are not kept. An answer due to be
     fetched again whose server does not answer is used as kept, with a warning for the plan
-    (stale_used); so answers are deleted, when the store is opened in a run, only at STORED_KEEP times
+    (stale_used); so answers are deleted (_prune_answers, never in a plan) only at STORED_KEEP times
     max_age_days."""
     import hashlib
     key = hashlib.sha1((url + "?" + json.dumps(params, sort_keys=True)).encode()).hexdigest()
     with _key_lock(key):
-        return _stored_json(url, params, folder, max_age_days, timeout, post, key, fresh)
+        return _stored_json(url, params, folder, max_age_days, timeout, post, key, due_since)
 
 
-def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, fresh=None):
+def _stored_json(url, params, folder: Path, max_age_days, timeout, post, key, due_since=None):
     now = time.time()
     kept = _answer_get(folder, max_age_days, key)
     if kept is not None:
         mt, data = kept
-        if now - mt < max_age_days * 86400 and (fresh is None or fresh(mt)):
+        since = mt + max_age_days * 86400 if now - mt >= max_age_days * 86400 else (due_since(mt) if due_since else None)
+        if since is None:
+            return data
+        if PLAN:                                 # due: used as kept, fetched again by the background download
+            want_refresh("answer", key, {"url": url, "params": params, "folder": _rel(folder),
+                                         "max_age_days": max_age_days, "post": post})
+            used_due(STORED_WHAT.get(folder.name, f"the answers kept in .cache/{folder.name}/"), mt, since, max_age_days)
             return data
     try:
         data = http_json(url, params, timeout, post=post)
@@ -1077,7 +1485,7 @@ FORECAST_FRESH = False                     # route.py --fresh: fetch everything 
 _forecast_times: list[float] = []          # when each forecast answer used in this run was fetched (epoch s)
 
 
-def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2, ok=None) -> bytes:
+def forecast_bytes(url: str, params: dict | None = None, timeout: float | None = None, retries: int = 2, ok=None) -> bytes:
     """GET a forecast and keep the answer FORECAST_MAX_AGE_MIN in .cache/forecast/, so planning the same
     passage again soon after (another departure, a changed waypoint) asks nothing again. ok(body) -> bool:
     an answer that fails it is returned but not kept. The fetch time of every answer used is recorded
@@ -1112,16 +1520,14 @@ def forecast_bytes(url: str, params: dict | None = None, timeout: float = 60, re
         body = http_bytes(url, params, timeout, retries)
         _forecast_times.append(time.time())
         if ok is None or ok(body):
-            tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-            tmp.write_bytes(body)
             try:
-                os.replace(tmp, path)
+                write_atomic(path, body)
             except OSError:
-                tmp.unlink(missing_ok=True)
+                pass
         return body
 
 
-def forecast_json(url: str, params: dict | None = None, timeout: float = 60, retries: int = 2):
+def forecast_json(url: str, params: dict | None = None, timeout: float | None = None, retries: int = 2):
     def ok(b):
         try:
             d = json.loads(b)
@@ -1142,7 +1548,7 @@ def forecast_retrieved() -> datetime | None:
     return datetime.fromtimestamp(min(_forecast_times), UTC) if _forecast_times else None
 
 
-def prediction_json(url: str, params: dict, timeout: float = 60):
+def prediction_json(url: str, params: dict, timeout: float | None = None):
     """A tide or current station prediction (NOAA datagetter, CHS IWLS), kept in .cache/predictions/
     for PRED_MAX_AGE_DAYS: a harmonic prediction for a given station and time span never changes."""
     return stored_json(url, params, PRED_CACHE, PRED_MAX_AGE_DAYS, timeout)
@@ -1208,6 +1614,21 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+def vec_dir(u: float, v: float) -> float:
+    """The direction (degrees true, 0-360) a vector of east part u and north part v points toward (a
+    current's set; for a wind's "from", vec_dir(-u, -v))."""
+    return math.degrees(math.atan2(u, v)) % 360
+
+
+def mean_dir(items) -> float:
+    """The weighted mean of directions [(degrees, weight), ...], as vectors (so 350 and 10 give 0)."""
+    u = v = 0.0
+    for d, w in items:
+        r = math.radians(d)
+        u, v = u + w * math.sin(r), v + w * math.cos(r)
+    return vec_dir(u, v)
+
+
 def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Initial true bearing from point 1 to point 2."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -1248,6 +1669,27 @@ def sun_times(lat: float, lon: float, local_date) -> tuple[datetime, datetime]:
     rise = midnight + timedelta(minutes=720 - 4 * (lon + ha) - eqt)
     sset = midnight + timedelta(minutes=720 - 4 * (lon - ha) - eqt)
     return rise, sset
+
+
+MERC_HALF_M = 20037508.342789         # half the width of the Web Mercator world (EPSG:3857), m
+MERC_R_M = 6378137.0                   # the sphere's radius in Web Mercator, m
+
+
+def merc(lat, lon):
+    """Web Mercator (EPSG:3857) x, y in m of a position: numbers, or numpy arrays element by element
+    (the map's and the charts' squares, NONNA's grid)."""
+    if hasattr(lat, "shape") or hasattr(lon, "shape"):
+        import numpy as np
+        return np.asarray(lon) * MERC_HALF_M / 180, np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)) * MERC_R_M
+    return lon * MERC_HALF_M / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * MERC_R_M
+
+
+def unmerc(x, y):
+    """The position (lat, lon) of Web Mercator x, y in m: numbers, or numpy arrays element by element."""
+    if hasattr(x, "shape") or hasattr(y, "shape"):
+        import numpy as np
+        return np.degrees(2 * np.arctan(np.exp(np.asarray(y) / MERC_R_M)) - np.pi / 2), np.asarray(x) * 180 / MERC_HALF_M
+    return math.degrees(2 * math.atan(math.exp(y / MERC_R_M)) - math.pi / 2), x * 180 / MERC_HALF_M
 
 
 def points_along(lat1: float, lon1: float, lat2: float, lon2: float, step_m: float) -> list[tuple[float, float]]:
@@ -1327,6 +1769,43 @@ def point_in_rings(lat: float, lon: float, rings: list[list[list[float]]]) -> bo
             if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
                 inside = not inside
     return inside
+
+
+def points_in_rings(lats, lons, rings: list):
+    """point_in_rings for many points at once (numpy arrays lats, lons): a bool array (even-odd over
+    all the rings, so a hole is outside); only points inside a ring's extent are tested against it."""
+    import numpy as np
+    lats, lons = np.asarray(lats, float), np.asarray(lons, float)
+    hit = np.zeros(len(lons), bool)
+    for r in rings:
+        a = np.asarray(r, float)
+        x0, y0, x1, y1 = a[:-1, 0], a[:-1, 1], a[1:, 0], a[1:, 1]
+        for i in np.flatnonzero((lons >= a[:, 0].min()) & (lons <= a[:, 0].max())
+                                & (lats >= a[:, 1].min()) & (lats <= a[:, 1].max())):
+            cross = (y0 > lats[i]) != (y1 > lats[i])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                xs = x0 + (lats[i] - y0) * (x1 - x0) / (y1 - y0)
+            hit[i] ^= bool(np.count_nonzero(cross & (lons[i] < xs)) % 2)
+    return hit
+
+
+def off_line_m(lat: float, lon: float, pts) -> float:
+    """Distance (m) from a point to a polyline [(lat, lon), ...] (one segment: two points), on a flat
+    projection around the point (M_PER_DEG_LAT, the longitude scaled by the latitude's cosine); good
+    to a few metres within a few km. inf for fewer than two points."""
+    k = M_PER_DEG_LAT * math.cos(math.radians(lat))
+    best = float("inf")
+    for (a1, b1), (a2, b2) in zip(pts, pts[1:]):
+        x1, y1 = (b1 - lon) * k, (a1 - lat) * M_PER_DEG_LAT
+        dx, dy = (b2 - lon) * k - x1, (a2 - lat) * M_PER_DEG_LAT - y1
+        t = max(0.0, min(1.0, -(x1 * dx + y1 * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+        best = min(best, math.hypot(x1 + t * dx, y1 + t * dy))
+    return best
+
+
+def off_rings_m(lat: float, lon: float, rings: list) -> float:
+    """Distance (m) from a point to the edges of Esri rings ([[lon, lat], ...]), as off_line_m."""
+    return min((off_line_m(lat, lon, [(y, x) for x, y in ring]) for ring in rings), default=float("inf"))
 
 
 def position_link(lat: float, lon: float, label: str, zoom: int = 15) -> str:

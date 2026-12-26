@@ -15,15 +15,15 @@
    "source": "written by hand from the US Coast Pilot and PAC 201"
   },
   "bluetopo_scheme.gpkg": {
-   "oldest": "2026-12-15T23:42:27+00:00",
-   "newest": "2026-12-15T23:42:27+00:00",
+   "oldest": "2026-12-26T00:34:01+00:00",
+   "newest": "2026-12-26T00:34:01+00:00",
    "refresh_days": 7,
    "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
   },
   "bridges.json": {
-   "oldest": "2026-12-20T07:58:23+00:00",
-   "newest": "2026-12-20T07:58:23+00:00",
-   "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
+   "oldest": "2026-12-26T01:05:21+00:00",
+   "newest": "2026-12-26T01:05:21+00:00",
+   "refresh": "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
    "refresh_days": 365
   },
@@ -147,9 +147,9 @@
    "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
   },
   "passes.json": {
-   "oldest": "2026-12-20T07:58:23+00:00",
-   "newest": "2026-12-20T07:58:23+00:00",
-   "refresh": "written by hand; checked yearly: python -m tools.anchorages --build checks its quotes against the current pilot text (a plan reminds when due)",
+   "oldest": "2026-12-26T01:05:21+00:00",
+   "newest": "2026-12-26T01:05:21+00:00",
+   "refresh": "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)",
    "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
    "refresh_days": 365
   },
