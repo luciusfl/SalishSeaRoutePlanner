@@ -1,0 +1,7431 @@
+{
+ "about": "The passes of the Salish Sea, written by hand: the tidal gates (gate: the current station and the radius within which the track passes through it, tools/gates.py), the pass's water where a pass has no station or a least depth (areas: polygons, Esri rings of [lon, lat]; a track step within 150 m is in the pass), the line through a narrow channel (line: waypoints [lat, lon] in order, with line_source, and line_depth_ft: the least depth at MLLW it was checked to keep; the path finder opens a line for a boat whose draft + pass margin, 12 ft for the Tartan 4100, is no more than that, and keeps 50 m from hazards and that depth in the channel within 300 m of it, and always where the pass has a least_depth_ft, whose tide route.py checks), the least charted depth (least_depth_ft above datum; route.py warns when it plus the tide at passing is under draft + anchorage margin), and the pilots' cautions, quoted, each with when it applies: always, strong (the station's current at passing 2 kn or more), ebb or flood (that current at 1 kn or more; at a CHS station, which names no phase, as strong). A pass the route goes through with a caution that applies gets one warning in the plan. The quotes are checked by python -m tools.anchorages --build. hand_drawn: true where the line was drawn or corrected by the skipper in the pass line editor (tools/lineeditor.py). margin_exempt: true where the skipper accepted the line though its check (its depth, 30 m from hazards, 15 m on a shallow pass, and the route through it) found something, kept in line_exception {accepted, findings, least_ft}: the margins are waived, not the depth. route.py still checks the tide at passing on the shallowest depth found and warns with the findings whenever a plan takes the pass; and a line opens only for a boat whose pass depth it keeps.",
+ "checked": "2026-12-17",
+ "passes": [
+  {
+   "name": "Point Wilson",
+   "gate": {
+    "station": "PUG1623",
+    "radius_nm": 1.2
+   },
+   "cautions": [
+    {
+     "when": "ebb",
+     "quote": "Heavy tide rips extend north of these shoals, being especially heavy with a west wind and ebb current.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 184,
+      "page": 12,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "These are particularly heavy off Cape Flattery, Race Rocks, Dungeness Spit and Point Wilson, at times becoming dangerous to small vessels.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 33,
+      "page": 5,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "At Point Wilson and at Marrowstone Point, slack water occurs from one-half to 1 hour earlier near shore than in midchannel.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 21,
+      "page": 4,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Admiralty Inlet",
+   "gate": {
+    "station": "PUG1616",
+    "radius_nm": 1.5
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Velocities of 2 to 7 knots occur from Point Wilson to Point No Point.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 20,
+      "page": 4,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "mariners are warned to be aware of strong side currents that exist in Admiralty Inlet.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 37,
+      "page": 4,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Agate Passage",
+   "gate": {
+    "station": "PUG1501",
+    "radius_nm": 0.6
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The currents have velocities up to 6 knots",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 360,
+      "page": 24,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line": [
+    [
+     47.7248,
+     -122.54996
+    ],
+    [
+     47.723,
+     -122.5542
+    ],
+    [
+     47.7189,
+     -122.5586
+    ],
+    [
+     47.71616,
+     -122.56111
+    ],
+    [
+     47.7113,
+     -122.5671
+    ],
+    [
+     47.70725,
+     -122.56954
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 1.34 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 18.7 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Rich Passage",
+   "gate": {
+    "station": "PUG1514",
+    "radius_nm": 0.6
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The strongest observed currents were 4 knots on the flood and 5 knots on the ebb.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 379,
+      "page": 26,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Mariners unfamiliar with the area should not attempt to navigate Port Orchard, and particularly Rich Passage, in thick weather because of the strong tidal currents.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 387,
+      "page": 26,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Port Washington Narrows",
+   "gate": {
+    "station": "PUG1510",
+    "radius_nm": 0.4
+   },
+   "line": [
+    [
+     47.56696,
+     -122.61951
+    ],
+    [
+     47.5768,
+     -122.6239
+    ],
+    [
+     47.5788,
+     -122.6273
+    ],
+    [
+     47.58086,
+     -122.63824
+    ],
+    [
+     47.58282,
+     -122.64695
+    ],
+    [
+     47.58772,
+     -122.65279
+    ],
+    [
+     47.59403,
+     -122.66033
+    ],
+    [
+     47.5965,
+     -122.661
+    ],
+    [
+     47.5995,
+     -122.66
+    ],
+    [
+     47.60365,
+     -122.66357
+    ]
+   ],
+   "line_depth_ft": 17.7,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 10 points, 3.12 nm; every leg checked by tools/depth.py at 17.7 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 21.1 ft on the depth grid; the path finder routes through it.",
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Tidal currents in the narrows attain velocities in excess of 4 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 404,
+      "page": 27,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "hand_drawn": true
+  },
+  {
+   "name": "Tacoma Narrows",
+   "gate": {
+    "station": "PUG1527",
+    "radius_nm": 1.0
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "In The Narrows current velocities exceed 5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 501,
+      "page": 32,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Hale Passage (Fox Island)",
+   "gate": {
+    "station": "PUG1529",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "A shoal, marked on its northeast side by a buoy, is 350 yards southeast of the bridge and near the middle of the passage; the shoal is boulder strewn and bares. The channel is on the northeast side of the buoy.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 510,
+      "page": 33,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The current in Hale Passage attains a velocity in excess of 3 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 510,
+      "page": 33,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line": [
+    [
+     47.28408,
+     -122.60126
+    ],
+    [
+     47.27857,
+     -122.59517
+    ],
+    [
+     47.27274,
+     -122.59599
+    ],
+    [
+     47.27009,
+     -122.59893
+    ],
+    [
+     47.26632,
+     -122.6055
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.31 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 31.8 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Balch Passage",
+   "gate": {
+    "station": "PUG1535",
+    "radius_nm": 0.5
+   }
+  },
+  {
+   "name": "Pitt Passage",
+   "gate": {
+    "station": "PUG1536",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Only the passage east of Pitt Island is used by small craft with local knowledge.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 518,
+      "page": 34,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "In this passage the ebb (north current) is stronger than the flood and attains a velocity of 2.5 knots or more at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 518,
+      "page": 34,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Dana Passage",
+   "gate": {
+    "station": "PUG1539",
+    "radius_nm": 0.7
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The currents in Dana Passage frequently attain velocities of 3 knots or more.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 558,
+      "page": 36,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Squaxin Passage",
+   "gate": {
+    "station": "PUG1543",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The passage is narrow, and strangers should proceed with caution.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 594,
+      "page": 37,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Tide rips are said to occur in Squaxin Passage.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 594,
+      "page": 37,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Peale Passage",
+   "gate": {
+    "station": "PUG1541",
+    "radius_nm": 0.3
+   }
+  },
+  {
+   "name": "Hammersley Inlet",
+   "gate": {
+    "station": "PUG1545",
+    "radius_nm": 0.4
+   },
+   "least_depth_ft": 8.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 8, ¶600: \"The channel, marked by lights on Libby Point and Church Point has a controlling depth of about 8 feet to the town of Shelton on Oakland Bay.\" NOAA ENC, harbour scale: a 6–12 ft band over the bar at the mouth; BlueTopo along the line: least 8.5 ft (NCEI unavailable). The lower, the Coast Pilot's 8 ft, is used. No dredged area is charted: the area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.923582,
+       47.201268
+      ],
+      [
+       -122.93753,
+       47.203979
+      ],
+      [
+       -122.942251,
+       47.206062
+      ],
+      [
+       -122.952368,
+       47.201579
+      ],
+      [
+       -122.960217,
+       47.201558
+      ],
+      [
+       -122.963222,
+       47.202851
+      ],
+      [
+       -122.97792,
+       47.201968
+      ],
+      [
+       -122.985275,
+       47.198609
+      ],
+      [
+       -122.988,
+       47.198151
+      ],
+      [
+       -122.995636,
+       47.19856
+      ],
+      [
+       -123.001005,
+       47.200045
+      ],
+      [
+       -123.003895,
+       47.202905
+      ],
+      [
+       -123.004865,
+       47.205367
+      ],
+      [
+       -123.00687,
+       47.206466
+      ],
+      [
+       -123.011433,
+       47.206453
+      ],
+      [
+       -123.012406,
+       47.206055
+      ],
+      [
+       -123.02062,
+       47.205554
+      ],
+      [
+       -123.023456,
+       47.205152
+      ],
+      [
+       -123.039715,
+       47.206651
+      ],
+      [
+       -123.049744,
+       47.205564
+      ],
+      [
+       -123.052828,
+       47.204466
+      ],
+      [
+       -123.060715,
+       47.203555
+      ],
+      [
+       -123.063587,
+       47.203636
+      ],
+      [
+       -123.084016,
+       47.214851
+      ],
+      [
+       -123.083184,
+       47.215549
+      ],
+      [
+       -123.062813,
+       47.204364
+      ],
+      [
+       -123.060885,
+       47.204445
+      ],
+      [
+       -123.053172,
+       47.205334
+      ],
+      [
+       -123.050056,
+       47.206436
+      ],
+      [
+       -123.039685,
+       47.207549
+      ],
+      [
+       -123.023344,
+       47.206048
+      ],
+      [
+       -123.02078,
+       47.206446
+      ],
+      [
+       -123.012594,
+       47.206945
+      ],
+      [
+       -123.011567,
+       47.207347
+      ],
+      [
+       -123.00653,
+       47.207334
+      ],
+      [
+       -123.003735,
+       47.205833
+      ],
+      [
+       -123.002705,
+       47.203295
+      ],
+      [
+       -123.000195,
+       47.200755
+      ],
+      [
+       -122.995364,
+       47.19944
+      ],
+      [
+       -122.988,
+       47.199049
+      ],
+      [
+       -122.985925,
+       47.199391
+      ],
+      [
+       -122.97828,
+       47.202832
+      ],
+      [
+       -122.963178,
+       47.203749
+      ],
+      [
+       -122.959983,
+       47.202442
+      ],
+      [
+       -122.952832,
+       47.202421
+      ],
+      [
+       -122.942549,
+       47.206938
+      ],
+      [
+       -122.93707,
+       47.204821
+      ],
+      [
+       -122.923218,
+       47.202132
+      ],
+      [
+       -122.923582,
+       47.201268
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     47.20365,
+     -122.93229
+    ],
+    [
+     47.2044,
+     -122.9373
+    ],
+    [
+     47.2065,
+     -122.9424
+    ],
+    [
+     47.2064,
+     -122.94519
+    ],
+    [
+     47.20466,
+     -122.94753
+    ],
+    [
+     47.20386,
+     -122.94861
+    ],
+    [
+     47.20207,
+     -122.94924
+    ],
+    [
+     47.20152,
+     -122.95253
+    ],
+    [
+     47.20207,
+     -122.96013
+    ],
+    [
+     47.20341,
+     -122.96283
+    ],
+    [
+     47.2024,
+     -122.9781
+    ],
+    [
+     47.199,
+     -122.9856
+    ],
+    [
+     47.1986,
+     -122.988
+    ],
+    [
+     47.199,
+     -122.9955
+    ],
+    [
+     47.2004,
+     -123.0006
+    ],
+    [
+     47.2031,
+     -123.0033
+    ],
+    [
+     47.2056,
+     -123.0043
+    ],
+    [
+     47.2069,
+     -123.0067
+    ],
+    [
+     47.2069,
+     -123.0115
+    ],
+    [
+     47.2065,
+     -123.0125
+    ],
+    [
+     47.20648,
+     -123.01661
+    ],
+    [
+     47.20566,
+     -123.02434
+    ],
+    [
+     47.2071,
+     -123.0397
+    ],
+    [
+     47.206,
+     -123.0499
+    ],
+    [
+     47.2049,
+     -123.053
+    ],
+    [
+     47.20353,
+     -123.05951
+    ],
+    [
+     47.204,
+     -123.0632
+    ],
+    [
+     47.21089,
+     -123.07418
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 28 points, 6.54 nm, and accepted by the skipper as an exception: the check at 8 ft, 15 m from hazards, found: FAIL: sounding 7 ft within 15 m (harbour chart).",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is navigated only by small craft and by tugs with log rafts and railroad car floats; local knowledge is required.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 600,
+      "page": 38,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Hammersley Inlet is considered dangerous for strangers.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 600,
+      "page": 38,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Tidal current velocities may reach 5 knots at times in the constricted parts of the inlet.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 600,
+      "page": 38,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 8,
+      "what": "FAIL: sounding 7 ft within 15 m (harbour chart)",
+      "at": [
+       47.2018,
+       -122.95633
+      ]
+     }
+    ],
+    "least_ft": 7.0
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Gig Harbor entrance",
+   "least_depth_ft": 8.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 8, ¶447: \"A narrow 10-foot channel in the middle has currents of considerable velocity.\" NOAA ENC, harbour scale: 8 ft soundings within 25 m of the channel line in the entrance (two legs fail the check at 8 ft, all pass at 7 ft). The lower, the chart's 8 ft, is used. No dredged area is charted: the area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.572341,
+       47.324342
+      ],
+      [
+       -122.574318,
+       47.325153
+      ],
+      [
+       -122.575147,
+       47.325433
+      ],
+      [
+       -122.576084,
+       47.325908
+      ],
+      [
+       -122.576199,
+       47.326785
+      ],
+      [
+       -122.576029,
+       47.327359
+      ],
+      [
+       -122.576303,
+       47.328101
+      ],
+      [
+       -122.577059,
+       47.328678
+      ],
+      [
+       -122.577708,
+       47.329629
+      ],
+      [
+       -122.578261,
+       47.330561
+      ],
+      [
+       -122.581164,
+       47.332477
+      ],
+      [
+       -122.583947,
+       47.334366
+      ],
+      [
+       -122.586025,
+       47.335553
+      ],
+      [
+       -122.585175,
+       47.336247
+      ],
+      [
+       -122.583053,
+       47.335034
+      ],
+      [
+       -122.580236,
+       47.333123
+      ],
+      [
+       -122.577139,
+       47.331079
+      ],
+      [
+       -122.576492,
+       47.329991
+      ],
+      [
+       -122.575941,
+       47.329182
+      ],
+      [
+       -122.575097,
+       47.328539
+      ],
+      [
+       -122.574671,
+       47.327381
+      ],
+      [
+       -122.574861,
+       47.326735
+      ],
+      [
+       -122.574816,
+       47.326392
+      ],
+      [
+       -122.574453,
+       47.326207
+      ],
+      [
+       -122.573682,
+       47.325947
+      ],
+      [
+       -122.571659,
+       47.325118
+      ],
+      [
+       -122.572341,
+       47.324342
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     47.32504,
+     -122.57381
+    ],
+    [
+     47.32567,
+     -122.57489
+    ],
+    [
+     47.3262,
+     -122.57556
+    ],
+    [
+     47.32676,
+     -122.57553
+    ],
+    [
+     47.32737,
+     -122.57535
+    ],
+    [
+     47.32832,
+     -122.5757
+    ],
+    [
+     47.32911,
+     -122.5764
+    ],
+    [
+     47.33012,
+     -122.57721
+    ],
+    [
+     47.33098,
+     -122.5778
+    ],
+    [
+     47.33294,
+     -122.57994
+    ],
+    [
+     47.33481,
+     -122.58299
+    ],
+    [
+     47.3359,
+     -122.5856
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 12 points, 0.85 nm, and accepted by the skipper as an exception: the check at 8 ft, 15 m from hazards, found: FAIL: sounding 8 ft within 15 m (harbour chart).",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "A narrow 10-foot channel in the middle has currents of considerable velocity.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 447,
+      "page": 29,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "On entering Gig Harbor, hold midway between the spit on the east side and the west shore until just inside the entrance. Then swing right toward the east shore until past the short spit extending from the west shore, and steer a course just south of midchannel into the harbor.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 449,
+      "page": 29,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "FAIL: sounding 8 ft within 15 m (harbour chart)",
+      "at": [
+       47.32594,
+       -122.57522
+      ]
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Pleasant Harbor entrance",
+   "least_depth_ft": 6.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 8, ¶342: \"Owing to the narrowness of the entrance, boats should keep in midchannel until clear of the 6-foot shoal.\" NOAA ENC, harbour scale: the entrance in a 0–6 ft depth area; NCEI along the line: least 6.1 ft. The Coast Pilot's 6 ft is used. No dredged area is charted: the area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.903542,
+       47.665464
+      ],
+      [
+       -122.906754,
+       47.665107
+      ],
+      [
+       -122.908803,
+       47.664756
+      ],
+      [
+       -122.910551,
+       47.6641
+      ],
+      [
+       -122.911203,
+       47.663823
+      ],
+      [
+       -122.912502,
+       47.662951
+      ],
+      [
+       -122.914841,
+       47.662561
+      ],
+      [
+       -122.915159,
+       47.663439
+      ],
+      [
+       -122.913178,
+       47.663769
+      ],
+      [
+       -122.912037,
+       47.664537
+      ],
+      [
+       -122.911229,
+       47.66488
+      ],
+      [
+       -122.909297,
+       47.665604
+      ],
+      [
+       -122.907026,
+       47.665993
+      ],
+      [
+       -122.903758,
+       47.666356
+      ],
+      [
+       -122.903542,
+       47.665464
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     47.66646,
+     -122.90515
+    ],
+    [
+     47.66518,
+     -122.90905
+    ],
+    [
+     47.66444,
+     -122.91083
+    ],
+    [
+     47.664,
+     -122.9118
+    ],
+    [
+     47.66336,
+     -122.91284
+    ],
+    [
+     47.66241,
+     -122.91454
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 6 points, 0.45 nm, and accepted by the skipper as an exception: the check at 6 ft, 15 m from hazards, found: the route cannot reach the stored line's far end.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Owing to the narrowness of the entrance, boats should keep in midchannel until clear of the 6-foot shoal.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 342,
+      "page": 23,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Deception Pass",
+   "gate": {
+    "station": "PUG1701",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The pass should be negotiated at the time of slack, since the velocity of the stream at other times makes it prohibitive to some craft",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 344,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Currents in the narrows of Deception Pass attain velocities in excess of 8 knots at times and cause strong eddies along the shores.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 345,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "With west weather, heavy swells and tide rips form and make passage dangerous to all small craft.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 345,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "After passing under the bridge, favor slightly the north shore so as to avoid the pinnacle rocks and ledges making out from the south shore.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 351,
+      "page": 22,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Canoe Pass, north of Pass Island, is not recommended except for small craft with local knowledge.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 346,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line": [
+    [
+     48.40616,
+     -122.64992
+    ],
+    [
+     48.4057,
+     -122.6338
+    ],
+    [
+     48.40619,
+     -122.62581
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.96 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 44.6 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Deception Island south passage",
+   "least_depth_ft": 15.0,
+   "datum": "MLLW",
+   "source": "US Coast Pilot 7, chapter 7, ¶347: \"The passage between these two hazards is 200 yards (183 meters) wide with a least depth of 2.5 fathoms\" (15 ft). NOAA ENC, harbour scale: the line in the 18–30 ft depth area south of the 0–18 ft area off Deception Island's south shoal; soundings 19–27 ft near it, 17 ft 80 m north of it; NCEI along the line: least 22.0 ft. The lower, the Coast Pilot's 15 ft, is used. No dredged area is charted: the area is a corridor 60 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -122.680076,
+       48.404037
+      ],
+      [
+       -122.672038,
+       48.404539
+      ],
+      [
+       -122.658188,
+       48.404539
+      ],
+      [
+       -122.650357,
+       48.407084
+      ],
+      [
+       -122.649643,
+       48.406116
+      ],
+      [
+       -122.657812,
+       48.403461
+      ],
+      [
+       -122.671962,
+       48.403461
+      ],
+      [
+       -122.679924,
+       48.402963
+      ],
+      [
+       -122.680076,
+       48.404037
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     48.40386,
+     -122.66948
+    ],
+    [
+     48.40386,
+     -122.66319
+    ],
+    [
+     48.40382,
+     -122.65759
+    ],
+    [
+     48.40628,
+     -122.64976
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.82 nm; every leg checked by tools/depth.py at 15 ft, 15 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The passage between these two hazards is 200 yards (183 meters) wide with a least depth of 2.5 fathoms and great care should be taken when navigating in this area. Northwest Pass, north of Deception Island, is the preferred route.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 347,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "hand_drawn": true
+  },
+  {
+   "name": "Rosario Strait",
+   "gate": {
+    "station": "PUG1702",
+    "radius_nm": 2.0
+   },
+   "cautions": [
+    {
+     "when": "ebb",
+     "quote": "On the ebb of a large tide off the entrance to the passes, a south wind causes tide rips that are dangerous to small craft.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 337,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Heavy tide rips and swirls are found off Black Rock, Obstruction Pass, Peapod Rocks and Lawrence Point.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 175,
+      "page": 14,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Guemes Channel",
+   "gate": {
+    "station": "PUG1734",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The current velocity in Guemes Channel exceeds 5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 396,
+      "page": 24,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Burrows Pass",
+   "gate": {
+    "station": "PUG1738",
+    "radius_nm": 0.4
+   }
+  },
+  {
+   "name": "Allan Pass",
+   "gate": {
+    "station": "PUG1737",
+    "radius_nm": 0.4
+   }
+  },
+  {
+   "name": "Bellingham Channel",
+   "gate": {
+    "station": "PUG1740",
+    "radius_nm": 0.6
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Between Cypress, Guemes and Sinclair Islands the tidal currents have considerable velocity",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 437,
+      "page": 26,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Hale Passage (Lummi Island)",
+   "gate": {
+    "station": "PUG1710",
+    "radius_nm": 0.5
+   }
+  },
+  {
+   "name": "Thatcher Pass",
+   "gate": {
+    "station": "PUG1733",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "ebb",
+     "quote": "With a south wind and ebb current, heavy rips will be encountered off the east entrance to Thatcher Pass.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 327,
+      "page": 20,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The currents in Lopez, Thatcher and Obstruction Passes are reported to attain velocities of 3 to 7 knots.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 337,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Lopez Pass",
+   "gate": {
+    "station": "PUG1730",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The currents in Lopez, Thatcher and Obstruction Passes are reported to attain velocities of 3 to 7 knots.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 337,
+      "page": 21,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Peavine Pass",
+   "gate": {
+    "station": "PUG1704",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The currents through Obstruction and Peavine Passes have estimated velocities of 5.5 to 6.5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 323,
+      "page": 20,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Obstruction Pass",
+   "gate": {
+    "station": "PUG1705",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "The currents through Obstruction and Peavine Passes have estimated velocities of 5.5 to 6.5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 323,
+      "page": 20,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Heavy tide rips occur east of Obstruction Island.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 323,
+      "page": 20,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Cattle Pass",
+   "gate": {
+    "station": "PUG1703",
+    "radius_nm": 0.7
+   },
+   "cautions": [
+    {
+     "when": "flood",
+     "quote": "maximum flood currents of 5 knots or more cause severe rips and eddies",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 253,
+      "page": 16,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Upright Channel",
+   "gate": {
+    "station": "PUG1723",
+    "radius_nm": 0.4
+   }
+  },
+  {
+   "name": "Harney Channel",
+   "gate": {
+    "station": "PUG1722",
+    "radius_nm": 0.4
+   }
+  },
+  {
+   "name": "Wasp Passage",
+   "gate": {
+    "station": "PUG1721",
+    "radius_nm": 0.5
+   },
+   "line": [
+    [
+     48.59546,
+     -122.97135
+    ],
+    [
+     48.59408,
+     -122.97361
+    ],
+    [
+     48.59367,
+     -122.98057
+    ],
+    [
+     48.59265,
+     -122.98815
+    ],
+    [
+     48.59032,
+     -122.99605
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.05 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Spring Passage",
+   "gate": {
+    "station": "PUG1720",
+    "radius_nm": 0.4
+   }
+  },
+  {
+   "name": "Spieden Channel",
+   "gate": {
+    "station": "PUG1719",
+    "radius_nm": 0.7
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "This channel is not recommended for sailing craft.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 224,
+      "page": 15,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "flood",
+     "quote": "The meeting of the flood currents, which flow east from Haro Strait and west from San Juan Channel, cause heavy tide rips and eddies.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 224,
+      "page": 15,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Boundary Pass (Turn Point)",
+   "gate": {
+    "station": "PUG1717",
+    "radius_nm": 1.0
+   },
+   "cautions": [
+    {
+     "when": "ebb",
+     "quote": "Tide rips also occur on the ebb between Henry Island and Turn Point, as well as around Turn Point where the ebb may attain a velocity of 6 knots during large tides.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 203,
+      "page": 13,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Race Passage",
+   "gate": {
+    "station": "63aeee896a2b9417c034d337",
+    "radius_nm": 1.0
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Tidal streams in Race Passage attain 7 kn on the flood and 7.5 kn on the ebb.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-1",
+      "para": 230,
+      "page": "1-17",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "When using this passage, favour the Bentinck Island side keeping just outside the line of kelp, as the outermost danger on the south side of the channel is covered at HW and the strongest eddies are found near it.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-1",
+      "para": 229,
+      "page": "1-17",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Active Pass",
+   "gate": {
+    "station": "63aef09f84e5432cd3b6c509",
+    "radius_nm": 0.6
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Active Pass is not recommended for transit under sail.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 445,
+      "page": "6-41",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "A vessel traversing the pass could meet as many as three such ferries in the pass.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 444,
+      "page": "6-41",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The maximum rate is 8 kn.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 454,
+      "page": "6-42",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "flood",
+     "quote": "On the Strait of Georgia side of Active Pass heavy tide rips occur in the vicinity of Gossip Island, Lion Islets, and Salamanca Point, particularly with the flood tidal stream and a strong NW wind.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 463,
+      "page": "6-42",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Porlier Pass",
+   "gate": {
+    "station": "63aef0ed84e5432cd3b6c50b",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "the navigable channel is narrow and the tidal currents attain velocities up to 9 knots.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 557,
+      "page": 32,
+      "edition": "13 DEC 2026"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "The channel can be safely taken by a handy vessel at slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 608,
+      "page": "6-56",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Gabriola Passage",
+   "gate": {
+    "station": "63aef12e84e5432cd3b6db8d",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Gabriola Passage, between Valdes Island and Gabriola Island, is narrow, intricate and has numerous dangers in its east approach. This combined with the velocity of the tidal streams means it should be navigated only at slack water by those familiar with local conditions.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 75,
+      "page": "7-10",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The flood sets east and the ebb west through Gabriola Passage. Maximum rate on the flood is 8.5 kn and on the ebb 9 kn.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 77,
+      "page": "7-10",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.12654,
+     -123.72064
+    ],
+    [
+     49.12848,
+     -123.71691
+    ],
+    [
+     49.12882,
+     -123.70976
+    ],
+    [
+     49.12817,
+     -123.70582
+    ],
+    [
+     49.12922,
+     -123.70156
+    ],
+    [
+     49.12817,
+     -123.68847
+    ],
+    [
+     49.12338,
+     -123.68124
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 7 points, 1.73 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Dodd Narrows",
+   "gate": {
+    "station": "63aef1866a2b9417c035030f",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is recommended that passage through Dodd Narrows be made at slack water. Before passing through Dodd Narrows other than at slack water, be sure the vessel is able to proceed against the tidal stream.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 28,
+      "page": "7-6",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "The narrows are best navigated at slack water but traffic at these times can be quite heavy.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 26,
+      "page": "7-5",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The maximum flood (north) is 9.5 kn and the ebb (south) is 8.5 kn.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 29,
+      "page": "7-6",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "When the tidal stream is running at strength tide rips, formed by the stream and its counterflow, occur off the north entrance on the flood, and in vicinity of the overhead cable on the ebb.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 30,
+      "page": "7-6",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.13759,
+     -123.81894
+    ],
+    [
+     49.13632,
+     -123.81792
+    ],
+    [
+     49.13474,
+     -123.81718
+    ],
+    [
+     49.13081,
+     -123.81072
+    ],
+    [
+     49.12787,
+     -123.80394
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 5 points, 0.85 nm, and accepted by the skipper as an exception: the check at 20 ft, 30 m from hazards, found: the route cannot reach the stored line's far end.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "First Narrows",
+   "gate": {
+    "station": "5dd30650e0fdc4b9b4be6d24",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Navigating First Narrows is challenging, particularly for small craft. High traffic volumes and adverse sea conditions caused by wind, tide, and river outflow may be encountered. Mariners must exercise caution and keep a sharp look out at all times.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-5",
+      "para": 62,
+      "page": "5-5",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Vessels entering or leaving First Narrows in the vicinity of Prospect Point should exercise great caution passing the mouth of Capilano River.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-5",
+      "para": 68,
+      "page": "5-5",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Second Narrows",
+   "gate": {
+    "station": "5dd30650e0fdc4b9b4be6c2d",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Navigating Second Narrows is challenging, particularly for small craft. High traffic volumes and adverse sea conditions caused by wind, tide and river outflow may be encountered. Mariners must exercise caution and keep a sharp look out at all times.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-5",
+      "para": 103,
+      "page": "5-15",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Swinomish Channel",
+   "least_depth_ft": 8.5,
+   "datum": "MLLW",
+   "source": "NOAA ENC, harbour scale: the three dredged areas of Swinomish Channel, Skagit Bay entrance to Padilla Bay, maintained at 2.6 m (8.5 ft) below MLLW",
+   "areas": [
+    [
+     [
+      [
+       -122.510151,
+       48.370849
+      ],
+      [
+       -122.510391,
+       48.370797
+      ],
+      [
+       -122.511035,
+       48.370657
+      ],
+      [
+       -122.511857,
+       48.370591
+      ],
+      [
+       -122.512222,
+       48.370563
+      ],
+      [
+       -122.512384,
+       48.37055
+      ],
+      [
+       -122.513118,
+       48.370492
+      ],
+      [
+       -122.515772,
+       48.369916
+      ],
+      [
+       -122.516175,
+       48.369828
+      ],
+      [
+       -122.517653,
+       48.369507
+      ],
+      [
+       -122.518295,
+       48.369368
+      ],
+      [
+       -122.518584,
+       48.369305
+      ],
+      [
+       -122.520439,
+       48.368903
+      ],
+      [
+       -122.524163,
+       48.368094
+      ],
+      [
+       -122.524797,
+       48.367956
+      ],
+      [
+       -122.525339,
+       48.367839
+      ],
+      [
+       -122.526105,
+       48.367673
+      ],
+      [
+       -122.526111,
+       48.367672
+      ],
+      [
+       -122.526128,
+       48.367668
+      ],
+      [
+       -122.530554,
+       48.366707
+      ],
+      [
+       -122.532044,
+       48.366384
+      ],
+      [
+       -122.532157,
+       48.366359
+      ],
+      [
+       -122.533686,
+       48.366028
+      ],
+      [
+       -122.537476,
+       48.365206
+      ],
+      [
+       -122.537959,
+       48.365101
+      ],
+      [
+       -122.538141,
+       48.365061
+      ],
+      [
+       -122.538358,
+       48.365014
+      ],
+      [
+       -122.538825,
+       48.364913
+      ],
+      [
+       -122.539981,
+       48.364662
+      ],
+      [
+       -122.541708,
+       48.364287
+      ],
+      [
+       -122.55,
+       48.362487
+      ],
+      [
+       -122.55,
+       48.362635
+      ],
+      [
+       -122.55,
+       48.362776
+      ],
+      [
+       -122.548953,
+       48.363004
+      ],
+      [
+       -122.546772,
+       48.363477
+      ],
+      [
+       -122.542735,
+       48.364354
+      ],
+      [
+       -122.54165,
+       48.364589
+      ],
+      [
+       -122.538855,
+       48.365196
+      ],
+      [
+       -122.533733,
+       48.366308
+      ],
+      [
+       -122.532209,
+       48.366638
+      ],
+      [
+       -122.513244,
+       48.370755
+      ],
+      [
+       -122.513238,
+       48.370757
+      ],
+      [
+       -122.512726,
+       48.370867
+      ],
+      [
+       -122.512528,
+       48.37091
+      ],
+      [
+       -122.512474,
+       48.370922
+      ],
+      [
+       -122.512366,
+       48.370946
+      ],
+      [
+       -122.511288,
+       48.371178
+      ],
+      [
+       -122.5107,
+       48.371306
+      ],
+      [
+       -122.510632,
+       48.371348
+      ],
+      [
+       -122.510544,
+       48.371371
+      ],
+      [
+       -122.510517,
+       48.371393
+      ],
+      [
+       -122.510513,
+       48.371398
+      ],
+      [
+       -122.510505,
+       48.371426
+      ],
+      [
+       -122.510341,
+       48.371526
+      ],
+      [
+       -122.51025,
+       48.371556
+      ],
+      [
+       -122.510217,
+       48.37156
+      ],
+      [
+       -122.510184,
+       48.371557
+      ],
+      [
+       -122.510175,
+       48.371555
+      ],
+      [
+       -122.51012,
+       48.371565
+      ],
+      [
+       -122.510109,
+       48.371566
+      ],
+      [
+       -122.51008,
+       48.371571
+      ],
+      [
+       -122.510019,
+       48.371598
+      ],
+      [
+       -122.510017,
+       48.371601
+      ],
+      [
+       -122.509981,
+       48.371644
+      ],
+      [
+       -122.50996,
+       48.371678
+      ],
+      [
+       -122.509943,
+       48.371743
+      ],
+      [
+       -122.509924,
+       48.371798
+      ],
+      [
+       -122.509948,
+       48.371881
+      ],
+      [
+       -122.509916,
+       48.371938
+      ],
+      [
+       -122.509668,
+       48.372382
+      ],
+      [
+       -122.509639,
+       48.372434
+      ],
+      [
+       -122.509442,
+       48.372786
+      ],
+      [
+       -122.509501,
+       48.37298
+      ],
+      [
+       -122.509719,
+       48.373701
+      ],
+      [
+       -122.510075,
+       48.374195
+      ],
+      [
+       -122.51041,
+       48.374655
+      ],
+      [
+       -122.510601,
+       48.374916
+      ],
+      [
+       -122.510523,
+       48.375
+      ],
+      [
+       -122.509373,
+       48.375
+      ],
+      [
+       -122.50952,
+       48.374373
+      ],
+      [
+       -122.508884,
+       48.373488
+      ],
+      [
+       -122.508808,
+       48.373385
+      ],
+      [
+       -122.508671,
+       48.373076
+      ],
+      [
+       -122.508518,
+       48.372715
+      ],
+      [
+       -122.508502,
+       48.372678
+      ],
+      [
+       -122.508411,
+       48.372468
+      ],
+      [
+       -122.508874,
+       48.371637
+      ],
+      [
+       -122.508984,
+       48.371441
+      ],
+      [
+       -122.509265,
+       48.371072
+      ],
+      [
+       -122.510151,
+       48.370849
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.509373,
+       48.375
+      ],
+      [
+       -122.510523,
+       48.375
+      ],
+      [
+       -122.509753,
+       48.375825
+      ],
+      [
+       -122.508452,
+       48.377222
+      ],
+      [
+       -122.508179,
+       48.377713
+      ],
+      [
+       -122.508127,
+       48.377807
+      ],
+      [
+       -122.507998,
+       48.378039
+      ],
+      [
+       -122.50766,
+       48.378647
+      ],
+      [
+       -122.507437,
+       48.379758
+      ],
+      [
+       -122.506572,
+       48.384082
+      ],
+      [
+       -122.506459,
+       48.38466
+      ],
+      [
+       -122.506324,
+       48.384809
+      ],
+      [
+       -122.506112,
+       48.38503
+      ],
+      [
+       -122.505398,
+       48.385772
+      ],
+      [
+       -122.505018,
+       48.385934
+      ],
+      [
+       -122.504602,
+       48.386112
+      ],
+      [
+       -122.503535,
+       48.386569
+      ],
+      [
+       -122.502953,
+       48.386818
+      ],
+      [
+       -122.502573,
+       48.386981
+      ],
+      [
+       -122.502531,
+       48.386999
+      ],
+      [
+       -122.502422,
+       48.387045
+      ],
+      [
+       -122.502415,
+       48.387048
+      ],
+      [
+       -122.502401,
+       48.387054
+      ],
+      [
+       -122.502244,
+       48.387146
+      ],
+      [
+       -122.50097,
+       48.387892
+      ],
+      [
+       -122.500671,
+       48.388067
+      ],
+      [
+       -122.499754,
+       48.389072
+      ],
+      [
+       -122.498536,
+       48.390407
+      ],
+      [
+       -122.49832,
+       48.390644
+      ],
+      [
+       -122.498094,
+       48.39114
+      ],
+      [
+       -122.497425,
+       48.392603
+      ],
+      [
+       -122.497372,
+       48.393936
+      ],
+      [
+       -122.497278,
+       48.396331
+      ],
+      [
+       -122.496904,
+       48.405828
+      ],
+      [
+       -122.496761,
+       48.409507
+      ],
+      [
+       -122.49672,
+       48.410524
+      ],
+      [
+       -122.496703,
+       48.410961
+      ],
+      [
+       -122.496859,
+       48.411491
+      ],
+      [
+       -122.497014,
+       48.41202
+      ],
+      [
+       -122.49708,
+       48.412245
+      ],
+      [
+       -122.497232,
+       48.412763
+      ],
+      [
+       -122.498195,
+       48.41454
+      ],
+      [
+       -122.500867,
+       48.419468
+      ],
+      [
+       -122.500884,
+       48.4195
+      ],
+      [
+       -122.501148,
+       48.419985
+      ],
+      [
+       -122.501162,
+       48.42039
+      ],
+      [
+       -122.501163,
+       48.420441
+      ],
+      [
+       -122.501187,
+       48.421114
+      ],
+      [
+       -122.501189,
+       48.42117
+      ],
+      [
+       -122.501193,
+       48.421307
+      ],
+      [
+       -122.501217,
+       48.421945
+      ],
+      [
+       -122.50132,
+       48.424686
+      ],
+      [
+       -122.501335,
+       48.425103
+      ],
+      [
+       -122.501357,
+       48.425744
+      ],
+      [
+       -122.501357,
+       48.425772
+      ],
+      [
+       -122.500445,
+       48.427358
+      ],
+      [
+       -122.500144,
+       48.427881
+      ],
+      [
+       -122.498673,
+       48.430441
+      ],
+      [
+       -122.498685,
+       48.431961
+      ],
+      [
+       -122.498687,
+       48.432147
+      ],
+      [
+       -122.499889,
+       48.434428
+      ],
+      [
+       -122.500175,
+       48.43497
+      ],
+      [
+       -122.50078,
+       48.436115
+      ],
+      [
+       -122.501347,
+       48.437193
+      ],
+      [
+       -122.501942,
+       48.438022
+      ],
+      [
+       -122.501997,
+       48.438078
+      ],
+      [
+       -122.502336,
+       48.438427
+      ],
+      [
+       -122.502666,
+       48.438766
+      ],
+      [
+       -122.502721,
+       48.438822
+      ],
+      [
+       -122.503418,
+       48.439538
+      ],
+      [
+       -122.512197,
+       48.44855
+      ],
+      [
+       -122.513353,
+       48.45
+      ],
+      [
+       -122.512889,
+       48.45
+      ],
+      [
+       -122.511834,
+       48.448679
+      ],
+      [
+       -122.507298,
+       48.444025
+      ],
+      [
+       -122.506649,
+       48.443359
+      ],
+      [
+       -122.505643,
+       48.442327
+      ],
+      [
+       -122.504537,
+       48.441192
+      ],
+      [
+       -122.504069,
+       48.440713
+      ],
+      [
+       -122.501772,
+       48.438357
+      ],
+      [
+       -122.501594,
+       48.438174
+      ],
+      [
+       -122.501333,
+       48.437906
+      ],
+      [
+       -122.501224,
+       48.437794
+      ],
+      [
+       -122.500957,
+       48.437282
+      ],
+      [
+       -122.500785,
+       48.436956
+      ],
+      [
+       -122.500268,
+       48.435974
+      ],
+      [
+       -122.499967,
+       48.435402
+      ],
+      [
+       -122.499838,
+       48.435157
+      ],
+      [
+       -122.499558,
+       48.434626
+      ],
+      [
+       -122.499439,
+       48.4344
+      ],
+      [
+       -122.4983,
+       48.432238
+      ],
+      [
+       -122.4983,
+       48.432236
+      ],
+      [
+       -122.498059,
+       48.431518
+      ],
+      [
+       -122.498055,
+       48.431507
+      ],
+      [
+       -122.498046,
+       48.430779
+      ],
+      [
+       -122.498083,
+       48.430712
+      ],
+      [
+       -122.498289,
+       48.430343
+      ],
+      [
+       -122.500791,
+       48.425991
+      ],
+      [
+       -122.500904,
+       48.424693
+      ],
+      [
+       -122.500889,
+       48.424238
+      ],
+      [
+       -122.500808,
+       48.421954
+      ],
+      [
+       -122.500741,
+       48.421447
+      ],
+      [
+       -122.500699,
+       48.421149
+      ],
+      [
+       -122.500489,
+       48.419633
+      ],
+      [
+       -122.500479,
+       48.419562
+      ],
+      [
+       -122.500094,
+       48.418852
+      ],
+      [
+       -122.499834,
+       48.418371
+      ],
+      [
+       -122.49888,
+       48.416613
+      ],
+      [
+       -122.498424,
+       48.415772
+      ],
+      [
+       -122.498303,
+       48.415549
+      ],
+      [
+       -122.497909,
+       48.414824
+      ],
+      [
+       -122.497213,
+       48.413539
+      ],
+      [
+       -122.496257,
+       48.411772
+      ],
+      [
+       -122.496311,
+       48.410421
+      ],
+      [
+       -122.496334,
+       48.409866
+      ],
+      [
+       -122.496415,
+       48.407829
+      ],
+      [
+       -122.496464,
+       48.406581
+      ],
+      [
+       -122.496514,
+       48.405301
+      ],
+      [
+       -122.496572,
+       48.403838
+      ],
+      [
+       -122.496604,
+       48.403013
+      ],
+      [
+       -122.496641,
+       48.402069
+      ],
+      [
+       -122.496697,
+       48.400643
+      ],
+      [
+       -122.49696,
+       48.393904
+      ],
+      [
+       -122.497012,
+       48.392596
+      ],
+      [
+       -122.497053,
+       48.391499
+      ],
+      [
+       -122.497443,
+       48.391072
+      ],
+      [
+       -122.497965,
+       48.3905
+      ],
+      [
+       -122.500322,
+       48.387925
+      ],
+      [
+       -122.500835,
+       48.387361
+      ],
+      [
+       -122.501639,
+       48.38704
+      ],
+      [
+       -122.502067,
+       48.386868
+      ],
+      [
+       -122.502192,
+       48.386819
+      ],
+      [
+       -122.502242,
+       48.386796
+      ],
+      [
+       -122.502247,
+       48.386794
+      ],
+      [
+       -122.502356,
+       48.386749
+      ],
+      [
+       -122.502401,
+       48.38673
+      ],
+      [
+       -122.502678,
+       48.386611
+      ],
+      [
+       -122.50354,
+       48.386241
+      ],
+      [
+       -122.504058,
+       48.386019
+      ],
+      [
+       -122.504677,
+       48.385753
+      ],
+      [
+       -122.5047,
+       48.385728
+      ],
+      [
+       -122.505408,
+       48.384999
+      ],
+      [
+       -122.505796,
+       48.384597
+      ],
+      [
+       -122.505947,
+       48.384371
+      ],
+      [
+       -122.506166,
+       48.384043
+      ],
+      [
+       -122.506236,
+       48.383692
+      ],
+      [
+       -122.50691,
+       48.380319
+      ],
+      [
+       -122.507303,
+       48.378355
+      ],
+      [
+       -122.507474,
+       48.377493
+      ],
+      [
+       -122.508133,
+       48.376786
+      ],
+      [
+       -122.509215,
+       48.375627
+      ],
+      [
+       -122.509232,
+       48.375608
+      ],
+      [
+       -122.509339,
+       48.375147
+      ],
+      [
+       -122.509373,
+       48.375
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.512889,
+       48.45
+      ],
+      [
+       -122.513353,
+       48.45
+      ],
+      [
+       -122.513893,
+       48.450676
+      ],
+      [
+       -122.514525,
+       48.451466
+      ],
+      [
+       -122.514538,
+       48.451484
+      ],
+      [
+       -122.514562,
+       48.45214
+      ],
+      [
+       -122.514623,
+       48.453758
+      ],
+      [
+       -122.514631,
+       48.453972
+      ],
+      [
+       -122.514651,
+       48.454498
+      ],
+      [
+       -122.514658,
+       48.454634
+      ],
+      [
+       -122.514658,
+       48.454647
+      ],
+      [
+       -122.514662,
+       48.454738
+      ],
+      [
+       -122.514665,
+       48.454827
+      ],
+      [
+       -122.514667,
+       48.454886
+      ],
+      [
+       -122.514668,
+       48.454941
+      ],
+      [
+       -122.514671,
+       48.455012
+      ],
+      [
+       -122.514672,
+       48.455021
+      ],
+      [
+       -122.514689,
+       48.455445
+      ],
+      [
+       -122.514705,
+       48.45585
+      ],
+      [
+       -122.514707,
+       48.455897
+      ],
+      [
+       -122.514712,
+       48.456049
+      ],
+      [
+       -122.514731,
+       48.456517
+      ],
+      [
+       -122.514765,
+       48.456661
+      ],
+      [
+       -122.514923,
+       48.457318
+      ],
+      [
+       -122.515147,
+       48.458253
+      ],
+      [
+       -122.515152,
+       48.458276
+      ],
+      [
+       -122.515152,
+       48.458276
+      ],
+      [
+       -122.515162,
+       48.458317
+      ],
+      [
+       -122.515172,
+       48.458358
+      ],
+      [
+       -122.515273,
+       48.458784
+      ],
+      [
+       -122.515646,
+       48.459254
+      ],
+      [
+       -122.516521,
+       48.460352
+      ],
+      [
+       -122.516702,
+       48.460579
+      ],
+      [
+       -122.5168,
+       48.460701
+      ],
+      [
+       -122.517097,
+       48.461075
+      ],
+      [
+       -122.51782,
+       48.461983
+      ],
+      [
+       -122.518244,
+       48.462517
+      ],
+      [
+       -122.51995,
+       48.464657
+      ],
+      [
+       -122.521422,
+       48.466505
+      ],
+      [
+       -122.525241,
+       48.471299
+      ],
+      [
+       -122.52676,
+       48.473206
+      ],
+      [
+       -122.527177,
+       48.473729
+      ],
+      [
+       -122.52728,
+       48.473857
+      ],
+      [
+       -122.528169,
+       48.47497
+      ],
+      [
+       -122.530089,
+       48.477319
+      ],
+      [
+       -122.530507,
+       48.477842
+      ],
+      [
+       -122.530809,
+       48.478281
+      ],
+      [
+       -122.532197,
+       48.480024
+      ],
+      [
+       -122.532234,
+       48.48007
+      ],
+      [
+       -122.532913,
+       48.480922
+      ],
+      [
+       -122.534986,
+       48.483524
+      ],
+      [
+       -122.539035,
+       48.488603
+      ],
+      [
+       -122.538672,
+       48.488733
+      ],
+      [
+       -122.537728,
+       48.487547
+      ],
+      [
+       -122.536211,
+       48.485644
+      ],
+      [
+       -122.535964,
+       48.485333
+      ],
+      [
+       -122.535695,
+       48.484995
+      ],
+      [
+       -122.527843,
+       48.475144
+      ],
+      [
+       -122.526814,
+       48.473828
+      ],
+      [
+       -122.525989,
+       48.472819
+      ],
+      [
+       -122.524756,
+       48.471272
+      ],
+      [
+       -122.521582,
+       48.467288
+      ],
+      [
+       -122.519395,
+       48.464544
+      ],
+      [
+       -122.517393,
+       48.462031
+      ],
+      [
+       -122.517309,
+       48.461925
+      ],
+      [
+       -122.517184,
+       48.461768
+      ],
+      [
+       -122.516435,
+       48.460829
+      ],
+      [
+       -122.516204,
+       48.460664
+      ],
+      [
+       -122.51604,
+       48.460547
+      ],
+      [
+       -122.51513,
+       48.459896
+      ],
+      [
+       -122.514871,
+       48.45885
+      ],
+      [
+       -122.514743,
+       48.458317
+      ],
+      [
+       -122.514707,
+       48.458168
+      ],
+      [
+       -122.514688,
+       48.458087
+      ],
+      [
+       -122.514687,
+       48.458084
+      ],
+      [
+       -122.514623,
+       48.457817
+      ],
+      [
+       -122.514618,
+       48.457797
+      ],
+      [
+       -122.514612,
+       48.457774
+      ],
+      [
+       -122.514607,
+       48.45775
+      ],
+      [
+       -122.514601,
+       48.457726
+      ],
+      [
+       -122.514596,
+       48.457705
+      ],
+      [
+       -122.514591,
+       48.457685
+      ],
+      [
+       -122.514588,
+       48.457673
+      ],
+      [
+       -122.514588,
+       48.457671
+      ],
+      [
+       -122.514587,
+       48.45767
+      ],
+      [
+       -122.514325,
+       48.456576
+      ],
+      [
+       -122.514319,
+       48.456551
+      ],
+      [
+       -122.514295,
+       48.455969
+      ],
+      [
+       -122.514289,
+       48.455812
+      ],
+      [
+       -122.514273,
+       48.455372
+      ],
+      [
+       -122.514258,
+       48.454946
+      ],
+      [
+       -122.514258,
+       48.454941
+      ],
+      [
+       -122.514253,
+       48.454874
+      ],
+      [
+       -122.514251,
+       48.454822
+      ],
+      [
+       -122.514249,
+       48.454754
+      ],
+      [
+       -122.514246,
+       48.454674
+      ],
+      [
+       -122.514245,
+       48.454639
+      ],
+      [
+       -122.514243,
+       48.454575
+      ],
+      [
+       -122.514241,
+       48.454547
+      ],
+      [
+       -122.514236,
+       48.454429
+      ],
+      [
+       -122.514175,
+       48.452835
+      ],
+      [
+       -122.514166,
+       48.452588
+      ],
+      [
+       -122.514163,
+       48.452509
+      ],
+      [
+       -122.51415,
+       48.452148
+      ],
+      [
+       -122.513975,
+       48.451769
+      ],
+      [
+       -122.51394,
+       48.451693
+      ],
+      [
+       -122.51381,
+       48.451409
+      ],
+      [
+       -122.51353,
+       48.450804
+      ],
+      [
+       -122.513415,
+       48.450659
+      ],
+      [
+       -122.512976,
+       48.450108
+      ],
+      [
+       -122.512889,
+       48.45
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     48.36122,
+     -122.55639
+    ],
+    [
+     48.3616,
+     -122.55459
+    ],
+    [
+     48.36294,
+     -122.54871
+    ],
+    [
+     48.3714,
+     -122.50979
+    ],
+    [
+     48.37298,
+     -122.50905
+    ],
+    [
+     48.37475,
+     -122.51
+    ],
+    [
+     48.37864,
+     -122.50749
+    ],
+    [
+     48.38447,
+     -122.50628
+    ],
+    [
+     48.38601,
+     -122.50458
+    ],
+    [
+     48.38755,
+     -122.50113
+    ],
+    [
+     48.38981,
+     -122.4989
+    ],
+    [
+     48.39157,
+     -122.49754
+    ],
+    [
+     48.39352,
+     -122.49721
+    ],
+    [
+     48.41161,
+     -122.49653
+    ],
+    [
+     48.41998,
+     -122.50086
+    ],
+    [
+     48.42464,
+     -122.50113
+    ],
+    [
+     48.4264,
+     -122.50086
+    ],
+    [
+     48.4307,
+     -122.49842
+    ],
+    [
+     48.43233,
+     -122.49856
+    ],
+    [
+     48.43821,
+     -122.50181
+    ],
+    [
+     48.44911,
+     -122.51243
+    ],
+    [
+     48.4516,
+     -122.51426
+    ],
+    [
+     48.45725,
+     -122.51467
+    ],
+    [
+     48.45951,
+     -122.51541
+    ],
+    [
+     48.462,
+     -122.51765
+    ],
+    [
+     48.48873,
+     -122.5387
+    ],
+    [
+     48.49399,
+     -122.54286
+    ],
+    [
+     48.49949,
+     -122.54722
+    ],
+    [
+     48.50552,
+     -122.55118
+    ],
+    [
+     48.50915,
+     -122.55321
+    ],
+    [
+     48.51338,
+     -122.55463
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 31 points, 11.24 nm; every leg checked by tools/depth.py at 8.5 ft, 15 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 12.4 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Port Townsend Canal",
+   "least_depth_ft": 10.6,
+   "datum": "MLLW",
+   "source": "NOAA ENC, harbour scale: the dredged areas of Port Townsend Canal, maintained at 3.6, 4 m below MLLW (11.8 ft); the BlueTopo grid (2026-12-18) gives 10.6 ft at MLLW in mid-canal at 48.0292, -122.7294, converted from NAVD88 with 2.03 ft (Everett), the larger of the two offsets found for the canal, as Port Townsend publishes none (NAS Whidbey Island 0.33 ft gives 12.3 ft): the shallower value is used; the NCEI DEM, read again on 2026-12-18 once it answered, gives 11.5 ft on the same line (13.2 ft with 0.33 ft), deeper than BlueTopo, so 10.6 ft stays",
+   "areas": [
+    [
+     [
+      [
+       -122.723902,
+       48.023436
+      ],
+      [
+       -122.724204,
+       48.023741
+      ],
+      [
+       -122.724372,
+       48.023911
+      ],
+      [
+       -122.724437,
+       48.023977
+      ],
+      [
+       -122.724503,
+       48.024041
+      ],
+      [
+       -122.724547,
+       48.024089
+      ],
+      [
+       -122.724642,
+       48.024186
+      ],
+      [
+       -122.724645,
+       48.024189
+      ],
+      [
+       -122.724661,
+       48.024204
+      ],
+      [
+       -122.725282,
+       48.024834
+      ],
+      [
+       -122.725999,
+       48.025559
+      ],
+      [
+       -122.727503,
+       48.027083
+      ],
+      [
+       -122.728706,
+       48.028302
+      ],
+      [
+       -122.728756,
+       48.028352
+      ],
+      [
+       -122.728933,
+       48.028531
+      ],
+      [
+       -122.730074,
+       48.029687
+      ],
+      [
+       -122.730857,
+       48.03048
+      ],
+      [
+       -122.730889,
+       48.030512
+      ],
+      [
+       -122.731195,
+       48.030822
+      ],
+      [
+       -122.731951,
+       48.031586
+      ],
+      [
+       -122.732188,
+       48.031827
+      ],
+      [
+       -122.732192,
+       48.031831
+      ],
+      [
+       -122.732252,
+       48.031892
+      ],
+      [
+       -122.732264,
+       48.031904
+      ],
+      [
+       -122.736113,
+       48.035803
+      ],
+      [
+       -122.736041,
+       48.035827
+      ],
+      [
+       -122.732192,
+       48.031931
+      ],
+      [
+       -122.732119,
+       48.031857
+      ],
+      [
+       -122.732115,
+       48.031854
+      ],
+      [
+       -122.731873,
+       48.031609
+      ],
+      [
+       -122.731127,
+       48.030853
+      ],
+      [
+       -122.730799,
+       48.030521
+      ],
+      [
+       -122.72864,
+       48.028334
+      ],
+      [
+       -122.727435,
+       48.027114
+      ],
+      [
+       -122.725213,
+       48.024865
+      ],
+      [
+       -122.723851,
+       48.023486
+      ],
+      [
+       -122.723902,
+       48.023436
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.732047,
+       48.031983
+      ],
+      [
+       -122.735897,
+       48.035876
+      ],
+      [
+       -122.735824,
+       48.035901
+      ],
+      [
+       -122.731975,
+       48.032012
+      ],
+      [
+       -122.731962,
+       48.031998
+      ],
+      [
+       -122.731904,
+       48.031936
+      ],
+      [
+       -122.731902,
+       48.031935
+      ],
+      [
+       -122.731646,
+       48.031675
+      ],
+      [
+       -122.730924,
+       48.030946
+      ],
+      [
+       -122.729436,
+       48.029441
+      ],
+      [
+       -122.728913,
+       48.028912
+      ],
+      [
+       -122.728436,
+       48.02843
+      ],
+      [
+       -122.727225,
+       48.027204
+      ],
+      [
+       -122.725745,
+       48.025708
+      ],
+      [
+       -122.725443,
+       48.025402
+      ],
+      [
+       -122.725288,
+       48.025247
+      ],
+      [
+       -122.725171,
+       48.025127
+      ],
+      [
+       -122.725004,
+       48.024958
+      ],
+      [
+       -122.724959,
+       48.024914
+      ],
+      [
+       -122.724951,
+       48.024907
+      ],
+      [
+       -122.724507,
+       48.024456
+      ],
+      [
+       -122.7237,
+       48.023639
+      ],
+      [
+       -122.723751,
+       48.023588
+      ],
+      [
+       -122.725065,
+       48.024918
+      ],
+      [
+       -122.725074,
+       48.024927
+      ],
+      [
+       -122.727295,
+       48.027174
+      ],
+      [
+       -122.728504,
+       48.028398
+      ],
+      [
+       -122.729588,
+       48.029494
+      ],
+      [
+       -122.730993,
+       48.030914
+      ],
+      [
+       -122.731722,
+       48.031653
+      ],
+      [
+       -122.731974,
+       48.031908
+      ],
+      [
+       -122.731976,
+       48.03191
+      ],
+      [
+       -122.732047,
+       48.031983
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.723851,
+       48.023486
+      ],
+      [
+       -122.725213,
+       48.024865
+      ],
+      [
+       -122.727435,
+       48.027114
+      ],
+      [
+       -122.72864,
+       48.028334
+      ],
+      [
+       -122.730799,
+       48.030521
+      ],
+      [
+       -122.731127,
+       48.030853
+      ],
+      [
+       -122.731873,
+       48.031609
+      ],
+      [
+       -122.732115,
+       48.031854
+      ],
+      [
+       -122.732119,
+       48.031857
+      ],
+      [
+       -122.732192,
+       48.031931
+      ],
+      [
+       -122.736041,
+       48.035827
+      ],
+      [
+       -122.735897,
+       48.035876
+      ],
+      [
+       -122.732047,
+       48.031983
+      ],
+      [
+       -122.731976,
+       48.03191
+      ],
+      [
+       -122.731974,
+       48.031908
+      ],
+      [
+       -122.731722,
+       48.031653
+      ],
+      [
+       -122.730993,
+       48.030914
+      ],
+      [
+       -122.729588,
+       48.029494
+      ],
+      [
+       -122.728504,
+       48.028398
+      ],
+      [
+       -122.727295,
+       48.027174
+      ],
+      [
+       -122.725074,
+       48.024927
+      ],
+      [
+       -122.725065,
+       48.024918
+      ],
+      [
+       -122.723751,
+       48.023588
+      ],
+      [
+       -122.723851,
+       48.023486
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     48.03576,
+     -122.73587
+    ],
+    [
+     48.02362,
+     -122.72388
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 2 points, 0.87 nm, and accepted by the skipper as an exception: the check at 10.6 ft, 15 m from hazards, found: the route goes round (15.32 nm), not through the drawn line: an end is too far in.",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "(See 33 CFR 162.235, chapter 2, for rules, regulations, and use of the canal.)",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 67,
+      "page": 6,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (15.32 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Pole Pass",
+   "areas": [
+    [
+     [
+      [
+       -122.99051,
+       48.59687
+      ],
+      [
+       -122.99195,
+       48.59777
+      ],
+      [
+       -122.99168,
+       48.59898
+      ],
+      [
+       -122.99226,
+       48.6
+      ],
+      [
+       -122.98507,
+       48.6
+      ],
+      [
+       -122.98795,
+       48.59784
+      ],
+      [
+       -122.99051,
+       48.59687
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.98949,
+       48.60183
+      ],
+      [
+       -122.98776,
+       48.60234
+      ],
+      [
+       -122.98444,
+       48.60139
+      ],
+      [
+       -122.98507,
+       48.6
+      ],
+      [
+       -122.99226,
+       48.6
+      ],
+      [
+       -122.99149,
+       48.60019
+      ],
+      [
+       -122.99149,
+       48.60138
+      ],
+      [
+       -122.99151,
+       48.60075
+      ],
+      [
+       -122.99234,
+       48.60044
+      ],
+      [
+       -122.99306,
+       48.60154
+      ],
+      [
+       -122.99436,
+       48.60129
+      ],
+      [
+       -122.99658,
+       48.60176
+      ],
+      [
+       -122.99402,
+       48.60374
+      ],
+      [
+       -122.99085,
+       48.60499
+      ],
+      [
+       -122.99106,
+       48.60268
+      ],
+      [
+       -122.99045,
+       48.60161
+      ],
+      [
+       -122.98949,
+       48.60183
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -122.98949,
+       48.60183
+      ],
+      [
+       -122.98776,
+       48.60234
+      ],
+      [
+       -122.98444,
+       48.60139
+      ],
+      [
+       -122.98579,
+       48.59926
+      ],
+      [
+       -122.99024,
+       48.59668
+      ],
+      [
+       -122.99202,
+       48.59792
+      ],
+      [
+       -122.99168,
+       48.59898
+      ],
+      [
+       -122.99228,
+       48.59997
+      ],
+      [
+       -122.99149,
+       48.60019
+      ],
+      [
+       -122.99149,
+       48.60138
+      ],
+      [
+       -122.99151,
+       48.60075
+      ],
+      [
+       -122.99234,
+       48.60044
+      ],
+      [
+       -122.99306,
+       48.60154
+      ],
+      [
+       -122.99436,
+       48.60129
+      ],
+      [
+       -122.99658,
+       48.60176
+      ],
+      [
+       -122.99402,
+       48.60374
+      ],
+      [
+       -122.99085,
+       48.60499
+      ],
+      [
+       -122.99106,
+       48.60268
+      ],
+      [
+       -122.99045,
+       48.60161
+      ],
+      [
+       -122.98949,
+       48.60183
+      ]
+     ]
+    ]
+   ],
+   "area_source": "NOAA ENC, harbour scale: the charted named water",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "A 7-knot speed limit is enforced through Pole Pass and should not be attempted without local knowledge.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 283,
+      "page": 18,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line": [
+    [
+     48.59132,
+     -122.99432
+    ],
+    [
+     48.59216,
+     -122.99133
+    ],
+    [
+     48.5925,
+     -122.98794
+    ],
+    [
+     48.59319,
+     -122.98507
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 4 points, 0.39 nm, and accepted by the skipper as an exception: the check at 20 ft, 30 m from hazards, found: the route goes round (2.29 nm), not through the drawn line: an end is too far in.",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (2.29 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Mosquito Pass",
+   "areas": [
+    [
+     [
+      [
+       -123.1719,
+       48.59988
+      ],
+      [
+       -123.16414,
+       48.6
+      ],
+      [
+       -123.16356,
+       48.59969
+      ],
+      [
+       -123.1634,
+       48.5989
+      ],
+      [
+       -123.16383,
+       48.59821
+      ],
+      [
+       -123.16728,
+       48.5972
+      ],
+      [
+       -123.16858,
+       48.59722
+      ],
+      [
+       -123.1689,
+       48.59793
+      ],
+      [
+       -123.17073,
+       48.59728
+      ],
+      [
+       -123.17074,
+       48.5966
+      ],
+      [
+       -123.16948,
+       48.59591
+      ],
+      [
+       -123.16926,
+       48.59423
+      ],
+      [
+       -123.17153,
+       48.59193
+      ],
+      [
+       -123.17216,
+       48.58926
+      ],
+      [
+       -123.17049,
+       48.58771
+      ],
+      [
+       -123.17061,
+       48.58694
+      ],
+      [
+       -123.169,
+       48.58474
+      ],
+      [
+       -123.16849,
+       48.58322
+      ],
+      [
+       -123.16915,
+       48.5824
+      ],
+      [
+       -123.17113,
+       48.58219
+      ],
+      [
+       -123.17067,
+       48.58116
+      ],
+      [
+       -123.17217,
+       48.58025
+      ],
+      [
+       -123.17373,
+       48.57847
+      ],
+      [
+       -123.17844,
+       48.58021
+      ],
+      [
+       -123.18009,
+       48.58186
+      ],
+      [
+       -123.18057,
+       48.58309
+      ],
+      [
+       -123.17973,
+       48.58327
+      ],
+      [
+       -123.17926,
+       48.58463
+      ],
+      [
+       -123.17775,
+       48.58481
+      ],
+      [
+       -123.17632,
+       48.58568
+      ],
+      [
+       -123.17674,
+       48.58698
+      ],
+      [
+       -123.17802,
+       48.58817
+      ],
+      [
+       -123.17816,
+       48.58903
+      ],
+      [
+       -123.17748,
+       48.58956
+      ],
+      [
+       -123.1775,
+       48.59072
+      ],
+      [
+       -123.17866,
+       48.59134
+      ],
+      [
+       -123.18072,
+       48.59401
+      ],
+      [
+       -123.18021,
+       48.5951
+      ],
+      [
+       -123.1785,
+       48.59609
+      ],
+      [
+       -123.17819,
+       48.59707
+      ],
+      [
+       -123.1767,
+       48.59817
+      ],
+      [
+       -123.1719,
+       48.59988
+      ]
+     ],
+     [
+      [
+       -123.17047,
+       48.58292
+      ],
+      [
+       -123.17034,
+       48.58271
+      ],
+      [
+       -123.17002,
+       48.58277
+      ],
+      [
+       -123.17047,
+       48.58292
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -123.16414,
+       48.6
+      ],
+      [
+       -123.17171,
+       48.6
+      ],
+      [
+       -123.16978,
+       48.60062
+      ],
+      [
+       -123.17103,
+       48.60235
+      ],
+      [
+       -123.16892,
+       48.60387
+      ],
+      [
+       -123.16684,
+       48.60433
+      ],
+      [
+       -123.16533,
+       48.60307
+      ],
+      [
+       -123.16593,
+       48.60193
+      ],
+      [
+       -123.16549,
+       48.60155
+      ],
+      [
+       -123.16577,
+       48.60131
+      ],
+      [
+       -123.16442,
+       48.60095
+      ],
+      [
+       -123.16414,
+       48.6
+      ]
+     ],
+     [
+      [
+       -123.1678,
+       48.60098
+      ],
+      [
+       -123.16836,
+       48.60087
+      ],
+      [
+       -123.16805,
+       48.60077
+      ],
+      [
+       -123.1678,
+       48.60098
+      ]
+     ],
+     [
+      [
+       -123.16918,
+       48.60124
+      ],
+      [
+       -123.16927,
+       48.60106
+      ],
+      [
+       -123.16897,
+       48.60089
+      ],
+      [
+       -123.16918,
+       48.60124
+      ]
+     ]
+    ],
+    [
+     [
+      [
+       -123.16598,
+       48.60332
+      ],
+      [
+       -123.16531,
+       48.60297
+      ],
+      [
+       -123.1658,
+       48.60242
+      ],
+      [
+       -123.16577,
+       48.60131
+      ],
+      [
+       -123.16432,
+       48.60086
+      ],
+      [
+       -123.16431,
+       48.60009
+      ],
+      [
+       -123.16345,
+       48.59944
+      ],
+      [
+       -123.16349,
+       48.59855
+      ],
+      [
+       -123.16728,
+       48.5972
+      ],
+      [
+       -123.16858,
+       48.59722
+      ],
+      [
+       -123.1689,
+       48.59793
+      ],
+      [
+       -123.17073,
+       48.59728
+      ],
+      [
+       -123.17074,
+       48.5966
+      ],
+      [
+       -123.16948,
+       48.59591
+      ],
+      [
+       -123.16926,
+       48.59423
+      ],
+      [
+       -123.17153,
+       48.59193
+      ],
+      [
+       -123.17215,
+       48.58951
+      ],
+      [
+       -123.17178,
+       48.58854
+      ],
+      [
+       -123.17049,
+       48.58771
+      ],
+      [
+       -123.17061,
+       48.58694
+      ],
+      [
+       -123.169,
+       48.58474
+      ],
+      [
+       -123.16849,
+       48.58322
+      ],
+      [
+       -123.16915,
+       48.5824
+      ],
+      [
+       -123.17113,
+       48.58219
+      ],
+      [
+       -123.17067,
+       48.58116
+      ],
+      [
+       -123.17217,
+       48.58025
+      ],
+      [
+       -123.17373,
+       48.57847
+      ],
+      [
+       -123.1774,
+       48.57966
+      ],
+      [
+       -123.1795,
+       48.58094
+      ],
+      [
+       -123.18057,
+       48.58309
+      ],
+      [
+       -123.17973,
+       48.58327
+      ],
+      [
+       -123.17915,
+       48.58471
+      ],
+      [
+       -123.17775,
+       48.58481
+      ],
+      [
+       -123.17632,
+       48.58568
+      ],
+      [
+       -123.17674,
+       48.58698
+      ],
+      [
+       -123.17802,
+       48.58817
+      ],
+      [
+       -123.17816,
+       48.58903
+      ],
+      [
+       -123.17748,
+       48.58956
+      ],
+      [
+       -123.1775,
+       48.59072
+      ],
+      [
+       -123.18054,
+       48.59335
+      ],
+      [
+       -123.18058,
+       48.59458
+      ],
+      [
+       -123.1785,
+       48.59609
+      ],
+      [
+       -123.17819,
+       48.59707
+      ],
+      [
+       -123.1767,
+       48.59817
+      ],
+      [
+       -123.16984,
+       48.60054
+      ],
+      [
+       -123.17103,
+       48.60235
+      ],
+      [
+       -123.1691,
+       48.60377
+      ],
+      [
+       -123.16684,
+       48.60433
+      ],
+      [
+       -123.16598,
+       48.60332
+      ]
+     ],
+     [
+      [
+       -123.17047,
+       48.58292
+      ],
+      [
+       -123.17034,
+       48.58271
+      ],
+      [
+       -123.17002,
+       48.58277
+      ],
+      [
+       -123.17047,
+       48.58292
+      ]
+     ],
+     [
+      [
+       -123.16808,
+       48.60101
+      ],
+      [
+       -123.16836,
+       48.60087
+      ],
+      [
+       -123.1678,
+       48.60098
+      ],
+      [
+       -123.16808,
+       48.60101
+      ]
+     ],
+     [
+      [
+       -123.16918,
+       48.60124
+      ],
+      [
+       -123.16927,
+       48.60106
+      ],
+      [
+       -123.16897,
+       48.60089
+      ],
+      [
+       -123.16918,
+       48.60124
+      ]
+     ]
+    ]
+   ],
+   "area_source": "NOAA ENC, harbour scale: the charted named water",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Mosquito Pass, available only to small craft with local knowledge",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "7",
+      "para": 214,
+      "page": 14,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ],
+   "line": [
+    [
+     48.57816,
+     -123.17574
+    ],
+    [
+     48.58149,
+     -123.17272
+    ],
+    [
+     48.58412,
+     -123.17195
+    ],
+    [
+     48.59119,
+     -123.176
+    ],
+    [
+     48.59499,
+     -123.17494
+    ],
+    [
+     48.5982,
+     -123.17121
+    ],
+    [
+     48.59996,
+     -123.16679
+    ],
+    [
+     48.6014,
+     -123.16704
+    ],
+    [
+     48.60654,
+     -123.1691
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.93 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: obstruction within 30 m, depth unknown (harbour chart).",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 7,
+      "what": "FAIL: obstruction within 30 m, depth unknown (harbour chart)",
+      "at": [
+       48.60068,
+       -123.16692
+      ]
+     }
+    ],
+    "least_ft": null
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Johns Pass",
+   "line": [
+    [
+     48.66406,
+     -123.16148
+    ],
+    [
+     48.66828,
+     -123.16506
+    ],
+    [
+     48.67059,
+     -123.16571
+    ],
+    [
+     48.67364,
+     -123.16085
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.7 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Hope Island passage (Skagit Bay)",
+   "line": [
+    [
+     48.39229,
+     -122.57964
+    ],
+    [
+     48.39851,
+     -122.58074
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 2 points, 0.38 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 32.5 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Liberty Bay entrance (Keyport)",
+   "line": [
+    [
+     47.70698,
+     -122.61851
+    ],
+    [
+     47.70614,
+     -122.62664
+    ],
+    [
+     47.70861,
+     -122.63277
+    ],
+    [
+     47.71294,
+     -122.63369
+    ]
+   ],
+   "line_depth_ft": 17.7,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 4 points, 0.88 nm; every leg checked by tools/depth.py at 17.7 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Port Washington Narrows, east approach"
+  },
+  {
+   "name": "Phinney Bay entrance",
+   "line": [
+    [
+     47.59056,
+     -122.65727
+    ],
+    [
+     47.589,
+     -122.66031
+    ],
+    [
+     47.58667,
+     -122.66143
+    ]
+   ],
+   "line_depth_ft": 20.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.3 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 22.2 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Sechelt Rapids",
+   "gate": {
+    "station": "63aef40a6a2b9417c0350313",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Due to the tortuous nature of the fairway and strong tidal streams in Sechelt Rapids, no vessel more than 40 m long and 3.4 m draught should attempt to enter. Entry to Sechelt Inlet is governed entirely by tidal conditions at Sechelt Rapids, and in general can be made only at slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 233,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "It is hazardous for any vessel to attempt to navigate Sechelt Rapids except at or near slack water. Large whirlpools, dangerous upwellings, 4 m standing waves and back eddies may be encountered at other times.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 249,
+      "page": "9-18",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "The preferred time for transit of Sechelt Rapids is at HW slack. The best route through is west of Boom Islet and Sechelt Islets light. Give Roland Point a wide berth on the flood to avoid dangerous rips and heavy overfalls.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 254,
+      "page": "9-18",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.74597,
+     -123.8988
+    ],
+    [
+     49.74392,
+     -123.89808
+    ],
+    [
+     49.74229,
+     -123.89864
+    ],
+    [
+     49.74037,
+     -123.89937
+    ],
+    [
+     49.7388,
+     -123.8992
+    ],
+    [
+     49.73788,
+     -123.89559
+    ],
+    [
+     49.73312,
+     -123.88863
+    ],
+    [
+     49.73042,
+     -123.88391
+    ],
+    [
+     49.72279,
+     -123.88377
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.69 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 51 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 5,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 51 m; NONNA has no data for all of it",
+      "at": [
+       49.73834,
+       -123.89739
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Surge Narrows (Beazley Passage)",
+   "gate": {
+    "station": "63aefe506a2b9417c0350720",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Because of currents and shoal rocks in Surge Narrows, Upper and Lower Rapids and Hole in the Wall, the route through Okisollo Channel is suitable only for small vessels and small craft.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 40,
+      "page": "10-3",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "This route should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 43,
+      "page": "10-3",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "The strongest tidal streams in the Surge Narrows area occur in Beazley Passage, where at large tides they reach 11½ kn on the flood and 9½ kn on the ebb. Duration of slack water throughout Surge Narrows varies from 5 to 11 minutes.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 47,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 12.0,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no depth for Surge Narrows (¶43–47: shoal rocks, Beazley Passage at least 60 m wide). CHS charts along the line: every depth area crossed 10 m or more, but a 16 ft sounding lies within 30 m of two legs, so the legs fail a check at 16 or 20 ft and pass at 12 ft; the 12 ft the line was searched and checked to is taken (the safer value). The area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -125.140491,
+       50.205321
+      ],
+      [
+       -125.139847,
+       50.205674
+      ],
+      [
+       -125.139902,
+       50.214415
+      ],
+      [
+       -125.138819,
+       50.223889
+      ],
+      [
+       -125.144015,
+       50.225738
+      ],
+      [
+       -125.146254,
+       50.227081
+      ],
+      [
+       -125.149846,
+       50.227061
+      ],
+      [
+       -125.151481,
+       50.227523
+      ],
+      [
+       -125.190466,
+       50.249664
+      ],
+      [
+       -125.189534,
+       50.250336
+      ],
+      [
+       -125.150719,
+       50.228277
+      ],
+      [
+       -125.149554,
+       50.227939
+      ],
+      [
+       -125.145746,
+       50.227919
+      ],
+      [
+       -125.143185,
+       50.226462
+      ],
+      [
+       -125.137581,
+       50.224311
+      ],
+      [
+       -125.138498,
+       50.214385
+      ],
+      [
+       -125.138553,
+       50.205326
+      ],
+      [
+       -125.139509,
+       50.204679
+      ],
+      [
+       -125.140491,
+       50.205321
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     50.22415,
+     -125.13711
+    ],
+    [
+     50.22455,
+     -125.1391
+    ],
+    [
+     50.22601,
+     -125.14344
+    ],
+    [
+     50.22716,
+     -125.14645
+    ],
+    [
+     50.2275,
+     -125.1497
+    ],
+    [
+     50.22958,
+     -125.15509
+    ],
+    [
+     50.23238,
+     -125.16012
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 1.03 nm, and accepted by the skipper as an exception: the check at 12 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 55 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 12 ft for 26 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 55 m; NONNA has no data for all of it",
+      "at": [
+       50.22659,
+       -125.14495
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 26 m; NONNA has no data for all of it",
+      "at": [
+       50.22733,
+       -125.14808
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Hole in the Wall",
+   "gate": {
+    "station": "63aefcb26a2b9417c035071e",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Hole in the Wall should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 60,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Tidal streams in Hole in the Wall reach 12 kn on the flood and 9½ kn on the ebb in the narrows, at the west entrance of the channel. The flood sets NE, and the duration of slack on average is four minutes.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 65,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.29545,
+     -125.21562
+    ],
+    [
+     50.30047,
+     -125.20882
+    ],
+    [
+     50.30166,
+     -125.20502
+    ],
+    [
+     50.30571,
+     -125.19283
+    ],
+    [
+     50.32295,
+     -125.1605
+    ],
+    [
+     50.32721,
+     -125.14626
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 3.31 nm; every leg checked by tools/depth.py at 12 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Gillard Passage and Yuculta Rapids",
+   "gate": {
+    "station": "5dd3064fe0fdc4b9b4be6978",
+    "radius_nm": 0.5
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "If late for slack water and unsure of Dent Rapids, small craft are advised to wait in Big Bay for the next slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 143,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.39118,
+     -125.14966
+    ],
+    [
+     50.39226,
+     -125.15115
+    ],
+    [
+     50.39289,
+     -125.15434
+    ],
+    [
+     50.39267,
+     -125.15748
+    ],
+    [
+     50.39301,
+     -125.1611
+    ],
+    [
+     50.3935,
+     -125.16341
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 0.57 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Dent Rapids",
+   "gate": {
+    "station": "63af06d56a2b9417c0353451",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.3987,
+     -125.19402
+    ],
+    [
+     50.4006,
+     -125.20066
+    ],
+    [
+     50.40597,
+     -125.21019
+    ],
+    [
+     50.40913,
+     -125.2141
+    ],
+    [
+     50.41167,
+     -125.21558
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.17 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Arran Rapids",
+   "gate": {
+    "station": "63aeff5884e5432cd3b71283",
+    "radius_nm": 0.3
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Strong tidal streams with overfalls, eddies and whirlpools exist in parts of Cordero Channel. During large tides these tidal streams reach maximum velocities of 10 kn in Yuculta Rapids, 12½ kn in Barber and Gillard Passages, 14 kn in Arran Rapids, 11 kn in Dent Rapids and 7 kn in Greene Point Rapids.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 139,
+      "page": "10-9",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Seymour Narrows",
+   "gate": {
+    "station": "63aefc7784e5432cd3b6eb1e",
+    "radius_nm": 0.6
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Low-powered vessels, vessels with tows, small craft, and mariners without local knowledge are strongly advised to navigate Seymour Narrows at or near slack water, maintaining a mid-channel course.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 19,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Here, tidal streams, which at some stages of the tide attain 16 kn, make it advisable for low-powered vessels and small craft to wait for slack water.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 17,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    },
+    {
+     "when": "strong",
+     "quote": "Violent tide rips extend about 0.4 mile south of Maud Island.",
+     "source": {
+      "doc": "PAC 202",
+      "chapter": "PAC202-1",
+      "para": 21,
+      "page": "1-2",
+      "edition": "2026/08"
+     }
+    }
+   ]
+  },
+  {
+   "name": "The Gorge (Victoria)",
+   "gate": {
+    "station": "64960066ebd87908f1fcb787",
+    "radius_nm": 0.2
+   },
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Tidal streams through The Gorge are extremely strong, with maximum rates of 6 kn and overfalls.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-2",
+      "para": 115,
+      "page": "2-14",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pickering Passage",
+   "gate": {
+    "station": "PUG1546",
+    "radius_nm": 0.4
+   },
+   "cautions": [
+    {
+     "when": "strong",
+     "quote": "Strong currents are present throughout the inlet, especially near the south end approaching Hammersley Inlet, where velocities can reach 5 knots at times.",
+     "source": {
+      "doc": "US Coast Pilot 7",
+      "chapter": "8",
+      "para": 547,
+      "page": 35,
+      "edition": "13 DEC 2026"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Uganda Passage",
+   "line": [
+    [
+     50.08617,
+     -125.03659
+    ],
+    [
+     50.0882,
+     -125.0378
+    ],
+    [
+     50.0914,
+     -125.0378
+    ],
+    [
+     50.09211,
+     -125.03695
+    ],
+    [
+     50.09287,
+     -125.03661
+    ],
+    [
+     50.09301,
+     -125.03756
+    ],
+    [
+     50.09296,
+     -125.03856
+    ],
+    [
+     50.0934,
+     -125.0388
+    ],
+    [
+     50.09389,
+     -125.03946
+    ],
+    [
+     50.0939,
+     -125.04127
+    ]
+   ],
+   "line_depth_ft": 16,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 10 points, 0.64 nm; every leg checked by tools/depth.py at 16 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Upper Rapids",
+   "line": [
+    [
+     50.3094,
+     -125.2665
+    ],
+    [
+     50.30973,
+     -125.26143
+    ],
+    [
+     50.31025,
+     -125.25016
+    ],
+    [
+     50.30849,
+     -125.24122
+    ],
+    [
+     50.30594,
+     -125.23446
+    ],
+    [
+     50.30178,
+     -125.22763
+    ],
+    [
+     50.29694,
+     -125.22247
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 2.0 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: crosses charted depths from 0 ft for 52 m (Canadian chart); sounding 1 ft within 30 m (Canadian chart); FAIL: sounding 1 ft within 30 m (Canadian chart).",
+   "areas": [
+    [
+     [
+      [
+       -125.24,
+       50.297
+      ],
+      [
+       -125.228,
+       50.297
+      ],
+      [
+       -125.228,
+       50.306
+      ],
+      [
+       -125.24,
+       50.306
+      ],
+      [
+       -125.24,
+       50.297
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Upper Rapids (50°18′N, 125°14′W), between Cooper Point and islands off the east shore, has a maximum rate of 11 kn. Overfalls and eddies are extremely dangerous. Upper Rapids should be navigated only at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 59,
+      "page": "10-4",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 1,
+      "what": "FAIL: crosses charted depths from 0 ft for 52 m (Canadian chart); sounding 1 ft within 30 m (Canadian chart)",
+      "at": [
+       50.30956,
+       -125.26396
+      ]
+     },
+     {
+      "leg": 2,
+      "what": "FAIL: sounding 1 ft within 30 m (Canadian chart)",
+      "at": [
+       50.30999,
+       -125.2558
+      ]
+     }
+    ],
+    "least_ft": 0.0
+   }
+  },
+  {
+   "name": "Enterprise Channel",
+   "areas": [
+    [
+     [
+      [
+       -123.328641,
+       48.401058
+      ],
+      [
+       -123.327891,
+       48.401156
+      ],
+      [
+       -123.316748,
+       48.401119
+      ],
+      [
+       -123.30697,
+       48.407498
+      ],
+      [
+       -123.305381,
+       48.407438
+      ],
+      [
+       -123.304751,
+       48.407526
+      ],
+      [
+       -123.29701,
+       48.407526
+      ],
+      [
+       -123.29633,
+       48.407436
+      ],
+      [
+       -123.295224,
+       48.407416
+      ],
+      [
+       -123.294414,
+       48.407056
+      ],
+      [
+       -123.29299,
+       48.407038
+      ],
+      [
+       -123.288937,
+       48.404412
+      ],
+      [
+       -123.290083,
+       48.403648
+      ],
+      [
+       -123.29361,
+       48.406042
+      ],
+      [
+       -123.294886,
+       48.406024
+      ],
+      [
+       -123.295696,
+       48.406384
+      ],
+      [
+       -123.29649,
+       48.406364
+      ],
+      [
+       -123.29717,
+       48.406454
+      ],
+      [
+       -123.304589,
+       48.406454
+      ],
+      [
+       -123.305299,
+       48.406362
+      ],
+      [
+       -123.30643,
+       48.406482
+      ],
+      [
+       -123.316132,
+       48.400121
+      ],
+      [
+       -123.327729,
+       48.400084
+      ],
+      [
+       -123.328319,
+       48.400002
+      ],
+      [
+       -123.328641,
+       48.401058
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Local knowledge strongly recommended.",
+     "source": {
+      "doc": "local"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Local knowledge is advised before attempting this channel. The fairway is tortuous and less than 0.1 mile wide in its narrowest part. Tidal streams run at 3 kn and there is a considerable amount of kelp.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-2",
+      "para": 128,
+      "page": "2-16",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 6.5,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no depth (¶128: the fairway is tortuous and less than 0.1 mile wide in its narrowest part). CHS charts: a depth area of 2–5 m where the line rounds the north end of Trial Islands, 5 m or more elsewhere; NONNA on the line at least 10.9 ft, within 25 m 7.4 ft. The least depth is the chart area's 2 m (6.5 ft; the safer value). The area is a corridor 60 m either side of the line.",
+   "line": [
+    [
+     48.40658,
+     -123.31081
+    ],
+    [
+     48.40778,
+     -123.30794
+    ],
+    [
+     48.40815,
+     -123.30336
+    ],
+    [
+     48.4069,
+     -123.29641
+    ],
+    [
+     48.40623,
+     -123.29218
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 5 points, 0.78 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: the route goes round (2.08 nm), not through the drawn line: an end is too far in.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route goes round (2.08 nm), not through the drawn line: an end is too far in",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Newcastle Island Passage",
+   "areas": [
+    [
+     [
+      [
+       -123.9395,
+       49.178
+      ],
+      [
+       -123.9445,
+       49.1815
+      ],
+      [
+       -123.948,
+       49.186
+      ],
+      [
+       -123.9495,
+       49.191
+      ],
+      [
+       -123.952,
+       49.196
+      ],
+      [
+       -123.95,
+       49.1965
+      ],
+      [
+       -123.9465,
+       49.191
+      ],
+      [
+       -123.945,
+       49.186
+      ],
+      [
+       -123.9415,
+       49.182
+      ],
+      [
+       -123.9375,
+       49.1785
+      ],
+      [
+       -123.9395,
+       49.178
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is narrow, shallow and suitable only for small vessels.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 172,
+      "page": "7-19",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "No vessel shall proceed at a speed greater than 5 kn in Newcastle Island Passage between Bate Point and Pimbury Point.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 173,
+      "page": "7-19",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Caution. — Many vessels have struck Oregon Rock. The safe channel through Newcastle Island Passage is east of Oregon Rock, between Oregon Rock and Newcastle Island.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 177,
+      "page": "7-20",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 6.5,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no depth (¶172: narrow, shallow and suitable only for small vessels). CHS charts: depth areas of 2–5 m where the passage narrows by Passage Rock and at the south entrance, 5 m or more elsewhere; NONNA along the line at least 9.8 ft. The least depth is the chart area's 2 m (6.5 ft; the safer value). The area (drawn on the chart land) stays.",
+   "line": [
+    [
+     49.17498,
+     -123.93532
+    ],
+    [
+     49.17643,
+     -123.93777
+    ],
+    [
+     49.17979,
+     -123.94082
+    ],
+    [
+     49.18482,
+     -123.94398
+    ],
+    [
+     49.18909,
+     -123.94639
+    ],
+    [
+     49.19192,
+     -123.94749
+    ],
+    [
+     49.19309,
+     -123.94742
+    ],
+    [
+     49.19402,
+     -123.94822
+    ],
+    [
+     49.19558,
+     -123.95134
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.43 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: FAIL: sounding -1 ft within 15 m (Canadian chart); rock 'Passage Rock' -0 ft within 15 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "FAIL: sounding -1 ft within 15 m (Canadian chart); rock 'Passage Rock' -0 ft within 15 m (Canadian chart)",
+      "at": [
+       49.1823,
+       -123.9424
+      ]
+     }
+    ],
+    "least_ft": -1.0
+   }
+  },
+  {
+   "name": "Malibu Rapids",
+   "areas": [
+    [
+     [
+      [
+       -123.856,
+       50.1645
+      ],
+      [
+       -123.849,
+       50.1645
+      ],
+      [
+       -123.849,
+       50.1685
+      ],
+      [
+       -123.856,
+       50.1685
+      ],
+      [
+       -123.856,
+       50.1645
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is suitable for small vessels and should be negotiated at or near slack water.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 224,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Keep in mid-channel between the light and Malibu Islet. The channel east of Malibu Islet is not recommended. Before entering from either direction, make a securité call on Channel 16 to announce passage to other vessels.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 224,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Tidal streams in Malibu Rapids attain 9 kn on the flood and ebb on large tides.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 227,
+      "page": "9-16",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 6.5,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no depth for Malibu Rapids (¶224: a narrow gorge, suitable for small vessels, at or near slack water; keep in mid-channel between the light and Malibu Islet). CHS charts: the gorge in a 2–5 m depth area; NONNA along the line at least 13.7 ft, with drying ledges within 10 m of it in the gorge. The least depth is the chart area's 2 m (6.5 ft; the safer value).",
+   "line": [
+    [
+     50.16117,
+     -123.85249
+    ],
+    [
+     50.16254,
+     -123.85298
+    ],
+    [
+     50.16335,
+     -123.85251
+    ],
+    [
+     50.16403,
+     -123.85116
+    ],
+    [
+     50.16412,
+     -123.85024
+    ],
+    [
+     50.16458,
+     -123.84929
+    ],
+    [
+     50.16673,
+     -123.84833
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 0.42 nm, and accepted by the skipper as an exception: the check at 6.5 ft, 15 m from hazards, found: FAIL: crosses land (Canadian chart); FAIL: crosses land (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 4,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.16407,
+       -123.8507
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.16435,
+       -123.84976
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "The Gorge (Gorge Harbour)",
+   "areas": [
+    [
+     [
+      [
+       -125.0175,
+       50.0855
+      ],
+      [
+       -125.014,
+       50.0855
+      ],
+      [
+       -125.014,
+       50.0915
+      ],
+      [
+       -125.0175,
+       50.0915
+      ],
+      [
+       -125.0175,
+       50.0855
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The Gorge, north of Guide Islets, is the narrow entrance to Gorge Harbour. It is about 0.5 mile long and less than 61 m wide in places. Least depth in the fairway is 10.5 m.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 97,
+      "page": "10-6",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Tidal streams attain 4 kn at the entrance to The Gorge.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 98,
+      "page": "10-6",
+      "edition": "2026/11"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Eagle Harbor entrance (Bainbridge Island)",
+   "line": [
+    [
+     47.61354,
+     -122.49263
+    ],
+    [
+     47.61897,
+     -122.4951
+    ],
+    [
+     47.62056,
+     -122.49822
+    ],
+    [
+     47.62167,
+     -122.50519
+    ],
+    [
+     47.61929,
+     -122.50977
+    ],
+    [
+     47.61877,
+     -122.51337
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 6 points, 1.17 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Port Gamble Bay entrance",
+   "line": [
+    [
+     47.86573,
+     -122.57753
+    ],
+    [
+     47.85376,
+     -122.57784
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 2 points, 0.72 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Drayton Harbor entrance (Blaine)",
+   "line": [
+    [
+     48.99457,
+     -122.78063
+    ],
+    [
+     48.99285,
+     -122.7762
+    ],
+    [
+     48.99181,
+     -122.77161
+    ],
+    [
+     48.99108,
+     -122.76741
+    ],
+    [
+     48.98954,
+     -122.76565
+    ],
+    [
+     48.9866,
+     -122.76389
+    ],
+    [
+     48.98238,
+     -122.765
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 7 points, 1.13 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: FAIL: depth band spans 12 ft: 12 ft–18 ft (harbour); grid (NCEI) -0.0 ft MLLW at 48.98238, -122.76500.",
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 6,
+      "what": "FAIL: depth band spans 12 ft: 12 ft–18 ft (harbour); grid (NCEI) -0.0 ft MLLW at 48.98238, -122.76500",
+      "at": [
+       48.98238,
+       -122.765
+      ]
+     }
+    ],
+    "least_ft": -0.0
+   },
+   "hand_drawn": true,
+   "margin_exempt": true
+  },
+  {
+   "name": "Cornet Bay entrance",
+   "line": [
+    [
+     48.4049,
+     -122.62214
+    ],
+    [
+     48.40343,
+     -122.62274
+    ],
+    [
+     48.40173,
+     -122.62492
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 3 points, 0.23 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS, least 22.2 ft on the depth grid; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Thulin Passage",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Logbooms are often secured to the east shore where there are a number of concrete abutments and dolphins.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 358,
+      "page": "9-27",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "line": [
+    [
+     50.01921,
+     -124.8135
+    ],
+    [
+     50.01532,
+     -124.81023
+    ],
+    [
+     50.01039,
+     -124.80665
+    ],
+    [
+     50.00691,
+     -124.80306
+    ],
+    [
+     50.00475,
+     -124.79915
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23): waypoints in the middle of the channel, 5 points, 1.04 nm; every leg checked by tools/depth.py at 20 ft, 30 m from charted rocks, wrecks, obstructions and soundings: all PASS; the path finder routes through it.",
+   "hand_drawn": true
+  },
+  {
+   "name": "Garden Bay entrance (Pender Harbour)",
+   "line": [
+    [
+     49.63121,
+     -124.06104
+    ],
+    [
+     49.63017,
+     -124.05806
+    ],
+    [
+     49.6283,
+     -124.0544
+    ],
+    [
+     49.62828,
+     -124.04767
+    ],
+    [
+     49.62881,
+     -124.0433
+    ],
+    [
+     49.6283,
+     -124.033
+    ],
+    [
+     49.6265,
+     -124.0289
+    ],
+    [
+     49.6272,
+     -124.0238
+    ],
+    [
+     49.62951,
+     -124.02216
+    ]
+   ],
+   "line_depth_ft": 16,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 9 points, 1.7 nm, and accepted by the skipper as an exception: the check at 16 ft, 30 m from hazards, found: the route cannot reach the stored line's far end.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": null,
+      "what": "the route cannot reach the stored line's far end",
+      "at": null
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Iroquois and Page Passages",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "A speed limit of 8 km/h (4 kn) is prescribed by the Vessel Operation Restriction Regulations for Page Passage, Canoe Bay and Iroquois Passage.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 158,
+      "page": "6-14",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Rose Rock lies in mid-channel, at the north end of Page Passage. Three rocks, two with less than 2 m over them and one that dries 0.2 m, lie in or near mid-channel.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-6",
+      "para": 159,
+      "page": "6-14",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 10.0,
+   "datum": "chart datum",
+   "source": "PAC 201 gives no least depth (¶159, ¶167: rocks in and near mid-channel). CHS charts along the line: depth areas of 2 m (a 7–16 ft band at the south entrance, settled by NONNA: least 10 ft within 25 m) and 5 m or more elsewhere; NONNA's 10 ft is used. The area is a corridor 50 m either side of the line.",
+   "areas": [
+    [
+     [
+      [
+       -123.394898,
+       48.664556
+      ],
+      [
+       -123.396314,
+       48.664502
+      ],
+      [
+       -123.396962,
+       48.665198
+      ],
+      [
+       -123.396919,
+       48.665987
+      ],
+      [
+       -123.395928,
+       48.666593
+      ],
+      [
+       -123.394946,
+       48.666787
+      ],
+      [
+       -123.383506,
+       48.67416
+      ],
+      [
+       -123.376571,
+       48.676712
+      ],
+      [
+       -123.371579,
+       48.677719
+      ],
+      [
+       -123.371092,
+       48.678821
+      ],
+      [
+       -123.362638,
+       48.685257
+      ],
+      [
+       -123.36263,
+       48.686431
+      ],
+      [
+       -123.3852,
+       48.701737
+      ],
+      [
+       -123.388716,
+       48.702874
+      ],
+      [
+       -123.40409,
+       48.704857
+      ],
+      [
+       -123.404664,
+       48.704609
+      ],
+      [
+       -123.405336,
+       48.705391
+      ],
+      [
+       -123.40431,
+       48.705743
+      ],
+      [
+       -123.388284,
+       48.703726
+      ],
+      [
+       -123.3844,
+       48.702463
+      ],
+      [
+       -123.36137,
+       48.686769
+      ],
+      [
+       -123.361362,
+       48.684943
+      ],
+      [
+       -123.369908,
+       48.678379
+      ],
+      [
+       -123.370621,
+       48.677081
+      ],
+      [
+       -123.376029,
+       48.675888
+      ],
+      [
+       -123.382694,
+       48.67344
+      ],
+      [
+       -123.394254,
+       48.666013
+      ],
+      [
+       -123.395272,
+       48.665807
+      ],
+      [
+       -123.395681,
+       48.665613
+      ],
+      [
+       -123.395638,
+       48.665402
+      ],
+      [
+       -123.395686,
+       48.665298
+      ],
+      [
+       -123.395102,
+       48.665444
+      ],
+      [
+       -123.394898,
+       48.664556
+      ]
+     ]
+    ]
+   ],
+   "line": [
+    [
+     48.6642,
+     -123.39835
+    ],
+    [
+     48.66978,
+     -123.38619
+    ],
+    [
+     48.67547,
+     -123.37534
+    ],
+    [
+     48.6774,
+     -123.3711
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 4 points, 1.34 nm, and accepted by the skipper as an exception: the check at 10 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 10 ft for 405 m; NONNA has no data for all of it.",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 1,
+      "what": "UNDECIDED: Canadian chart depth band spans 10 ft for 405 m; NONNA has no data for all of it",
+      "at": [
+       48.66699,
+       -123.39227
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Telescope Passage",
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "It is very narrow and has drying rocks in mid-channel and on its west side. Favour the Nelson Island shore. The least depth through the fairway is 7.2 m. Mariners not familiar with Telescope Passage are advised to navigate at LW when dangers are visible.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-9",
+      "para": 190,
+      "page": "9-13",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Telescope Passage is partly blocked by underwater rocks that extend from the 70-meter island at the North entrance. Strongly favor the Nelson Island side until past the 70-meter island.",
+     "source": {
+      "doc": "local"
+     }
+    }
+   ],
+   "line": [
+    [
+     49.75029,
+     -124.15584
+    ],
+    [
+     49.75247,
+     -124.15434
+    ],
+    [
+     49.75421,
+     -124.15165
+    ],
+    [
+     49.7553,
+     -124.15
+    ],
+    [
+     49.7559,
+     -124.1488
+    ],
+    [
+     49.75763,
+     -124.14647
+    ],
+    [
+     49.75821,
+     -124.14579
+    ],
+    [
+     49.75892,
+     -124.1454
+    ]
+   ],
+   "line_depth_ft": 12.0,
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 8 points, 0.67 nm, and accepted by the skipper as an exception: the check at 12 ft, 30 m from hazards, found: UNDECIDED: Canadian chart depth band spans 12 ft for 28 m; NONNA has no data for all of it; FAIL: crosses charted depths from 0 ft for 82 m (Canadian chart); rock unknown depth within 30 m (Canadian chart); FAIL: crosses charted depths from 0 ft for 76 m (Canadian chart); rock unknown depth within 30 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 12 ft for 28 m; NONNA has no data for all of it",
+      "at": [
+       49.75476,
+       -124.15082
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "FAIL: crosses charted depths from 0 ft for 82 m (Canadian chart); rock unknown depth within 30 m (Canadian chart)",
+      "at": [
+       49.7556,
+       -124.1494
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "FAIL: crosses charted depths from 0 ft for 76 m (Canadian chart); rock unknown depth within 30 m (Canadian chart)",
+      "at": [
+       49.75677,
+       -124.14763
+      ]
+     }
+    ],
+    "least_ft": 0.0
+   }
+  },
+  {
+   "name": "False Narrows",
+   "areas": [
+    [
+     [
+      [
+       -123.798475,
+       49.139872
+      ],
+      [
+       -123.796035,
+       49.138343
+      ],
+      [
+       -123.79503,
+       49.138192
+      ],
+      [
+       -123.793348,
+       49.137592
+      ],
+      [
+       -123.792392,
+       49.137014
+      ],
+      [
+       -123.791309,
+       49.136968
+      ],
+      [
+       -123.790038,
+       49.136951
+      ],
+      [
+       -123.789029,
+       49.136581
+      ],
+      [
+       -123.787951,
+       49.136496
+      ],
+      [
+       -123.786774,
+       49.136118
+      ],
+      [
+       -123.785906,
+       49.135924
+      ],
+      [
+       -123.785536,
+       49.135755
+      ],
+      [
+       -123.784323,
+       49.135583
+      ],
+      [
+       -123.783339,
+       49.135216
+      ],
+      [
+       -123.782353,
+       49.135029
+      ],
+      [
+       -123.781956,
+       49.134853
+      ],
+      [
+       -123.78101,
+       49.134706
+      ],
+      [
+       -123.780419,
+       49.134626
+      ],
+      [
+       -123.779389,
+       49.134594
+      ],
+      [
+       -123.776777,
+       49.133137
+      ],
+      [
+       -123.774698,
+       49.131685
+      ],
+      [
+       -123.772288,
+       49.130101
+      ],
+      [
+       -123.770395,
+       49.129221
+      ],
+      [
+       -123.768955,
+       49.128472
+      ],
+      [
+       -123.76752,
+       49.127372
+      ],
+      [
+       -123.767529,
+       49.126756
+      ],
+      [
+       -123.766185,
+       49.125878
+      ],
+      [
+       -123.763183,
+       49.125909
+      ],
+      [
+       -123.762237,
+       49.125662
+      ],
+      [
+       -123.76073,
+       49.124807
+      ],
+      [
+       -123.759064,
+       49.124803
+      ],
+      [
+       -123.757438,
+       49.12389
+      ],
+      [
+       -123.758542,
+       49.12309
+      ],
+      [
+       -123.759656,
+       49.123797
+      ],
+      [
+       -123.76129,
+       49.123793
+      ],
+      [
+       -123.763083,
+       49.124738
+      ],
+      [
+       -123.763497,
+       49.124851
+      ],
+      [
+       -123.766815,
+       49.124882
+      ],
+      [
+       -123.769051,
+       49.126344
+      ],
+      [
+       -123.76906,
+       49.126988
+      ],
+      [
+       -123.770085,
+       49.127688
+      ],
+      [
+       -123.771385,
+       49.128359
+      ],
+      [
+       -123.773352,
+       49.129279
+      ],
+      [
+       -123.775882,
+       49.130935
+      ],
+      [
+       -123.777923,
+       49.132363
+      ],
+      [
+       -123.779971,
+       49.133586
+      ],
+      [
+       -123.780581,
+       49.133554
+      ],
+      [
+       -123.78137,
+       49.133654
+      ],
+      [
+       -123.782624,
+       49.133867
+      ],
+      [
+       -123.783047,
+       49.134051
+      ],
+      [
+       -123.783981,
+       49.134224
+      ],
+      [
+       -123.784917,
+       49.134577
+      ],
+      [
+       -123.786184,
+       49.134765
+      ],
+      [
+       -123.786634,
+       49.134956
+      ],
+      [
+       -123.787406,
+       49.135122
+      ],
+      [
+       -123.788429,
+       49.135464
+      ],
+      [
+       -123.789551,
+       49.135559
+      ],
+      [
+       -123.790462,
+       49.135909
+      ],
+      [
+       -123.791391,
+       49.135892
+      ],
+      [
+       -123.793048,
+       49.136026
+      ],
+      [
+       -123.794292,
+       49.136708
+      ],
+      [
+       -123.79563,
+       49.137188
+      ],
+      [
+       -123.796825,
+       49.137397
+      ],
+      [
+       -123.799605,
+       49.139088
+      ],
+      [
+       -123.798475,
+       49.139872
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "Local knowledge strongly recommended.",
+     "source": {
+      "doc": "local"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "It is suitable only for small craft and local knowledge is advised. The navigable channel, with depths of 0.6 to 1.5 m, leads north of a long narrow drying ledge near the middle of the passage. Kelp grows profusely in the narrows during summer and autumn and is a hazard.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 64,
+      "page": "7-9",
+      "edition": "2026/11"
+     }
+    },
+    {
+     "when": "always",
+     "quote": "Approaching False Narrows from Pylades Channel hold to the Mudge Island shore to avoid the drying area to the north that has a number of large boulders on it. At the west end keep on the West Range until close to the Mudge Island shore to avoid the drying spit extending west of the West Range.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-7",
+      "para": 71,
+      "page": "7-10",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 2.0,
+   "datum": "chart datum",
+   "source": "PAC 201 ¶64: the navigable channel has depths of 0.6 to 1.5 m. NONNA along the line at least 3.3 ft. The least depth is PAC 201's 0.6 m (2.0 ft; the safer value). The area is a corridor 60 m either side of the line.",
+   "line": [
+    [
+     49.13702,
+     -123.79332
+    ],
+    [
+     49.13659,
+     -123.79187
+    ],
+    [
+     49.13643,
+     -123.79025
+    ],
+    [
+     49.13638,
+     -123.78746
+    ],
+    [
+     49.1355,
+     -123.7841
+    ],
+    [
+     49.13482,
+     -123.78168
+    ],
+    [
+     49.13441,
+     -123.77981
+    ],
+    [
+     49.13362,
+     -123.77877
+    ],
+    [
+     49.13172,
+     -123.77618
+    ],
+    [
+     49.13042,
+     -123.77462
+    ],
+    [
+     49.12969,
+     -123.77282
+    ],
+    [
+     49.12879,
+     -123.77089
+    ],
+    [
+     49.12808,
+     -123.76952
+    ],
+    [
+     49.12739,
+     -123.76855
+    ],
+    [
+     49.12615,
+     -123.76758
+    ],
+    [
+     49.12538,
+     -123.7665
+    ],
+    [
+     49.12538,
+     -123.76334
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 17 points, 1.45 nm, and accepted by the skipper as an exception: the check at 2 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 2 ft for 60 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 228 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 290 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 219 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 172 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 87 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 26 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 181 m; NONNA has no data for all of it; FAIL: sounding 2 ft within 15 m (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 60 m; NONNA has no data for all of it",
+      "at": [
+       49.13651,
+       -123.79106
+      ]
+     },
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 228 m; NONNA has no data for all of it",
+      "at": [
+       49.1364,
+       -123.78885
+      ]
+     },
+     {
+      "leg": 4,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 290 m; NONNA has no data for all of it",
+      "at": [
+       49.13594,
+       -123.78578
+      ]
+     },
+     {
+      "leg": 5,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 219 m; NONNA has no data for all of it",
+      "at": [
+       49.13516,
+       -123.78289
+      ]
+     },
+     {
+      "leg": 6,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 172 m; NONNA has no data for all of it",
+      "at": [
+       49.13461,
+       -123.78074
+      ]
+     },
+     {
+      "leg": 7,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 87 m; NONNA has no data for all of it",
+      "at": [
+       49.13402,
+       -123.77929
+      ]
+     },
+     {
+      "leg": 13,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 26 m; NONNA has no data for all of it",
+      "at": [
+       49.12774,
+       -123.76904
+      ]
+     },
+     {
+      "leg": 14,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 181 m; NONNA has no data for all of it",
+      "at": [
+       49.12677,
+       -123.76807
+      ]
+     },
+     {
+      "leg": 15,
+      "what": "FAIL: sounding 2 ft within 15 m (Canadian chart)",
+      "at": [
+       49.12577,
+       -123.76704
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  },
+  {
+   "name": "Whiterock Passage",
+   "areas": [
+    [
+     [
+      [
+       -125.115532,
+       50.23603
+      ],
+      [
+       -125.115498,
+       50.238213
+      ],
+      [
+       -125.114788,
+       50.238753
+      ],
+      [
+       -125.114793,
+       50.241083
+      ],
+      [
+       -125.114373,
+       50.241443
+      ],
+      [
+       -125.114393,
+       50.242516
+      ],
+      [
+       -125.114761,
+       50.243215
+      ],
+      [
+       -125.114365,
+       50.243762
+      ],
+      [
+       -125.113325,
+       50.244049
+      ],
+      [
+       -125.111803,
+       50.244156
+      ],
+      [
+       -125.110856,
+       50.244249
+      ],
+      [
+       -125.110043,
+       50.24443
+      ],
+      [
+       -125.109232,
+       50.244699
+      ],
+      [
+       -125.1087,
+       50.244986
+      ],
+      [
+       -125.108,
+       50.245295
+      ],
+      [
+       -125.107209,
+       50.245632
+      ],
+      [
+       -125.107001,
+       50.245923
+      ],
+      [
+       -125.106125,
+       50.246379
+      ],
+      [
+       -125.105655,
+       50.246619
+      ],
+      [
+       -125.105491,
+       50.246862
+      ],
+      [
+       -125.1051,
+       50.247315
+      ],
+      [
+       -125.104695,
+       50.247544
+      ],
+      [
+       -125.104641,
+       50.247926
+      ],
+      [
+       -125.104177,
+       50.248147
+      ],
+      [
+       -125.103978,
+       50.248243
+      ],
+      [
+       -125.103789,
+       50.248468
+      ],
+      [
+       -125.103438,
+       50.248808
+      ],
+      [
+       -125.102993,
+       50.249172
+      ],
+      [
+       -125.101706,
+       50.251457
+      ],
+      [
+       -125.09991,
+       50.253279
+      ],
+      [
+       -125.099925,
+       50.254677
+      ],
+      [
+       -125.098665,
+       50.257107
+      ],
+      [
+       -125.098662,
+       50.258186
+      ],
+      [
+       -125.097239,
+       50.260562
+      ],
+      [
+       -125.096668,
+       50.262293
+      ],
+      [
+       -125.095543,
+       50.263641
+      ],
+      [
+       -125.094519,
+       50.266117
+      ],
+      [
+       -125.089038,
+       50.269708
+      ],
+      [
+       -125.088616,
+       50.2707
+      ],
+      [
+       -125.082347,
+       50.274724
+      ],
+      [
+       -125.081553,
+       50.274216
+      ],
+      [
+       -125.087644,
+       50.27034
+      ],
+      [
+       -125.088062,
+       50.269352
+      ],
+      [
+       -125.093541,
+       50.265763
+      ],
+      [
+       -125.094497,
+       50.263379
+      ],
+      [
+       -125.095612,
+       50.262047
+      ],
+      [
+       -125.096161,
+       50.260358
+      ],
+      [
+       -125.097558,
+       50.258054
+      ],
+      [
+       -125.097555,
+       50.256993
+      ],
+      [
+       -125.098815,
+       50.254563
+      ],
+      [
+       -125.09883,
+       50.253081
+      ],
+      [
+       -125.100694,
+       50.251143
+      ],
+      [
+       -125.102007,
+       50.248828
+      ],
+      [
+       -125.102522,
+       50.248392
+      ],
+      [
+       -125.102831,
+       50.248092
+      ],
+      [
+       -125.103122,
+       50.247777
+      ],
+      [
+       -125.103543,
+       50.247553
+      ],
+      [
+       -125.103679,
+       50.247554
+      ],
+      [
+       -125.103665,
+       50.247256
+      ],
+      [
+       -125.1042,
+       50.246885
+      ],
+      [
+       -125.104489,
+       50.246538
+      ],
+      [
+       -125.104765,
+       50.246181
+      ],
+      [
+       -125.105415,
+       50.245821
+      ],
+      [
+       -125.106119,
+       50.245477
+      ],
+      [
+       -125.106351,
+       50.245168
+      ],
+      [
+       -125.10736,
+       50.244705
+      ],
+      [
+       -125.10802,
+       50.244414
+      ],
+      [
+       -125.108608,
+       50.244101
+      ],
+      [
+       -125.109597,
+       50.24377
+      ],
+      [
+       -125.110584,
+       50.243551
+      ],
+      [
+       -125.111657,
+       50.243444
+      ],
+      [
+       -125.113055,
+       50.243351
+      ],
+      [
+       -125.113595,
+       50.243238
+      ],
+      [
+       -125.113639,
+       50.243185
+      ],
+      [
+       -125.113287,
+       50.242644
+      ],
+      [
+       -125.113307,
+       50.241217
+      ],
+      [
+       -125.113727,
+       50.240857
+      ],
+      [
+       -125.113732,
+       50.238507
+      ],
+      [
+       -125.114442,
+       50.237967
+      ],
+      [
+       -125.114408,
+       50.23603
+      ],
+      [
+       -125.115532,
+       50.23603
+      ]
+     ]
+    ]
+   ],
+   "cautions": [
+    {
+     "when": "always",
+     "quote": "The passage has drying banks on both sides and is obstructed at the south end by an islet and several drying rocks. A channel with a least depth of 1.5 m has been dredged through the bank.",
+     "source": {
+      "doc": "PAC 201",
+      "chapter": "PAC201-10",
+      "para": 35,
+      "page": "10-3",
+      "edition": "2026/11"
+     }
+    }
+   ],
+   "least_depth_ft": 2.0,
+   "datum": "chart datum",
+   "source": "PAC 201 ¶35: a channel with a least depth of 1.5 m dredged through the bank. CHS chart (1:5,000): a 2–5 m strip 8–25 m wide between drying banks. NONNA where it has values on the line at least 2.0 ft (no value at most of the narrows). The least depth is NONNA's 2.0 ft, the shallowest of the three (the safer value; the maintained depth may have silted). The area is a corridor 40 m either side of the line.",
+   "line": [
+    [
+     50.241,
+     -125.11484
+    ],
+    [
+     50.24317,
+     -125.11343
+    ],
+    [
+     50.2438,
+     -125.11173
+    ],
+    [
+     50.24405,
+     -125.11014
+    ],
+    [
+     50.2444,
+     -125.10892
+    ],
+    [
+     50.24487,
+     -125.10759
+    ],
+    [
+     50.24599,
+     -125.10567
+    ],
+    [
+     50.24662,
+     -125.10492
+    ],
+    [
+     50.24739,
+     -125.10419
+    ],
+    [
+     50.24801,
+     -125.10355
+    ],
+    [
+     50.2486,
+     -125.10298
+    ],
+    [
+     50.25318,
+     -125.09937
+    ],
+    [
+     50.26597,
+     -125.08926
+    ],
+    [
+     50.27042,
+     -125.0863
+    ]
+   ],
+   "line_source": "Drawn by hand in the pass line editor (tools/lineeditor.py, 2026-12-23), 14 points, 2.14 nm, and accepted by the skipper as an exception: the check at 2 ft, 15 m from hazards, found: UNDECIDED: Canadian chart depth band spans 2 ft for 28 m; NONNA has no data for all of it; UNDECIDED: Canadian chart depth band spans 2 ft for 58 m; NONNA has no data for all of it; FAIL: crosses land (Canadian chart).",
+   "hand_drawn": true,
+   "margin_exempt": true,
+   "line_exception": {
+    "accepted": "2026-12-23",
+    "findings": [
+     {
+      "leg": 2,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 28 m; NONNA has no data for all of it",
+      "at": [
+       50.24348,
+       -125.11258
+      ]
+     },
+     {
+      "leg": 3,
+      "what": "UNDECIDED: Canadian chart depth band spans 2 ft for 58 m; NONNA has no data for all of it",
+      "at": [
+       50.24393,
+       -125.11093
+      ]
+     },
+     {
+      "leg": 9,
+      "what": "FAIL: crosses land (Canadian chart)",
+      "at": [
+       50.2477,
+       -125.10387
+      ]
+     }
+    ],
+    "least_ft": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pass line editor</title>
+<meta name="claude:search" content="An editor for the route planner's lines through narrow passes: each pass opens on a high-resolution nautical chart in a large dialog, and waypoints are set, moved and removed with the mouse, then saved. Like a chart plotter's route tool for drawing a track by hand.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111417);--ink:light-dark(#14181c,#e7eaed);--mute:light-dark(#56606a,#a7b0b9);--rule:light-dark(#d5dbe0,#2c3238);--acc:#1f5fd6;--red:#c4001a;--card:light-dark(#f4f6f8,#1a1f24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:20px max(3vw,16px) 8px}
+h1{font-size:34px;line-height:1.05;margin:0 0 8px}
+p{margin:4px 0;max-width:72ch}.m{color:var(--mute);font-size:14px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;padding:12px max(3vw,16px) 32px}
+#list button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--card);min-height:44px}
+#list button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#list button:hover{border-color:var(--acc)}
+#list b{font-weight:600}#list small{color:var(--mute)}#list .done small{color:#2e9e4f}
+dialog{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--rule)}
+.bar h2{font-size:18px;margin:0 10px 0 0}
+.bar button{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border:1px solid var(--rule);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+.bar button:focus-visible{outline:3px solid var(--acc)}
+.bar button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#status{font-size:14px;color:var(--mute);margin-left:auto}
+.main{flex:1;display:flex;min-height:0}
+#view{flex:1;overflow:auto;position:relative;background:#e8eef2;cursor:crosshair;touch-action:none}
+#wrap{position:relative;transform-origin:0 0}
+#wrap img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+#wrap svg{position:absolute;inset:0;width:100%;height:100%}
+aside{width:250px;border-left:1px solid var(--rule);overflow:auto;padding:10px;font-size:13px}
+aside ol{margin:6px 0;padding-left:26px}aside li{margin:2px 0;font-variant-numeric:tabular-nums}
+.key{display:grid;gap:4px;margin:8px 0}.key span{display:flex;align-items:center;gap:6px}
+@media(max-width:700px){aside{display:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Pass line editor</h1>
+<p>Open a pass: its line starts as Claude's suggestion, numbered from one end to the other. Drag the waypoints where they belong, remove the ones not needed, add others, then save.</p>
+<p class="m">Drag a point (mouse down on it, move, let go) to move it. Right-click or double-click a point, or × in the list, to remove it: the others are numbered again. Click on the chart to add a point at the end; near a leg, it goes into that leg. Drag the chart to pan; zoom with the buttons or Ctrl + wheel. "Back to suggestion" starts over from Claude's line. Save stores the line for Claude to check (depth and route) before it goes into the planner.</p>
+<p class="m" id="dbnote">Connecting to the store…</p>
+</header>
+<div id="list"></div>
+
+<dialog id="dlg">
+  <div class="bar">
+    <h2 id="title"></h2>
+    <button id="zout" title="Zoom out">−</button><button id="zin" title="Zoom in">+</button><button id="fit">Fit</button>
+    <button id="fromprop">Back to suggestion</button><button id="undo">Undo</button><button id="clear">Clear</button>
+    <button id="save" class="pri">Save</button><button id="close">Close</button>
+    <span id="status"></span>
+  </div>
+  <div class="main">
+    <div id="view"><div id="wrap"><img id="chart" alt=""><svg id="ov"></svg></div></div>
+    <aside>
+      <div class="key">
+        <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#5b6670" stroke-width="3" stroke-dasharray="6 4"/></svg> line stored now</span>
+        <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#1f5fd6" stroke-width="2" opacity=".55"/></svg> Claude's suggestion</span>
+        <span><svg width="28" height="12"><line x1="0" y1="6" x2="28" y2="6" stroke="#c4001a" stroke-width="3"/><circle cx="14" cy="6" r="4" fill="#fff" stroke="#c4001a" stroke-width="2"/></svg> the line you edit</span>
+      </div>
+      <div id="scale" class="m"></div>
+      <b>Waypoints</b>
+      <ol id="pts"></ol>
+    </aside>
+  </div>
+</dialog>
+
+<script>
+{
+const R = 6378137, HALF = 20037508.342789;
+const $ = id => document.getElementById(id);
+let P = [], cur = null, pts = [], hist = [], saved = {}, db = null, scale = 1;
+
+const toLL = (px, py) => {
+  const [x0, y0, x1, y1] = cur.box;
+  const x = x0 + px / cur.w * (x1 - x0), y = y1 - py / cur.h * (y1 - y0);
+  return [+(Math.atan(Math.exp(y / R)) * 360 / Math.PI - 90).toFixed(5), +(x * 180 / HALF).toFixed(5)];
+};
+const toPX = ([lat, lon]) => {
+  const [x0, y0, x1, y1] = cur.box;
+  const x = lon * HALF / 180, y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) * R;
+  return [(x - x0) / (x1 - x0) * cur.w, (y1 - y) / (y1 - y0) * cur.h];
+};
+
+function card(p) {
+  const s = saved[p.id];
+  const b = document.createElement('button');
+  b.className = s ? 'done' : '';
+  const t = document.createElement('b'); t.textContent = p.name;
+  const sm = document.createElement('small');
+  sm.textContent = s ? `saved: ${s.points.length} points` : draft(p.id) ? 'being edited, not saved' : `suggestion: ${(p.prop.length ? p.prop : p.old).length} points`;
+  b.append(t, sm);
+  b.onclick = () => open(p);
+  return b;
+}
+function renderList() { $('list').replaceChildren(...P.map(card)); }
+
+function open(p) {
+  cur = p; hist = [];
+  pts = (saved[p.id]?.points || draft(p.id) || suggestion(p)).map(toPX);
+  $('title').textContent = p.name;
+  $('chart').src = p.img; $('chart').alt = 'Chart of ' + p.name;
+  const ov = $('ov'); ov.setAttribute('viewBox', `0 0 ${p.w} ${p.h}`);
+  $('scale').textContent = `Chart: ${p.m_px} m per pixel at full size`;
+  $('status').textContent = saved[p.id] ? 'Saved line loaded' : draft(p.id) ? 'Your unsaved edits loaded' : "Claude's suggestion loaded";
+  $('dlg').showModal();
+  requestAnimationFrame(fit);
+}
+const suggestion = p => (p.prop.length ? p.prop : p.old).map(q => [...q]);
+function edited() { $('status').textContent = 'Not saved'; keepDraft(); }
+function fit() { const v = $('view'); setScale(Math.min(v.clientWidth / cur.w, v.clientHeight / cur.h)); }
+function setScale(s, cx, cy) {
+  const v = $('view');
+  const fx = cx ?? v.clientWidth / 2, fy = cy ?? v.clientHeight / 2;
+  const ix = (v.scrollLeft + fx) / scale, iy = (v.scrollTop + fy) / scale;
+  scale = Math.max(0.05, Math.min(4, s));
+  $('wrap').style.width = cur.w * scale + 'px';
+  v.scrollLeft = ix * scale - fx; v.scrollTop = iy * scale - fy;
+  draw();
+}
+function line(arr, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  el.setAttribute('points', arr.map(p => p.join(',')).join(' '));
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+function draw() {
+  const ov = $('ov'), k = 1 / scale, NS = 'http://www.w3.org/2000/svg';
+  const els = [
+    line(cur.old.map(toPX), {fill: 'none', stroke: '#5b6670', 'stroke-width': 3 * k, 'stroke-dasharray': `${8 * k} ${6 * k}`}),
+    line(cur.prop.map(toPX), {fill: 'none', stroke: '#1f5fd6', 'stroke-width': 2 * k, opacity: .55}),
+    line(pts, {fill: 'none', stroke: '#fff', 'stroke-width': 6 * k}),
+    line(pts, {fill: 'none', stroke: '#c4001a', 'stroke-width': 3 * k})
+  ];
+  pts.forEach((p, i) => {
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', 6 * k);
+    c.setAttribute('fill', '#fff'); c.setAttribute('stroke', '#c4001a'); c.setAttribute('stroke-width', 2.5 * k);
+    c.dataset.i = i; c.style.cursor = 'grab';
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', p[0] + 9 * k); t.setAttribute('y', p[1] - 8 * k);
+    t.setAttribute('font-size', 15 * k); t.setAttribute('font-weight', 700); t.setAttribute('fill', '#c4001a');
+    t.setAttribute('stroke', '#fff'); t.setAttribute('stroke-width', 3 * k); t.setAttribute('paint-order', 'stroke');
+    t.textContent = i + 1;
+    els.push(c, t);
+  });
+  ov.replaceChildren(...els);
+  $('pts').replaceChildren(...pts.map((p, i) => {
+    const li = document.createElement('li'); const [a, b] = toLL(...p);
+    const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove point ' + (i + 1);
+    x.style.cssText = 'margin-left:6px;border:0;background:none;color:#c4001a;font-size:15px;cursor:pointer';
+    x.onclick = () => { push(); pts.splice(i, 1); draw(); edited(); };
+    li.append(`${a.toFixed(5)}, ${b.toFixed(5)}`, x); return li;
+  }));
+}
+const push = () => { hist.push(pts.map(p => [...p])); if (hist.length > 200) hist.shift(); };
+const imgXY = e => { const r = $('wrap').getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
+function segNear(q) {
+  let best = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b] = [pts[i], pts[i + 1]], dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(a[0] + t * dx - q[0], a[1] + t * dy - q[1]) * scale;
+    if (d < 10 && t > 0 && t < 1 && (!best || d < best.d)) best = {d, i};
+  }
+  return best;
+}
+
+let drag = null;
+$('ov').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const i = e.target.dataset?.i;
+  drag = i !== undefined ? {kind: 'pt', i: +i, moved: false} : {kind: 'pan', x: e.clientX, y: e.clientY, sl: $('view').scrollLeft, st: $('view').scrollTop, moved: false};
+  if (drag.kind === 'pt') push();
+  $('ov').setPointerCapture(e.pointerId);
+});
+$('ov').addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.kind === 'pt') { pts[drag.i] = imgXY(e); drag.moved = true; draw(); }
+  else {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 5) drag.moved = true;
+    if (drag.moved) { $('view').scrollLeft = drag.sl - dx; $('view').scrollTop = drag.st - dy; }
+  }
+});
+$('ov').addEventListener('pointerup', e => {
+  if (!drag) return;
+  if (drag.kind === 'pt' && !drag.moved) hist.pop();
+  if (drag.kind === 'pan' && !drag.moved) {
+    const q = imgXY(e), s = segNear(q);
+    push();
+    if (s) pts.splice(s.i + 1, 0, q); else pts.push(q);
+    draw();
+  }
+  if ((drag.kind === 'pt') === drag.moved) edited();
+  drag = null;
+});
+const removeAt = e => { const i = e.target.dataset?.i; if (i === undefined) return false; push(); pts.splice(+i, 1); draw(); edited(); return true; };
+$('ov').addEventListener('contextmenu', e => { if (removeAt(e)) e.preventDefault(); });
+$('ov').addEventListener('dblclick', e => { removeAt(e); });
+$('view').addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  const r = $('view').getBoundingClientRect();
+  setScale(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - r.left, e.clientY - r.top);
+}, {passive: false});
+$('zin').onclick = () => setScale(scale * 1.5);
+$('zout').onclick = () => setScale(scale / 1.5);
+$('fit').onclick = fit;
+$('undo').onclick = () => { if (hist.length) { pts = hist.pop(); draw(); edited(); } };
+$('clear').onclick = () => { if (pts.length) { push(); pts = []; draw(); edited(); } };
+$('fromprop').onclick = () => { push(); pts = suggestion(cur).map(toPX); draw(); dropDraft(cur.id); $('status').textContent = "Claude's suggestion loaded"; };
+$('close').onclick = () => { $('dlg').close(); renderList(); };
+document.addEventListener('keydown', e => { if ($('dlg').open && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } });
+$('save').onclick = async () => {
+  if (pts.length < 2) { $('status').textContent = 'A line needs at least 2 points'; return; }
+  const doc = {name: cur.name, points: pts.map(p => toLL(...p)), saved: new Date().toISOString()};
+  if (!db) { $('status').textContent = 'The store is not connected: not saved'; return; }
+  $('status').textContent = 'Saving…';
+  try {
+    await db.doc('lines/' + cur.id).set(doc);
+    saved[cur.id] = doc; dropDraft(cur.id); renderList();
+    $('status').textContent = `Saved ${doc.points.length} points`;
+  } catch (err) { $('status').textContent = 'Could not save: ' + (err?.message || err); }
+};
+
+// an unsaved drawing survives a reload in this browser
+const dkey = id => 'passline-draft-' + id;
+function keepDraft() { try { if (cur) localStorage.setItem(dkey(cur.id), JSON.stringify(pts.map(p => toLL(...p)))); } catch {} }
+function draft(id) { try { return JSON.parse(localStorage.getItem(dkey(id)) || 'null'); } catch { return null; } }
+function dropDraft(id) { try { localStorage.removeItem(dkey(id)); } catch {} }
+
+fetch('passes.json').then(r => r.json()).then(list => { P = list; renderList(); });
+(async () => {
+  const timer = setTimeout(() => { $('dbnote').textContent = 'The store did not answer: drawings stay in this browser until it does.'; }, 10000);
+  try {
+    db = await window.claude?.use?.('db');
+    if (!db) { clearTimeout(timer); $('dbnote').textContent = 'The store is not available here: drawings stay in this browser.'; return; }
+    const snap = await db.collection('lines').get();
+    clearTimeout(timer);
+    for (const d of snap.docs) { const v = d.data(); if (v && Array.isArray(v.points)) saved[d.id] = v; }
+    $('dbnote').textContent = `Store connected: ${Object.keys(saved).length} saved lines.`;
+    renderList();
+  } catch (err) { clearTimeout(timer); $('dbnote').textContent = 'The store could not be read: ' + (err?.message || err); }
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+ "about": "Marinas OpenStreetMap does not tag as marinas (leisure=marina), written by hand, each with its source. tools/marinas.py reads them as it reads the OSM marinas: the pilot paragraph that names one, its own web site, and the OSM fuel docks and pump-outs near it. Each needs a name and position; a website goes in tags.",
+ "marinas": [
+  {"osm": "added/1", "lat": 48.39688, "lon": -122.49644,
+   "tags": {"name": "La Conner Marina", "operator": "Port of Skagit", "website": "https://portofskagit.com/la-conner-marina/"},
+   "source": "Position: the La Conner Landing fuel dock (OSM way/854092165), which the port's page puts 'between the marina's two basins'; the Coast Pilot (chapter 7, paragraph 391) puts the basins on the east side of Swinomish Channel 0.6 and 0.8 mile north of the highway fixed bridge, the port's page 3/4 mile north of the Rainbow Bridge. Added 2026-12-19 at the user's request: OSM has no marina there."}
+ ]
+}

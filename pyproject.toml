@@ -1,0 +1,33 @@
+[project]
+name = "salish-sea-route-planner"
+version = "1.0"
+description = "Plans sailing passages in the Salish Sea"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "certifi",      # root certificates where Python has none (python.org's Python on a Mac)
+    "numpy",
+    "openpyxl",     # the polar's spreadsheet
+    "pillow",       # the map pictures
+    "pygeomag",     # magnetic variation
+    "pypdf",        # reads the Coast Pilot and the Sailing Directions
+    # BlueTopo, SSCOFS, the chart grids; on a Mac the last version ready-made for macOS 11 to 14 too
+    "rasterio>=1.5; sys_platform != 'darwin'",
+    "rasterio==1.4.1; sys_platform == 'darwin'",
+    "reportlab",    # the plan's PDF
+    "tzdata",       # time zones on Windows
+]
+
+[dependency-groups]
+dev = [
+    "py-spy",       # the sampling profiler of the test runs
+    "pyflakes",     # reads the code for mistakes
+]
+
+[tool.uv]
+package = false     # run from this folder, never installed as a package
+# every package must come ready-made for these, so nothing is ever compiled on a user's computer
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]

@@ -1,0 +1,539 @@
+"""The automatic check: questions with known answers, and servers made to fail, in under a minute.
+
+The sample plans show that a result changed, not that it was right; this checks what has a known
+answer (a leg over an island must fail, a bridge too low must be avoided, a tide the tables publish)
+and what a plan does when servers fail. A full test pass is this, then every sample plan
+(design/Testing.md). It runs under the sampling profiler, keeps the time of every check in
+.cache/check_times.json (local only) and says which took longer than they usually do on this computer.
+
+CLI:  uv run -m tools.selftest              every check, under py-spy
+      uv run -m tools.selftest NAME ...     only the checks whose name contains one of the words
+      uv run -m tools.selftest --list
+Ends with exit code 1 when a check fails. A slower check is reported, not failed.
+
+A check is a function marked @check("what must be true"); it returns None when it holds, else what
+was found instead. Known answers come from the charts, the pilots, published tables or arithmetic,
+never from what the planner printed. Failures are made in this process only, and the files that would
+remember them go to a temporary folder, so a plan running meanwhile is not misled.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import re
+import statistics
+import sys
+import tempfile
+import time
+import urllib.error
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from . import boat as boat_mod
+from . import common
+from .common import CACHE_DIR, LOCAL_TZ, UTC
+
+TIMES = CACHE_DIR / "check_times.json"     # computer -> check -> its last KEEP times (s), local only
+KEEP = 10
+BOAT = "Tartan 4100"                       # the answers below are for this boat
+
+CHECKS: list[tuple[str, str, object]] = []
+
+
+def check(what: str):
+    def add(fn):
+        CHECKS.append((fn.__name__, what, fn))
+        return fn
+    return add
+
+
+def _differs(got, want, tol: float = 0.0) -> str | None:
+    ok = abs(got - want) <= tol if tol else got == want
+    return None if ok else f"{got}, not {want}"
+
+
+# ================================================================ known answers
+
+def _legs(want: str, legs: dict) -> str | None:
+    from .depth import check_leg
+    bad = [f"{name}: {r.status}" for name, c in legs.items() if (r := check_leg(*c)).status != want]
+    return "; ".join(bad) or None
+
+
+@check("legs over land and shoals fail the depth check (US charts)")
+def shallow_us():
+    return _legs("FAIL", {"across Vashon Island": (47.45, -122.52, 47.45, -122.40),
+                          "across Blake Island": (47.55, -122.51, 47.53, -122.47),
+                          "along the shore off Kingston": (47.792, -122.485, 47.796, -122.495),
+                          "over Alki Point": (47.57, -122.43, 47.578, -122.418)})
+
+
+@check("legs in deep water pass it (US charts)")
+def deep_us():
+    return _legs("PASS", {"mid Puget Sound off Kingston": (47.80, -122.46, 47.81, -122.40)})
+
+
+@check("a leg across Galiano Island fails, Trincomali Channel and the open Strait of Georgia pass (Canadian charts)")
+def canada():
+    return "; ".join(x for x in (
+        _legs("FAIL", {"across Galiano Island": (48.93, -123.50, 48.96, -123.44)}),
+        _legs("PASS", {"Trincomali Channel": (48.93, -123.52, 48.96, -123.57),
+                       "Strait of Georgia": (49.30, -123.80, 49.33, -123.90)})) if x) or None
+
+
+def _find(*points):
+    from . import pathfinder as pf
+    return pf.find_route([pf.Point(*p) for p in points], log=lambda m: None)
+
+
+@check("the route into Hale Passage goes round Fox Island: its bridge (31 ft) is too low for a 65 ft mast")
+def low_bridge():
+    r = _find((47.285, -122.660, "Hale Passage west"), (47.268, -122.560, "The Narrows"))
+    if not 8 <= r.path_nm <= 13:              # 4.2 nm under the bridge, about 10 round the island
+        return f"{r.path_nm:.1f} nm, not the 8 to 13 nm round the island"
+    if r.notes:
+        return "; ".join(r.notes)
+
+
+@check("no route from Lake Washington's north to its south: the SR 520 bridge has no way under it for 65 ft")
+def no_route():
+    try:
+        r = _find((47.70, -122.25, "north"), (47.61, -122.26, "south"))
+    except LookupError:
+        return None
+    return f"a route of {r.path_nm:.1f} nm was found"
+
+
+@check("tide and current as published: Port Ludlow's high of 16 Dec 2026, Active Pass's maxima of 19 Dec")
+def tables():
+    from . import currents, tides
+    h = tides.tide_at(47.925, -122.68, "2026-12-16 09:53").height_ft
+    out = [f"Port Ludlow {h:.2f} ft, not 10.35"] if abs(h - 10.35) > 0.05 else []
+    st = next(s for s in currents.current_stations() if s["agency"] == "CHS" and s["name"] == "Active Pass")
+    for t, kn, flood in (("2026-12-19T11:14+00:00", 1.9, False), ("2026-12-19T16:48+00:00", 1.8, True),
+                         ("2026-12-19T23:14+00:00", 4.2, False)):
+        c = currents.station_value(st, t)
+        if abs(c.speed_kn - kn) > 0.06 or (c.set_deg < 180) != flood:      # flood NE, ebb SW
+            out.append(f"Active Pass {t}: {c.speed_kn:.2f} kn toward {c.set_deg:.0f}, not {kn} kn")
+    return "; ".join(out) or None
+
+
+@check("sunrise 07:55 and sunset 16:20 in Seattle on 21 Dec 2026, within 2 minutes")
+def sun():
+    rise, sset = common.sun_times(47.6, -122.33, date(2026, 12, 21))
+    for t, (h, m) in ((rise, (7, 55)), (sset, (16, 20))):
+        if abs(t - datetime(2026, 12, 21, h, m, tzinfo=LOCAL_TZ)) > timedelta(minutes=2):
+            return f"{t.astimezone(LOCAL_TZ):%H:%M}, not {h:02d}:{m:02d}"
+
+
+@check("the polar's own table: 7.72 kn at 90° in 12 kn; never under the beat angle or over 150°")
+def polar():
+    from .polar import load
+    p = load()
+    return (_differs(round(p.speed(90, 12), 2), 7.72)
+            or _differs(p.speed(10, 12), p.speed(p.beat_angle(12), 12)) or _differs(p.speed(180, 12), p.speed(150, 12)))
+
+
+@contextlib.contextmanager
+def _put(obj, **new):
+    """obj's attributes replaced for a while."""
+    old = {k: getattr(obj, k) for k in new}
+    for k, v in new.items():
+        setattr(obj, k, v)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(obj, k, v)
+
+
+@check("a beam reach of 10 nm takes its distance over the polar speed, plus or minus the current along it")
+def timing():
+    from . import currents, route, wind
+    from .polar import load
+    t0 = datetime(2026, 12, 21, 18, tzinfo=UTC)
+    wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.70 + 10 / 60, -122.44, "B")]
+    kn = load().speed(90, 8) * (1 - route.sailing_wave_speed_loss(8, 90))
+    west = lambda la, lo, t: wind.Wind(t, 8.0, 270.0, None, "test")
+    with _put(wind, fetch=lambda *a, **k: None, wind_at=west), _put(route, narrow_pass_at=lambda la, lo: "", NIGHT_OK=True):
+        for along in (0.0, 1.5, -1.5):
+            legs = route.build_legs(wps)
+            cur = currents.Current(t0, abs(along), 0.0 if along >= 0 else 180.0, "test")
+            route.simulate(legs, t0, current_fn=lambda q: [cur] * len(q))
+            got, want = (legs[-1].end - t0).total_seconds() / 60, 60 * legs[0].dist_nm / (kn + along)
+            if abs(got - want) > 0.5:
+                return f"{got:.1f} min with {along:+.1f} kn of current, not {want:.1f}"
+
+
+@check("the recommended departure: safety before speed, no departure under a bridge too low, the true reason given")
+def departures():
+    from . import route
+    t0 = datetime(2026, 12, 21, 17, tzinfo=UTC)
+    sset = t0 + timedelta(hours=7)
+
+    def row(h, hours_, tws=10, gust=12, low=()):
+        d = t0 + timedelta(hours=h)
+        end = d + timedelta(hours=hours_)
+        return {"depart": d, "arrive": end, "minutes": hours_ * 60, "after_sunset": max(0.0, (end - sset).total_seconds() / 60),
+                "tws_max": tws, "gust": gust, "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": list(low),
+                "gale_warn": [], "planned": False, "motor_nm": 0}
+    fast_gale, slow_calm, fast_low = row(0, 4, 36, 45), row(1, 5), row(2, 3, low=["A cable at 11:00 (-1.0 ft)"])
+    rows = [fast_gale, slow_calm, fast_low]
+    rec = route.rank_departures(rows, False)
+    if rec is not slow_calm:
+        return "a departure in a gale or under a bridge too low was preferred"
+    why = route.proposed_why(rec, rows, sset, False, False)
+    if "safest" not in why or "36 kn" not in why:
+        return f"reason given: {why}"
+    if (why := route.proposed_why(slow_calm, [slow_calm, row(2, 5.5)], sset, False, False)) != "the fastest that arrives before sunset":
+        return f"reason given: {why}"
+    if route.rank_departures([fast_low], False) is not None:
+        return "a departure that cannot pass a bridge was recommended"
+
+
+@check("every departure ruled out: up to 1 kn at the critical passes all count as slack, the fastest of them is taken")
+def all_ruled_out():
+    from . import route
+    gate = lambda kn: [{"name": "Test Narrows", "t": "2026-12-21T20:00+00:00", "miss": 20.0, "slack": None, "kn": kn}]
+    over = [route.over_slack_kn(gate(kn)) for kn in (0.0, 1.0, 1.5)] + [route.over_slack_kn([])]
+    if over != [0.0, 0.0, 0.5, 0.0]:
+        return f"over 1 kn by {over}"
+    wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.90, -122.44, "B")]
+    day = date(2027, 6, 20)
+    kns, took = {9: 0.9, 10: 0.2, 11: 3.0}, {9: 100, 10: 130, 11: 60}      # hour -> current at the pass, minutes
+
+    def row(d, ls, depart, sset, bridges=None):
+        h = d.astimezone(LOCAL_TZ).hour
+        m = took.get(h, 90)
+        return {"depart": d, "arrive": d + timedelta(minutes=m), "minutes": m, "after_sunset": 0.0, "tws_max": 10, "gust": 12,
+                "passes": [], "gates": [], "at_passes": gate(kns.get(h, 4.0)), "slack_miss": 0.0, "bridges_low": ["A cable (-1.0 ft)"],
+                "gale_warn": [], "planned": False, "motor_nm": 0}
+    with _put(route, timed=lambda *a: [], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
+        got, _, warn = route.propose_departure(wps, day)
+    if got.astimezone(LOCAL_TZ).hour != 9:
+        return f"{got.astimezone(LOCAL_TZ):%H:%M} proposed, not 09:00 (0.9 kn, faster than 10:00 with 0.2 kn)"
+    if "another day" in warn:
+        return warn
+
+
+@check("a June window lists every hourly departure that arrives before sunset (05:10 to 21:11)")
+def long_day():
+    from . import route
+    wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.90, -122.44, "B")]
+    depart = datetime(2027, 6, 20, 9, tzinfo=LOCAL_TZ).astimezone(UTC)
+
+    class Leg:                                                          # 2 h whenever it leaves
+        def __init__(self, d):
+            self.start, self.end, self.steps, self.dist_nm = d, d + timedelta(hours=2), [], 12.0
+
+    def row(d, ls, dep, sset, bridges=None):
+        return {"depart": d, "arrive": ls[-1].end, "minutes": 120, "after_sunset": 0.0, "wind": "10 kn", "tws_max": 10, "gust": 12,
+                "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": [], "gale_warn": [], "planned": d == depart,
+                "stalled": False, "motor_nm": 0}
+    with _put(route, timed=lambda w, d, *a: [Leg(d)], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
+        w = route.departure_window(wps, [Leg(depart)], depart)
+    hours = [r["depart"] if isinstance(r["depart"], datetime) else datetime.fromisoformat(r["depart"]) for r in w["rows"]]
+    return _differs([h.astimezone(LOCAL_TZ).hour for h in hours], list(range(6, 20)))
+
+@check("a depth grid with a gap never passes a leg: the second source is asked, else it stays undecided")
+def grid_gap():
+    from . import depth
+    leg = (47.80, -122.46, 47.81, -122.46)
+
+    def status(ncei, bt):
+        """An undecided leg with a gap in its middle: NCEI's and BlueTopo's depth (m) there, None for no value."""
+        r = depth.LegCheck(need_ft=20)
+        r.status = "UNDECIDED"
+        n = len(depth.points_along(*leg, depth.GRID_STEP_M))
+        with _put(depth, _ncei_guarded=lambda pts: [-50.0] * (n // 2) + [ncei] + [-50.0] * (n - n // 2 - 1),
+                  bluetopo_elevations=lambda pts: [bt] * len(pts), _bt_gaps_ok=True):
+            depth.grid_check(r, *leg)
+        return r.status
+    out = [f"{what}: {got}, not {want}" for what, a, b, want in (
+        ("no gap", -50.0, None, "PASS"), ("a gap neither source fills", None, None, "UNDECIDED"),
+        ("a gap BlueTopo fills, deep", None, -50.0, "PASS"), ("a gap BlueTopo fills, shallow", None, -3.0, "FAIL"),
+        ("a shallow spot", -3.0, None, "FAIL")) if (got := status(a, b)) != want]
+    return "; ".join(out) or None
+
+
+@check("a bridge or cable is crossed where the leg cuts it, not at the nearest point drawn on it")
+def crossing():
+    from .depth import _frac_along
+    leg = (48.0, -123.0, 48.1, -123.0)                                   # due north
+    line = lambda *p: {"geometry": {"paths": [[list(q) for q in p]]}}
+    slanted = line((-123.05, 48.0), (-122.95, 48.05))                    # cuts it a quarter of the way; its ends lie at 0 and 1/2
+    band = {"geometry": {"rings": [[[-123.05, 48.06], [-122.95, 48.06], [-122.95, 48.08], [-123.05, 48.08], [-123.05, 48.06]]]}}
+    beyond = line((-123.05, 48.1001), (-122.90, 48.1001))                # just past the leg's end
+    return "; ".join(x for x in (_differs(_frac_along(slanted, *leg), 0.25, 0.001), _differs(_frac_along(band, *leg), 0.7, 0.001),
+                                 _differs(_frac_along(beyond, *leg), 1.0, 0.001)) if x) or None
+
+
+@check("a bridge a general chart draws out of place is the one charted beside it; a detailed chart's second one is not")
+def same_bridge():
+    from .route import _join_general_copies
+    c = lambda lat, ft, chart: {"type": "bridge", "lat": lat, "lon": -122.55, "clearance_ft": ft, "chart": chart}
+    narrows = [c(47.2682, 180.0, "harbour")]
+    for lat, chart, want in ((47.2724, "general", 1), (47.2724, "harbour", 2), (47.2900, "general", 2)):
+        if (n := len(_join_general_copies([[c(lat, None, chart)], list(narrows)]))) != want:
+            return f"{chart} {abs(lat - 47.2682) * 111.2:.1f} km away: {n} bridges, not {want}"
+
+
+@check("a leg in a pass's channel is reported at the distance and depth it was checked at (50 m, 12 ft)")
+def pass_wording():
+    from .depth import LegCheck
+    r = LegCheck(buffer_m=50, need_ft=12, shoal_sounding_m=2.0, grid_min_ft_mllw=15)
+    r.status = "FAIL"
+    s = r.summary()
+    return None if "within 50 m" in s and "grid minimum" not in s else s
+
+
+@check("the PDF has every word and link of its page, whole times, long tables, and cells and pictures taller than a page")
+def pdf_whole():
+    import base64
+    from PIL import Image
+    from pypdf import PdfReader
+    from . import pdf
+    pic = io.BytesIO()
+    Image.new("RGB", (60, 120), "#88aacc").save(pic, "JPEG")            # twice as high as wide: over a page
+    img = f"<img src='data:image/jpeg;base64,{base64.b64encode(pic.getvalue()).decode()}' width='60' height='120'>"
+    rows = "".join(f"<tr><td><span class='an' style='background:#c4001a'>{i}</span></td><td><a href='https://example.org/?a={i}&amp;b=2'>Stop {i} → Saanich</a></td>"
+                   f"<td>1{i % 10}:25–1{i % 10}:39</td><td class='minus'>-1.{i} ft</td><td>{'wind over a long stretch of water ' * (i % 5)}</td></tr>" for i in range(60))
+    head = "<thead><tr><th>#</th><th>Leg</th><th>Time</th><th>Tide</th><th>Notes</th></tr></thead>"
+    plan = ("<html><head><title>T</title><style>:root{--accent:#1f5fd6}</style></head><body><header class='band'><h1>A &amp; B</h1><p class='boat'>Boat · 6 ft</p>"
+            "<p class='eta'>Depart: <b>08:00</b><span class='gap'></span>ETA: <b>12:00</b></p><ul class='figs'><li>Distance<b>30.7 nm</b></li></ul>"
+            "<section class='warn'><h2>Warnings</h2><ul><li>≥ 25 kn, “gusts” ¶20, SX̱IXEȾEN, −2°</li></ul></section>"
+            "<section class='marine'><h2>Weather</h2><ul><li><a href='https://example.org/x'>Zone</a></li></ul></section></header>"
+            f"<figure class='static'>{img}</figure><p class='small legend'><span><svg class='sym' width='30' height='14'><path d='M3 7H26M20 3L26 7' stroke='#111111' "
+            f"stroke-width='2'/></svg> wind</span></p><section class='rest'><h2>Legs</h2><table>{head}<tbody>{rows}</tbody></table>"
+            f"<h2>Tall</h2><table><tr><td>one cell: {'<br>'.join(f'line {i}' for i in range(150))}</td><td>end</td></tr></table><aside>an element <i>not</i> known</aside></section></body></html>")
+    trip = "<html><body><h1>Trip</h1><div class='days'>" + "".join(
+        f"<div class='day'><h2>Day {d}</h2><p><b>08:00 → 12:00</b></p><ul>{'<li>gusts <span class=red>30 kn</span> on this day</li>' * n}</ul></div>"
+        for d, n in ((1, 3), (2, 90), (3, 4))) + "</div><p class='note'>The end.</p></body></html>"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        for name, page in (("plan", plan), ("trip", trip)):
+            f = pdf.write_pdf(page, Path(d) / "new" / f"{name}.pdf")
+            if gone := pdf.lost(page, f):
+                return f"{name}: lacks {gone[:4]}"
+            if not pdf.lost(page.replace("</body>", "<p>never printed</p></body>"), f):
+                return "a missing sentence was not noticed"
+            text = "\n".join(p.extract_text() for p in PdfReader(f).pages)
+            if name == "plan" and (n := len(re.findall(r"1\d:25–1\d:39", text))) != 60:
+                return f"{60 - n} of 60 times broken over two lines"
+
+
+@check("secure connections work where Python finds no root certificates (python.org's Python on a Mac)")
+def certificates():
+    import ssl
+    with _put(ssl.SSLContext, load_default_certs=lambda self, purpose=None: None):
+        bare, ours = ssl.create_default_context(), common.tls_context()
+    if bare.cert_store_stats()["x509_ca"] or ours.verify_mode != ssl.CERT_REQUIRED or not ours.check_hostname:
+        return "the test did not take the certificates away, or the checks are off"
+    return None if ours.cert_store_stats()["x509_ca"] > 50 else "no root certificates"
+
+
+@check("every tool prints →, − and ⚠ on Windows: utf8_console() is called before its arguments are read")
+def utf8_output():
+    bad = []
+    for f in sorted(Path(__file__).parent.glob("*.py")):
+        text = f.read_text(encoding="utf-8")
+        if "\nif __name__ ==" not in text:
+            continue
+        start = re.search(r"^def main\(", text, re.M)
+        body = text[start.start():] if start else text[text.index("\nif __name__ =="):]
+        call, args = re.search(r"^\s+(common\.)?utf8_console\(\)", body, re.M), body.find(".parse_args(")
+        if not call or 0 <= args < call.start():
+            bad.append(f.name)
+    return ", ".join(bad) or None
+
+
+@check("a quiet plan: the console gets only the lines for the user, the log everything, and an error gets out")
+def quiet_plan():
+    from . import progress
+    console = io.StringIO()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, contextlib.redirect_stdout(console):
+        log, stopped = Path(d) / "a.txt", False
+        try:
+            with progress.quiet(log):
+                print("bridge closed →")
+                print("chart grid", file=sys.stderr)
+                progress.tell("Route found: 15.2 nm.")
+                raise SystemExit("Route not possible")
+        except SystemExit:
+            stopped = True
+        print("after")
+        text = log.read_text(encoding="utf-8")
+    if console.getvalue() != "Route found: 15.2 nm.\nafter\n":
+        return f"the console got {console.getvalue()!r}"
+    lost = [w for w in ("bridge closed →", "chart grid", "Route found", "Route not possible") if w not in text]
+    return f"not in the log: {lost}" if lost else None if stopped else "the error did not get out"
+
+
+# ================================================================ failures
+
+def _http_error(code: int):
+    def fetch(url, body=None, timeout=None):
+        raise urllib.error.HTTPError(url, code, "test", {}, None)
+    return fetch
+
+
+@contextlib.contextmanager
+def _servers(fetch):
+    """Every web request answered by fetch, and what a run remembers of failures kept in a temporary
+    folder; the waits between tries left out."""
+    from . import currents, notices, retry
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        d = Path(d)
+        with _put(common, _fetch=fetch, SERVER_STATUS=d / "status.json", _status=None, SERVICE_LOG=d / "log.txt",
+                  FORECAST_CACHE=d / "forecast", REFRESH_WANTED=d / "wanted.json", _host_down={}, _connect_fails={}, _host_last={}, _host_slots={}), \
+                _put(retry, sleep=lambda s: None), _put(notices, DIR=d / "notices"), \
+                _put(currents, SSCOFS_CACHE=d / "sscofs", _available={}, _uv={}, _raw={}, _disk_loaded=set()):
+            yield d
+
+
+@check("Notices to Mariners: given up at the time limit, and the reason named (too slow, HTTP 503)")
+def notices_fail():
+    from . import notices
+    out = []
+    for fetch, limit, want in ((lambda *a: time.sleep(30), 1.0, "responded too slowly"),
+                               (_http_error(503), 8.0, "HTTP error 503")):      # its one retry comes 2 s later
+        with _servers(fetch), _put(notices, MAX_S=limit):
+            t0 = time.monotonic()
+            _, failed = notices.Reading().items()
+            took = time.monotonic() - t0
+        if len(failed) != 2 or not all(want in x for x in failed) or took > limit + 1:
+            out.append(f"after {took:.1f} s: {failed}, not \"{want}\" for both")
+    return "; ".join(out) or None
+
+
+@check("a server found down is not asked again for 2 h, then asked even if nobody renewed its status")
+def server_status():
+    host = "nonna-geoserver.data.chs-shc.ca"
+    asked = []
+
+    def fetch(url, body=None, timeout=None):
+        asked.append(url)
+        raise urllib.error.HTTPError(url, 503, "test", {}, None)
+    out = []
+    with _servers(fetch):
+        def tries(age_h, up=False) -> int:
+            if age_h is not None:
+                common.SERVER_STATUS.write_text(json.dumps({host: {"up": up, "checked": time.time() - age_h * 3600, "since": 0}}))
+            common._status = None
+            asked.clear()
+            with contextlib.suppress(RuntimeError):
+                common.http_bytes(f"https://{host}/x")
+            return len(asked)
+        svc = common.service(host)
+        with _put(svc, interval_s=0.0, windows=()):
+            for age, up, want in ((None, False, True), (None, False, False), (1.9, False, False), (2.1, False, True), (0.1, True, True)):
+                if (tries(age, up) > 0) != want:
+                    out.append(f"last check {age} h ago, {'up' if up else 'down'}: {'not ' if want else ''}asked")
+    return "; ".join(out) or None
+
+
+@check("Canadian charts down while a pass's channel is painted: the painting is not kept")
+def channel_kept():
+    import numpy as np
+    from . import chs, depth, pathfinder as pf
+
+    def down(*a, **k):
+        raise RuntimeError("test")
+    name, line, box = next(c for c in depth.pass_corridors() if "Dodd" in c[0])
+    grid = pf.Grid.around(*box, pf.CELL_M)
+    out = {"haz": np.zeros((grid.nrow, grid.ncol), dtype=np.int16)}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, _put(chs, depth_objects=down), \
+            _put(pf, GRID_CACHE=Path(d)), _put(depth, pass_corridors=lambda: [(name, line, box)]):
+        pf._channel_hazards(grid, out, log=lambda m: None)
+        kept = [f.name for f in Path(d).rglob("*channel*")]
+    if kept or out["haz"].any():
+        return f"kept {kept}" if kept else "a painting without the Canadian rocks was used"
+
+
+@check("every server down: the plan is still made, and says what it could not get")
+def all_down():
+    from . import route, wind
+    day = (datetime.now(LOCAL_TZ) + timedelta(days=1)).date()
+    text, err = io.StringIO(), io.StringIO()
+    args = ["route", "--depart", f"{day} 09:00", "48.655,-123.3895,Off Sidney", "48.63,-123.20,Haro Strait", "--boat", BOAT]
+    plan, off = common.PLAN, wind.OFF
+    try:
+        with _servers(_http_error(503)), _put(sys, argv=args), _put(route, _NWS_ALERTS=None), \
+                contextlib.redirect_stdout(text), contextlib.redirect_stderr(err), \
+                _put(common, _missing={}, _stale={}):
+            route.main()
+    except SystemExit as ex:                  # no wind kept from an earlier plan near here: it stops and says so
+        return None if "wind forecast service" in str(ex) else f"the plan stopped: {ex}"
+    finally:
+        common.PLAN, wind.OFF = plan, off
+        route.progress.stop()
+    t = text.getvalue()
+    want = {"an ETA": "**ETA:", "the notices": "HTTP error 503", "the NWS warnings": "NWS marine warnings could not be read",
+            "the Canadian forecasts": "Environment Canada marine forecast", "the wind": "the wind forecast service did not answer",
+            "the currents": "SSCOFS server did not answer"}
+    missing = [k for k, v in want.items() if v not in t]
+    return f"the plan does not mention {', '.join(missing)}" if missing else None
+
+
+# ================================================================ the run
+
+def _slower(got: float, before: list[float]) -> bool:
+    """Clearly slower than usual: over half as long again as the median, and by more than 2 seconds."""
+    return len(before) >= 2 and got > 1.5 * (m := statistics.median(before)) and got - m > 2.0
+
+
+def _times() -> dict:
+    try:
+        return json.loads(TIMES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def run(words: list[str]) -> int:
+    from .profiles import computer
+    boat_mod.select(BOAT)
+    host, times = computer(), _times()
+    mine = times.setdefault(host, {})
+    failed = slow = 0
+    todo = [c for c in CHECKS if not words or any(w in c[0] for w in words)]
+    for name, what, fn in todo:
+        t0 = time.monotonic()
+        try:
+            wrong = fn()
+        except Exception as ex:
+            wrong = f"{type(ex).__name__}: {ex}"
+        took = time.monotonic() - t0
+        before = mine.get(name, [])
+        note = f", usually {statistics.median(before):.1f}" if before else ""
+        if _slower(took, before):
+            slow += 1
+            note += "  SLOWER"
+        print(f"{'FAIL' if wrong else 'ok  '}  {name:14} {took:5.1f} s{note:24} {what}" + (f"\n      found: {wrong}" if wrong else ""), flush=True)
+        failed += bool(wrong)
+        if not wrong:
+            mine[name] = (before + [round(took, 2)])[-KEEP:]
+    common.write_atomic(TIMES, json.dumps(times, indent=1))
+    print(f"\n{len(todo) - failed} of {len(todo)} checks hold" + (f", {failed} FAILED" if failed else "")
+          + (f"; {slow} slower than usual" if slow else ""))
+    return 1 if failed else 0
+
+
+def main() -> None:
+    common.utf8_console()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*", metavar="NAME")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)      # the run itself, under the profiler
+    a = ap.parse_args()
+    if a.list:
+        print("\n".join(f"{n:14} {w}" for n, w, _ in CHECKS))
+        return
+    if a.inner:
+        sys.exit(run(a.names))
+    from .profiles import record
+    sys.exit(record("selftest" + ("-" + "-".join(a.names) if a.names else ""), "tools.selftest", ["--inner", *a.names]))
+
+
+if __name__ == "__main__":
+    main()

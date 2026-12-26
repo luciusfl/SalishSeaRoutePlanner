@@ -1,0 +1,177 @@
+{
+ "about": "When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) and when it is fetched again. A family is a folder (name ending in /: every file in it) or a single file. Written by the tools; git does not keep file times, so the age of these files is counted from here, from the family's oldest file, not from the file's date.",
+ "families": {
+  "VHF.json": {
+   "oldest": "2026-12-17T12:00:00+00:00",
+   "newest": "2026-12-17T12:00:00+00:00",
+   "refresh_days": 365,
+   "refresh": "checked by hand against its sources (the pilots, 33 CFR 161.12); marinas.py --build reminds after a year",
+   "source": "written by hand from the US Coast Pilot, PAC 201 and 33 CFR 161.12 (ecfr.gov)"
+  },
+  "anchorages.json": {
+   "oldest": "2026-12-20T07:58:22+00:00",
+   "newest": "2026-12-20T07:58:22+00:00",
+   "refresh": "written by hand; checked by python -m tools.anchorages --build after an edit or a new edition",
+   "source": "written by hand from the US Coast Pilot and PAC 201"
+  },
+  "bluetopo_scheme.gpkg": {
+   "oldest": "2026-12-26T00:34:01+00:00",
+   "newest": "2026-12-26T00:34:01+00:00",
+   "refresh_days": 7,
+   "source": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)"
+  },
+  "bridges.json": {
+   "oldest": "2026-12-26T01:05:21+00:00",
+   "newest": "2026-12-26T01:05:21+00:00",
+   "refresh": "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)",
+   "source": "written by hand from the US Coast Pilot 7, PAC 201 and 33 CFR 117 (govinfo.gov annual edition; cited at ecfr.gov)",
+   "refresh_days": 365
+  },
+  "chs_clearances.json": {
+   "oldest": "2026-12-18T17:47:40+00:00",
+   "newest": "2026-12-18T17:47:40+00:00",
+   "refresh_days": 90,
+   "refresh": "fetched by python -m tools.chs --clearances (about 15 min; a plan reminds when due)",
+   "source": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): bridges, overhead cables and pipes of the Canadian charts"
+  },
+  "chs_height_types.json": {
+   "oldest": "2026-12-17T16:52:13+00:00",
+   "newest": "2026-12-17T16:52:13+00:00",
+   "refresh_days": 365,
+   "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): the height types (HHWLT \u2026)"
+  },
+  "chs_land/": {
+   "oldest": "2026-12-17T05:45:24+00:00",
+   "newest": "2026-12-26T18:15:35+00:00",
+   "refresh_days": 365,
+   "refresh": "fetched again together by python -m tools.chs --build (about 8 min); a plan notes when it is due",
+   "source": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): land and chart coverage of the Canadian charts"
+  },
+  "chs_metadata/": {
+   "oldest": "2026-12-17T16:52:13+00:00",
+   "newest": "2026-12-19T18:42:51+00:00",
+   "refresh_days": 90,
+   "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
+  },
+  "chs_stations.json": {
+   "oldest": "2026-12-23T22:55:17+00:00",
+   "newest": "2026-12-23T22:55:18+00:00",
+   "refresh_days": 7,
+   "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region"
+  },
+  "coastpilot/": {
+   "oldest": "2026-12-20T07:54:32+00:00",
+   "newest": "2026-12-20T07:54:33+00:00",
+   "refresh": "checked monthly against NOAA's PDF of each chapter (size and date); read again when it changed",
+   "refresh_days": 30,
+   "source": "NOAA US Coast Pilot 10, chapters 7 and 8 (nauticalcharts.noaa.gov/publications/coast-pilot/files/cp10/)"
+  },
+  "datums/": {
+   "oldest": "2026-12-15T23:38:02+00:00",
+   "newest": "2026-12-19T01:29:43+00:00",
+   "refresh_days": 90,
+   "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): datums of each tide station"
+  },
+  "enc_clearances.json": {
+   "oldest": "2026-12-16T04:40:12+00:00",
+   "newest": "2026-12-16T04:40:12+00:00",
+   "refresh_days": 90,
+   "source": "NOAA ENC Direct (gis.charttools.noaa.gov): bridges and overhead cables, all scales"
+  },
+  "enc_layers/": {
+   "oldest": "2026-12-17T19:51:15+00:00",
+   "newest": "2026-12-17T19:51:15+00:00",
+   "refresh_days": 30,
+   "source": "NOAA ENC Direct (gis.charttools.noaa.gov/arcgis/rest/services/encdirect): the layer list of each chart scale"
+  },
+  "enc_named_waters.json": {
+   "oldest": "2026-12-17T05:56:45+00:00",
+   "newest": "2026-12-17T05:56:45+00:00",
+   "refresh_days": 365,
+   "source": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas"
+  },
+  "fonts/": {
+   "oldest": "2026-12-25T02:04:02+00:00",
+   "newest": "2026-12-25T02:04:02+00:00",
+   "refresh": "never: a fixed version",
+   "source": "Archivo v25 (SIL Open Font License), the WOFF2 files Google Fonts serves (fonts.gstatic.com)"
+  },
+  "leaflet/": {
+   "oldest": "2026-12-16T00:08:44+00:00",
+   "newest": "2026-12-16T00:08:44+00:00",
+   "refresh": "never: a fixed version",
+   "source": "Leaflet 1.9.4, npm package (registry.npmjs.org/leaflet)"
+  },
+  "magvar/": {
+   "oldest": "2026-12-17T02:10:29+00:00",
+   "newest": "2026-12-19T18:15:24+00:00",
+   "refresh": "computed for each new year (WMM2025); the old year's file is deleted",
+   "source": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag"
+  },
+  "marinas.json": {
+   "oldest": "2026-12-17T22:56:02+00:00",
+   "newest": "2026-12-17T22:56:02+00:00",
+   "refresh_days": 365,
+   "refresh": "rebuilt by python -m tools.marinas --update; each marina's site read again after a year",
+   "source": "built by marinas.py from osm_marinas.json, the Coast Pilot and PAC 201 text and the marinas' own web sites"
+  },
+  "mooring_buoys.json": {
+   "oldest": "2026-12-20T07:54:32+00:00",
+   "newest": "2026-12-20T07:54:32+00:00",
+   "refresh_days": 365,
+   "refresh": "fetched again yearly by python -m tools.anchorages --build (the Washington State Parks list; a plan reminds when due); the Canadian parks written by hand from the BC Parks and Parks Canada pages",
+   "source": "Washington State Parks buoy list (services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys) and moorage rules (parks.wa.gov); BC Parks (bcparks.ca) and Parks Canada (parks.canada.ca) park pages, written by hand"
+  },
+  "noaa_current_stations.json": {
+   "oldest": "2026-12-23T22:55:57+00:00",
+   "newest": "2026-12-23T22:55:58+00:00",
+   "refresh_days": 7,
+   "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): current prediction stations"
+  },
+  "noaa_tide_stations.json": {
+   "oldest": "2026-12-23T22:55:15+00:00",
+   "newest": "2026-12-23T22:55:17+00:00",
+   "refresh_days": 7,
+   "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): tide prediction stations"
+  },
+  "nws_zones.json": {
+   "oldest": "2026-12-24T06:07:32+00:00",
+   "newest": "2026-12-24T06:07:32+00:00",
+   "refresh_days": 365,
+   "source": "NWS API (api.weather.gov/zones/marine): outlines of the US marine zones of the Salish Sea, thinned to 100 m"
+  },
+  "osm_marinas.json": {
+   "oldest": "2026-12-17T17:55:49+00:00",
+   "newest": "2026-12-17T17:55:49+00:00",
+   "refresh_days": 365,
+   "source": "OpenStreetMap via the Overpass API (overpass-api.de): marinas, fuel and dump stations"
+  },
+  "passes.json": {
+   "oldest": "2026-12-26T01:05:21+00:00",
+   "newest": "2026-12-26T01:05:21+00:00",
+   "refresh": "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)",
+   "source": "written by hand from the US Coast Pilot 7, PAC 201 and the NOAA ENC: tidal-gate stations, areas, least depths and cautions of the passes",
+   "refresh_days": 365
+  },
+  "sailingdirections_pac201.json": {
+   "oldest": "2026-12-20T07:54:32+00:00",
+   "newest": "2026-12-20T07:54:32+00:00",
+   "refresh": "checked yearly against the CHS listing (a new edition has a new address); read again when it changed",
+   "refresh_days": 365,
+   "source": "CHS Sailing Directions PAC 201, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"
+  },
+  "sailingdirections_pac202.json": {
+   "oldest": "2026-12-20T07:54:32+00:00",
+   "newest": "2026-12-20T07:54:32+00:00",
+   "refresh_days": 365,
+   "refresh": "checked yearly against the CHS listing (a new edition has a new address); read again when it changed",
+   "source": "CHS Sailing Directions PAC 202, from the link on charts.gc.ca/publications/sailingdirections-instructionsnautiques-eng.html"
+  },
+  "sscofs_grid.npz": {
+   "oldest": "2026-12-15T23:37:08+00:00",
+   "newest": "2026-12-15T23:37:08+00:00",
+   "refresh": "fetched again when the SSCOFS mesh changes (element count)",
+   "source": "NOAA SSCOFS model mesh (opendap.co-ops.nos.noaa.gov/thredds)"
+  }
+ }
+}

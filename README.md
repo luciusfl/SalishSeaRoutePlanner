@@ -1,0 +1,45 @@
+# Salish Sea Route Planner
+
+Plan a sailing passage by asking for it in plain words. An AI assistant, such as Claude, brings together your boat, the wind, tidal currents, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never complain. It is made for cruisers, not racers.
+
+> Plan a trip from Sidney to Nanaimo for tomorrow. Recommend best departure time.
+
+> Create a plan from Shilshole Bay to Echo Bay. Spread over 2 days. ETA 2 days from now.
+
+Then change it as you like: "Leave an hour later", "Go west of Vashon Island", "Stop at Port Ludlow for lunch".
+
+- **Where:** the whole Salish Sea, from Puget Sound and Hood Canal through the San Juan and Gulf Islands to the Strait of Juan de Fuca and the Strait of Georgia.
+- **Computer:** Windows and macOS (11 or newer) are both supported.
+- **Sample plans:** [Sidney to Nanaimo](SamplePlans/Sidney-Nanaimo.pdf), [Shilshole to Port Townsend](SamplePlans/Shilshole-Port-Townsend.pdf), [La Conner to Spencer Spit](SamplePlans/La-Conner-Spencer-Spit.pdf), [Shilshole to Echo Bay in two days](SamplePlans/Shilshole-Echo-Bay.pdf), [Oak Harbor to Nanaimo in three days](SamplePlans/Oak-Harbor-Nanaimo.pdf), and more in [SamplePlans](SamplePlans).
+
+**Not for navigation.** Forecasts and models can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
+
+## What's in a plan
+You get a PDF and an interactive chart, with:
+- **Timing:** departure and arrival, from your boat's speed in the forecast wind and current
+- **Warnings:** gales, small craft advisories, strong gusts, wind against tide
+- **Departure window:** the day's departures compared, with the best one recommended
+- **Tidal gates:** the current when you pass, and the slack before and after
+- **Depth and clearance:** every course line checked against the charts, and bridges and cables against your mast height at that tide
+- **Anchorages and mooring buoys:** rated for the forecast wind
+- **Marinas:** VHF channel, phone, fuel and pump-out
+
+## Getting started
+1. **Install:** follow [INSTALL.md](INSTALL.md).
+2. **Add your boat** (it comes set up for Chance, a Tartan 4100):
+   > Add my boat, a Catalina 34: draft 5.6 ft, mast height above the water 50 ft, and she makes about 6 knots.
+
+   For more accurate times, put your boat's polar diagram (a spreadsheet of her speeds) in the *boats* folder and tell the assistant its name. With several boats, say "Use the Tartan 4100" to switch.
+3. **Ask for a plan.** Plans are kept in the *plans* folder, on your computer only.
+
+## What it costs
+The planner is free, with no ads, trackers or sign-in of its own. You only need an AI assistant: a Claude or ChatGPT subscription of about $20 a month (December 2026) is recommended.
+
+## Good to know
+- The data comes from official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. Wind forecasts are NOAA's, by way of Open-Meteo; some marina details are from OpenStreetMap.
+- The wind forecast is detailed for about 3 days and coarse up to 16. Plan again close to departure.
+- US waters are covered best. The Canadian chart service doesn't always answer; the plan then says which legs to check yourself.
+- This is meant as an open-source project, and contributions are welcome. How it works is in [Design.md](Design.md), written for programmers.
+
+## On a Philosophical Note
+Why hand the helm of foresight to Claude, to chart the cleanest course, calculate slack water and tidal gates, name a quiet leeward anchorage, or judge the hour to thread the Swinomish Channel? Part of sailing is surrendering to the water's cadence and earning seamanship through friction. Yet every era of navigation has negotiated that boundary, and I do not know where true craft ends and borrowed intelligence begins.

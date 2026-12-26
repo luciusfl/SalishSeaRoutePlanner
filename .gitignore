@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.pyc
+
+# Trip plans (PDF email attachments, and the HTML page when asked for): kept locally, not in git
+plans/
+
+# Local choice of boat (one line: a boat file name in boats/)
+boat.txt
+
+# NOAA ENC query answers (kept until their charts change): local cache only, not in git
+.cache/enc/
+
+# Chart pictures for the map page and the PDF (kept 180 days): local cache only, not in git
+.cache/chartimg/
+
+# SSCOFS tidal current values already fetched (forecast data): local cache only, not in git
+.cache/sscofs/
+
+# Tide and current station predictions already fetched: local cache only, not in git
+.cache/predictions/
+
+# Depth grid samples (NCEI, BlueTopo) already fetched: local cache only, not in git
+.cache/depthgrid/
+
+# Path finder chart tiles (painted until their charts change): local cache only, not in git
+.cache/pathgrid/
+
+# Forecast answers (wind, NWS point forecasts, SSCOFS catalog), reused 30 min: local cache only, not in git
+.cache/forecast/
+# marina web pages read by tools/crawler.py (other people's text; only the facts go into .cache/marinas.json)
+.cache/crawl/
+
+# The Coast Pilot chapters and the Sailing Directions PAC 201 (about 90 MB) as downloaded from NOAA and the CHS:
+# local only; their text is in .cache/coastpilot/ and .cache/sailingdirections_pac201.json (in git)
+.cache/pilots/
+
+# Requests to the Canadian servers and their refusals (tools/common.py): local only
+.cache/service_log.txt
+.cache/request_log.sqlite
+
+# Notices to Mariners (US Coast Guard, Canadian Coast Guard) read for a plan, kept 6 hours: local cache only
+.cache/notices/
+# Run times of the test plans (tools/profiles.py): local only
+.cache/run_times.md
+.cache/check_times.json
+# What each plan printed, kept 30 days (tools/progress.py): local only
+.cache/plan_logs/
+# The background jobs' logs, lists and server status (tools/prime.py): local only
+.cache/busy/
+# The Python environment uv makes (pyproject.toml, uv.lock)
+.venv/
