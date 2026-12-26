@@ -226,7 +226,8 @@ def sails():
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "Test.md"
             for text, why in ((start + head + tab, "ends at 90°"), (start + head + tab.replace("| 5 | 7 |", "| 5 |"), "1 values for 2"),
-                              (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there")):
+                              (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there"),
+                              (start + (head + tab).replace("tion 1", "tion 1 - Jib"), "nothing else")):
                 f.write_text(text, encoding="utf-8")
                 try:
                     boat_mod.read(f)

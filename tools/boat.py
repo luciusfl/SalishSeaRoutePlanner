@@ -173,6 +173,9 @@ def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, 
     for line in lines:
         if line.startswith("#"):
             m = SAILS_HEAD.match(line)
+            if not m and re.match(r"#+\s*sail\s*config(?!urations\s*$)", line, re.I):
+                raise ValueError(f'{file}: the heading "{line.strip("# ").strip()}" must be "Sail Configuration" and a '
+                                 "number, nothing else")
             now, table = (Sails(int(m[1])) if m else None), False
             if now:
                 if now.number in out:

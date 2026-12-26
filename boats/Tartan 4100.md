@@ -40,6 +40,14 @@ How to read the tables:
 - downwind_safety_angle_deg: how far she stays away from dead downwind, in degrees, against an accidental gybe. 30 means no deeper than 150° to the wind: for a destination further downwind she gybes back and forth. 0 means she may sail dead downwind, straight for the destination.
 - Between the columns and rows the planner takes the values in between. Below 6 kn of wind it scales the speeds down; above 20 kn it uses the 20 kn column.
 
+**Keep this layout, or the planner can't read the speeds:**
+- Each set of sails has its own heading, exactly "Sail Configuration" and a number, with nothing after it: "### Sail Configuration 4". Each number is used once.
+- The first line under the heading describes the sails in your own words. It is shown on the plan.
+- Then come the two tables. Don't rename "Setting", "downwind_safety_angle_deg", "True wind angle", "Beat angle" or "Beat speed".
+- In the speed table you may change the numbers, and add or remove wind speeds (columns) and angles (rows). Wind speeds grow from left to right, and every row in use has a number in each column.
+- The angles must reach as deep as she may sail: 150° with a safety angle of 30, 180° with 0.
+- To add a set of sails, fill in Sail Configuration 3 or copy a whole section and give it the next number. A section with an empty speed table is ignored.
+
 ### Sail Configuration 1
 
 130% genoa and main sail, no spinnaker.
