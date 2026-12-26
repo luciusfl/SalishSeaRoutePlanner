@@ -7,6 +7,7 @@ are taken for the position and the time the boat gets there, then:
   - otherwise: sail the course at the polar speed
   boat speed = polar, less the wave loss; 1 min per tack or gybe;  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
   SOG = sqrt(VMG² − cross-current²) + current component along the course
+A powerboat (tools.boat, boat_type) runs at her cruising speed along the course instead, whatever the wind and waves.
 Three passes, so currents are looked up at the corrected passage times.
 
 Then per leg: depth check (tools.depth) of the leg and, where it tacks or gybes, of every board of
@@ -223,10 +224,12 @@ def sail(polar, tws: float, twd: float, course: float, motor_below: float | None
     """(mode, sail_twa, factor, boat_kn, vmg) for one step; under sail the boat speed less the waves' share
     (wave_loss at the TWA sailed)."""
     twa = abs(angle_diff(twd, course))
+    b = boat_mod.current()
+    if b.power:                                  # straight along the course at her cruising speed
+        return "motor", twa, 1.0, b.motor_speed_kn, b.motor_speed_kn
     if motor_below is not None and motor_speed and tws < motor_below:
         ms = motor_kn(motor_speed, tws, twa)
         return "motor", twa, 1.0, ms, ms
-    b = boat_mod.current()
     max_twa = b.max_true_wind_angle_deg
     beat = polar.beat_angle(tws)
     if twa < beat:
@@ -358,7 +361,7 @@ def time_legs(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=N
     motoring wherever the speed made good under sail would fall below AUTO_MOTOR_SOG (the user's rule,
     2026-12-25). Kept when it arrives earlier (before sunset, or less of it in the dark)."""
     simulate(legs, depart, motor_below, motor_speed, current_fn)
-    if MOTOR_SOG or NIGHT_OK or not legs:
+    if MOTOR_SOG or NIGHT_OK or not legs or boat_mod.current().power:
         return
     end = legs[-1].end
     if missed_sunset(end, legs[-1].b.lat, legs[-1].b.lon) is None:
@@ -381,6 +384,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
     sog_floor = MOTOR_SOG if motor_sog is None else motor_sog
     current_fn = current_fn or plan_currents
     polar = load_polar()
+    under_way = "motor" if boat_mod.current().power else "sail"
     steps = [s for leg in legs for s in leg.steps]
     wind_mod.fetch(sorted({_wind_key(s.lat, s.lon) for s in steps}))
     currents = [None] * len(steps)
@@ -394,7 +398,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                 if w is None:     # no wind data (beyond the forecasts, or none from Open-Meteo nor kept)
                     sp = no_wind_kn(polar)
                     s.tws, s.twd, s.gust, s.wind_model = 0.0, (leg.course + 90) % 360, None, NO_WIND
-                    s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = "sail", 90.0, 1.0, sp, sp
+                    s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = under_way, 90.0, 1.0, sp, sp
                 else:
                     s.tws, s.twd, s.gust, s.wind_model = w.speed_kn, w.dir_from, w.gust_kn, w.model
                     s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = sail(polar, s.tws, s.twd, leg.course,
@@ -824,7 +828,9 @@ def sunset_motoring(wps, legs, depart, motor_below=None, motor_speed=None) -> di
     in light air that brings it in before sunset: the lowest --motor-sog threshold (to 0.1 kn, bisection,
     each try timed again on the same waypoints) whose ETA is at or before sunset. {sog, hours, nm, kn,
     arrive, sunset}, or {possible: False, arrive, sunset} when even motoring wherever sailing is slower
-    than motoring arrives after it; None when the plan already arrives before sunset."""
+    than motoring arrives after it; None when the plan already arrives before sunset, and for a powerboat."""
+    if boat_mod.current().power:
+        return None
     sset = missed_sunset(legs[-1].end, wps[-1].lat, wps[-1].lon)
     if sset is None:
         return None
@@ -954,6 +960,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
     pol = load_polar(b)
     motor = motor_speed or b.motor_speed_kn
     fig = run_figures(legs) if legs else None
+    if b.power:
+        out = [f"A powerboat: {motor:g} kn through the water all the way, straight along every course, whatever the "
+               "wind and waves; nothing taken off for a head sea."]
+        return out + _common_assumptions(b, fig, "cruising speed and current give", shelter_nm, night_ok)
     if b.polar_filename and not b.polar_missing:
         beats = [pol.beat_angle(t) for t in range(6, 21, 2)]
         beat = f"{min(beats):.0f}–{max(beats):.0f}°"
@@ -969,8 +979,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         beat = f"{b.beat_angle_deg:g}°"
         speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail (no polar)."
     mx = f"{b.max_true_wind_angle_deg:g}°"
-    turn = (f"Upwind inside the beat angle the boat tacks at {beat} true wind angle; deeper than {mx} it gybes at {mx} "
-            f"(never dead downwind). Timed by the distance made good toward the mark. Each tack or gybe costs "
+    turn = (f"Upwind inside the beat angle the boat tacks at {beat} true wind angle; "
+            + ("downwind it sails straight for the mark, dead downwind too, without gybing. " if b.max_true_wind_angle_deg >= 180 else
+               f"deeper than {mx} it gybes at {mx} (never dead downwind). ") +
+            f"Timed by the distance made good toward the mark. Each tack or gybe costs "
             f"{TURN_MIN:g} min, counted for boards reaching {TURN_LANE_NM:g} nm either side of the rhumb line; "
             f"a stretch shorter than {MIN_ZIG_NM:g} nm is sailed straight.")
     if fig:
@@ -1016,13 +1028,17 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
             line += (f", {r_['nm']:.1f} nm where there is no room ({r_['where']})." if r_["nm"] else ".")
         elif r_["nm"]:
             line += f" This passage: {r_['nm']:.1f} nm where there is no room ({r_['where']}) at {r_['kn']}."
-    out += [line,
-            "Current: in a narrow tidal gate the prediction of its current station; elsewhere the SSCOFS model, "
+    return out + [line] + _common_assumptions(b, fig, "wind, current and the polar give", shelter_nm, night_ok)
+
+
+def _common_assumptions(b, fig: dict | None, from_what: str, shelter_nm: float, night_ok: bool) -> list[str]:
+    """The Assumptions that hold for a sailboat and a powerboat alike."""
+    out = ["Current: in a narrow tidal gate the prediction of its current station; elsewhere the SSCOFS model, "
             "beyond its 3 days the station nearest by water; each at the time the boat passes. The current along "
             "the course adds or takes off; across it, the boat points up into it to hold the line, so only "
-            f"√(VMG² − cross²) goes along the course; one as strong as the boat holds it at {MIN_SOG:g} kn."]
+            f"√({'speed' if b.power else 'VMG'}² − cross²) goes along the course; one as strong as the boat holds it at {MIN_SOG:g} kn."]
     if TIME_OVERHEAD:
-        line = f"Every stretch timed {TIME_OVERHEAD:.0%} longer than wind, current and the polar give, for an easy pace."
+        line = f"Every stretch timed {TIME_OVERHEAD:.0%} longer than {from_what}, for an easy pace."
         if fig:
             line += f" This passage: about {round(fig['overhead_min'])} min."
         out.append(line)
@@ -1157,6 +1173,11 @@ def _caution_applies(when: str, cur: dict | None) -> bool:
     return cur["kn"] >= PASS_STRONG_KN                   # "strong", or a CHS station (no phase)
 
 
+def _for_boat(c: dict) -> bool:
+    """Whether a caution concerns this boat: one marked "sail_only" (not recommended under sail) not for a powerboat."""
+    return not (c.get("sail_only") and boat_mod.current().power)
+
+
 LOCAL_NOTE = "planner's note"   # the label of a caution written by the planner's owner (source doc "local")
 
 
@@ -1190,14 +1211,14 @@ def pass_warnings(gates: list[dict] | None, legs) -> list[str]:
     out = []
     for g in gates or []:
         p = recs.get(g["name"])
-        cs = [c for c in (p or {}).get("cautions", []) if _caution_applies(c["when"], g["current"])]
+        cs = [c for c in (p or {}).get("cautions", []) if _caution_applies(c["when"], g["current"]) and _for_boat(c)]
         if cs:
             out.append(f"{g['name']} ({gates_mod.hm(g['t'])}): {gates_mod.current_text(g)}; slack "
                        f"{gates_mod.hm(g['slack_before'])} and {gates_mod.hm(g['slack_after'])}. {_quotes(cs)}")
     for p in recs.values():
         if "gate" in p:
             continue
-        cs = [c for c in p.get("cautions", []) if c["when"] == "always"]
+        cs = [c for c in p.get("cautions", []) if c["when"] == "always" and _for_boat(c)]
         inside = [s for l in legs for s in l.steps if cs and (s.in_pass == p["name"] or (
             "areas" in p and _near_area(s.lat, s.lon, p["areas"], PASS_NEAR_M)))]   # on its line, or by its area
         if inside:
@@ -1509,7 +1530,8 @@ def leg_summary(leg: Leg) -> dict:
         "sailed_nm": sum(s.dist_nm * s.factor for s in st),
         "wind": wind,
         "wind_model": models,
-        "twa": twa + (f" ({', '.join(m for m in modes if m != 'sail')})" if modes != ["sail"] else ""),
+        "twa": twa + (f" ({', '.join(m for m in modes if m != 'sail')})"
+                      if modes != ["sail"] and not boat_mod.current().power else ""),
         "boat_kn": mean(lambda s: s.boat_kn),
         "vmg": mean(lambda s: s.vmg),
         "cur_along": mean(lambda s: s.cur_along),
@@ -1817,7 +1839,7 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
                 f"The plan counts on the same {b.avg_speed_under_sail_no_polar:g} kn there as in less wind")
         out.append(f"Wind above {STRONG_WIND_KN:.0f} kn for {sum(s.dist_nm for s in strong):.1f} nm from {_span(strong, ' to ')}, "
                    f"up to {top.tws:.0f} kn ({crosscheck.model_label([top])}) at {clock(top.t)} on {where(top)}. "
-                   f"{held}; reef.")
+                   f"{held}{'' if b.power else '; reef'}.")
     gusty = [s for s in steps if s.gust is not None and s.gust >= GUST_WARN_KN]
     if gusty:
         top = max(gusty, key=lambda s: s.gust)
@@ -2208,11 +2230,20 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
         out += [""] + marina_lines(marinas)
     if bridges:
         out += [""] + bridge_lines(bridges)
+    if boat_mod.current().power:                  # nothing sailed: no Sailed nm and VMG
+        table = [_drop_cells(r, (3, 9)).replace("| TWA |", "| Wind angle |").replace("Straight nm", "Distance nm")
+                 if r.startswith("|") else r for r in table]
     if show_legs:                                 # only when asked (--legs): too much detail for the usual plan
         out += table                              # the leg table comes last, as on the map page and PDF
     if assum:                                     # at the very end: what the times and checks take for granted
         out += ["", "**Assumptions:**"] + [f"- {x}" for x in assum]
     return "\n".join(out)
+
+
+def _drop_cells(row: str, which: tuple[int, ...]) -> str:
+    """A Markdown table row without the given cells (counted from 0)."""
+    cells = row.strip("|").split("|")
+    return "|" + "|".join(c for i, c in enumerate(cells) if i not in which) + "|"
 
 
 def notices_on_route(legs, reading=None) -> dict:
@@ -2264,7 +2295,7 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
     out["extra_notes"] = extra_notes or []
     out["lead_notes"] = list(LEAD_NOTES)         # first in the Notes, before the legs' (pass_options)
     b = boat_mod.current()
-    out["boat"] = {"name": b.name, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
+    out["boat"] = {"name": b.name, "type": b.boat_type, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
                    "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary()}
     if anchor is not None:
         out["anchorages"] = {**anchor, "offered": [{**x, "cells": shelter_cells(x)} for x in anchor["offered"]],
@@ -2640,11 +2671,12 @@ def pass_options(wps, legs, depart, anchor=None, motor_below=None, motor_speed=N
             out.append(f"{head} It is too late now to leave early enough to get through it.")
         else:
             out.append(f"{head} Leaving up to {OPTION_MAX_H} h earlier does not get through it with enough water.")
-        # 2. motor at cruising speed from the start
+        # 2. motor at cruising speed from the start (a powerboat does already)
         alt = build_legs(wps)
         try:
-            simulate(alt, depart, motor_below, motor_speed, motor_sog=SUNSET_SOG_MAX)
-            x = _pass_ok(alt, name)
+            if not b.power:
+                simulate(alt, depart, motor_below, motor_speed, motor_sog=SUNSET_SOG_MAX)
+            x = None if b.power else _pass_ok(alt, name)
         except SystemExit:
             x = None
         kn = motor_speed or b.motor_speed_kn
@@ -3079,12 +3111,12 @@ def main() -> None:
     ap.add_argument("--grid", choices=["ncei", "bluetopo", "both"], default="ncei")
     ap.add_argument("--no-depth", action="store_true", help="skip depth, tide and clearance checks")
     ap.add_argument("--motor-below", type=float, help="motor when TWS is below this (kn)")
-    ap.add_argument("--motor-speed", type=float, help="motoring speed (kn)")
+    ap.add_argument("--motor-speed", type=float, help="motoring speed (kn); a powerboat: her speed for this plan")
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the speed made good toward the mark under sail, current and tacks included, would fall below KN (without it: 2 kn when the passage would otherwise arrive after sunset)")
     ap.add_argument("--speed", type=float, metavar="KN",
                     help="ignore the polar: KN through the water all the way, under sail and motor, whatever the wind and "
-                         "waves (current, tacks and gybes still count)")
+                         "waves (current still counts, and a sailboat's tacks and gybes)")
     ap.add_argument("--night-ok", action="store_true", help="night sailing is fine")
     ap.add_argument("--day", type=int, metavar="N", help="this plan is day N of a trip of several days: \"(Day N)\" after the title")
     ap.add_argument("--propose", action="store_true",
@@ -3145,6 +3177,10 @@ def make_plan(a: argparse.Namespace) -> None:
     NIGHT_OK = a.night_ok
     common.PLAN = True          # a plan does no upkeep of the stores: the background download does it
     boat_mod.select(a.boat)
+    if boat_mod.current().power:                 # one speed all the way: no threshold for motoring
+        a.speed = a.speed if a.speed is not None else a.motor_speed
+        a.motor_speed = a.motor_below = None
+        MOTOR_SOG = 0.0
     if a.speed is not None:
         boat_mod.constant_speed(a.speed)
     try:                                         # the background chart download, if the computer was off

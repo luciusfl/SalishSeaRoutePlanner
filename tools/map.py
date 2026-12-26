@@ -1086,7 +1086,8 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     zz_svg = sym(haloed('<polyline points="2,7 6,3 12,11 18,3 24,11 28,7" stroke="{c}" stroke-width="{w}"/>', TRACK, 2.6))
     arrow_svg = lambda col: sym(haloed('<path d="M3 7H26M20 3L26 7L20 11" stroke="{c}" stroke-width="{w}"/>', col, 2.2))
     tick_svg = sym('<circle cx="7" cy="7" r="4" fill="#fff" stroke="#b52a0b" stroke-width="2"/>', 14)
-    legend = (f"<span>{zz_svg} tacking or gybing</span> <span>Arrows (kn, at passing time):</span> "
+    power = bt.get("type") == "powerboat"
+    legend = (("" if power else f"<span>{zz_svg} tacking or gybing</span> ") + f"<span>Arrows (kn, at passing time):</span> "
               f"<span>{arrow_svg(CUR)} tidal current</span> <span>{arrow_svg('#111111')} wind</span> "
               f"<span>{tick_svg} full hours ({_e(depart.astimezone(LOCAL_TZ).strftime('%Z'))})</span>")
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
@@ -1101,14 +1102,15 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
         f"<tr><td>{wp_link(k)} → {wp_link(k + 1)}</td><td>{_e(l['summary']['time'])}</td>"
         f"<td>{l['summary']['straight_nm']:.1f}</td><td>{_e(l['summary'].get('heading', ''))}</td>"
         f"<td>{_e(l['summary']['wind'])}</td><td>{_e(l['summary']['twa'])}</td>"
-        f"<td>{l['summary']['boat_kn']:.1f}</td><td>{l['summary']['vmg']:.1f}</td>"
+        f"<td>{l['summary']['boat_kn']:.1f}</td>" + ("" if power else f"<td>{l['summary']['vmg']:.1f}</td>") +
         f"<td>{(round(l['summary']['cur_along'], 1) or 0.0):+.1f}</td>"
         f"<td>{l['summary']['sog']:.1f}</td></tr>" for k, l in enumerate(legs))   # wind model, current source: footer
     # the Leg Details table only when asked (route.py --legs, map.py --legs): too much detail for the usual plan
     show = route.get("show_legs", False) if legs_opt is None else legs_opt
     legs_html = ("<section class=\"band legs\">\n<h2>Leg Details</h2>\n<div class=\"scroll\"><table class=\"stack\"><thead><tr>"
-                 "<th>Leg</th><th>Time</th><th>Straight nm</th><th>Heading</th><th>Wind</th><th>TWA</th><th>Boat kn</th>"
-                 "<th>VMG</th><th>Current along</th><th>SOG</th></tr></thead>\n"
+                 f"<th>Leg</th><th>Time</th><th>{'Distance' if power else 'Straight'} nm</th><th>Heading</th><th>Wind</th>"
+                 f"<th>{'Wind angle' if power else 'TWA'}</th><th>Boat kn</th>"
+                 + ("" if power else "<th>VMG</th>") + "<th>Current along</th><th>SOG</th></tr></thead>\n"
                  f"<tbody>{rows}</tbody></table></div>\n</section>") if show else ""
     # the Assumptions section, at the very end, only when asked (route.py --assumptions, map.py --assumptions):
     # kept in the track by route.py (none in a track saved before)
@@ -1267,7 +1269,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    + (f"<p class='small'>Too shallow for the boat: {_e(shallow)}</p>" if shallow else ""))
     payload = json.dumps({**data, "tiles": tiles}).replace("</", "<\\/")
     dz = deepzoom_route(route, title)
-    search = ("A sailing route map on a NOAA nautical chart, with the planned track, waypoints and passing times. "
+    search = (f"A {'powerboat' if power else 'sailing'} route map on a NOAA nautical chart, with the planned track, waypoints and passing times. "
               "Arrows show tidal current along the route and true wind nearby at the time the boat passes. "
               "Below the chart is a leg-by-leg table of distance, wind, boat speed, current and speed over ground.")
 
@@ -1349,7 +1351,7 @@ a{{color:inherit}}
 <ul class="figs">
 <li>Time underway<b>{mins // 60} h {mins % 60:02d} min</b></li>
 <li>Distance<b>{straight:.1f} nm</b></li>
-<li>Sailed<b>{sailed:.1f} nm</b></li>
+{"" if power else f"<li>Sailed<b>{sailed:.1f} nm</b></li>"}
 </ul>
 <p class="src">Created at {_e(local_str(now_utc()))}. Forecast retrieved {_e(local_str(_t(route['retrieved']) if route.get('retrieved') else now_utc()))}. Wind: {_e(', '.join(models))}.</p>
 <p class="dz"><a href="{DEEPZOOM}/" id="dzbtn">Route in DeepZoom</a> <span id="dzmsg" class="small" role="status"></span></p>

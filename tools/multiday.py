@@ -143,7 +143,8 @@ def day_box(j: dict, n: int, next_depart: datetime | None = None) -> dict:
     sunset = sun_times(end["lat"], end["lon"], dep.date())[1].astimezone(LOCAL_TZ)   # the departure day's
     gap = (sunset - arr).total_seconds() / 3600
     sun = f"Sunset {sunset:%H:%M} · " + (f"arrives {_hm(gap)} before it" if gap >= 0 else RED % f"arrives {_hm(-gap)} after it")
-    sun += f" · motors {motor:.1f} nm" if motor >= 0.1 else " · all under sail"
+    if (j.get("boat") or {}).get("type") != "powerboat":
+        sun += f" · motors {motor:.1f} nm" if motor >= 0.1 else " · all under sail"
     box = {"title": f"Day {j.get('day') or n} · {dep:%a %d %b}",
            "times": f"{dep:%H:%M} → {arr:%H:%M} {arr.tzname()}" + ("" if arr.date() == dep.date() else f" ({arr:%a})"),
            "route": html.escape(route_line(j)), "fig": f"{nm:.1f} nm · {_hm(h)} · avg {nm / h:.1f} kn", "sun": sun}
@@ -221,7 +222,7 @@ def page(days: list[dict], plans: list[dict], title: str, notes: list[str], mode
               + deepzoom_block(trip))
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title>{html.escape(title)}</title>"
-            "<meta name='claude:search' content='A multi-day sailing trip plan: one box per day with departure, arrival, distance, the night&#39;s anchorage, "
+            "<meta name='claude:search' content='A multi-day boat trip plan: one box per day with departure, arrival, distance, the night&#39;s anchorage, "
             "overnight wind and tide. Click a day to see its full plan with a chart map, warnings, tidal gates and anchorages. A passage plan or cruise itinerary.'>"
             f"<style>{CSS}@media print{{{PRINT_PAGE}}}</style></head><body><h1>{html.escape(title)}</h1><p class='sub'>{sub}</p>"
             + (f"<p class='sub'>Prompt: “{html.escape(prompt)}”</p>" if prompt else "")

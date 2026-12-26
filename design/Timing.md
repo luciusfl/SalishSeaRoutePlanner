@@ -51,4 +51,5 @@ The boat's polar spreadsheet (from its boat file); numbers here are the Tartan 4
 - **Within one TWS column:** speed is linear in TWA, starting at that column's beat angle and beat speed, through the table rows 52°–150°.
 - **Between columns:** linear in TWS between the two neighboring columns (6, 8, 10, 12, 14, 16, 20 kn).
 - **Outside the table:** TWA is clamped to beat angle … 150°. Below 6 kn TWS, the 6 kn speeds are scaled down in proportion (flagged as light air). Above 20 kn, the 20 kn values are used.
+- **A powerboat** has no polar: her cruising speed at every angle and wind (see [Boat](Boat.md)).
 - **Fixed speed** (a boat file without a polar): the same speed at every TWA from the beat angle (default 45°) to the max TWA, scaled down linearly below the light-air wind speed (default 6 kn). Tacking and gybing work as with a polar. With `route.py --speed KN` that speed has no light-air scaling and no loss to waves or headwind (see [Boat](Boat.md)). The warning of wind over 20 kn says the speed is held at the polar's 20 kn values only with a polar; without one, that the plan counts on the same speed there.

@@ -264,13 +264,15 @@ def wind_shifts(legs, legs_of) -> list[str]:
         turn = min(a.tws, b.tws) >= 10 and abs(angle_diff(a.twd, b.twd)) >= SHIFT_DEG
         jump = abs(a.tws - b.tws) >= SHIFT_KN
         flags.append(turn or jump)
+    from . import boat as boat_mod
+    reef = "" if boat_mod.current().power else "reef early and "
     out = []
     for i, j in _runs(flags):
         seq = samples[i:j + 2]
         winds = " → ".join(f"{s.tws:.0f} kn {_sector(s.twd)} ({clock(s.t)})" for s in seq)
         model = model_label(seq)
         out.append(f"Wind changes fast {_where(legs_of, seq[0], seq[-1])}: {winds} ({model}). "
-                   f"A front or squalls: reef early and expect a confused sea.")
+                   f"A front or squalls: {reef}expect a confused sea.")
     return out
 
 

@@ -195,6 +195,56 @@ def fixed_speed():
     return "; ".join(out) or None
 
 
+@check("a powerboat: her cruising speed at every wind, straight along the course, no words about sailing")
+def powerboat():
+    from . import crosscheck, route
+    from .polar import load
+    head = "| Setting | Value |\n|---|---|\n| vessel_name | Test |\n| boat_type | powerboat |\n| draft_ft | 4 |\n"
+    sailing = "| polar_filename | none.xlsx |\n| beat_angle_deg | 45 |\n"         # left from a sailboat's file: ignored
+    t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
+    with tempfile.TemporaryDirectory() as d:
+        good, bad, plain = Path(d) / "Good.md", Path(d) / "Bad.md", Path(d) / "Plain.md"
+        plain.write_text("| Setting | Value |\n|---|---|\n| avg_speed_under_sail_no_polar | 6 |\n", encoding="utf-8")
+        if boat_mod.read(plain).power:                   # a sailboat unless the boat file says otherwise (the user)
+            out.append("a boat file without boat_type was taken as a powerboat")
+        good.write_text(head + sailing + "| motor_speed_kn | 9 |\n", encoding="utf-8")
+        bad.write_text(head, encoding="utf-8")
+        try:
+            boat_mod.read(bad)
+            out.append("a powerboat without a cruising speed was accepted")
+        except ValueError as ex:
+            if "cruising speed" not in str(ex):
+                out.append(f"without a cruising speed: {ex}")
+        try:
+            for kn in (9.0, 12.0):                       # hers, then --speed 12
+                boat_mod.select(str(good)) if kn == 9.0 else boat_mod.constant_speed(kn)
+                for tws in (0.0, 12.0, 35.0):
+                    for twd in range(0, 360, 15):
+                        got = route.sail(load(), tws, float(twd), 0.0, None, None)
+                        if got[0] != "motor" or got[2:] != (1.0, kn, kn):
+                            out.append(f"{tws:g} kn from {twd}°: {got}")
+            boat_mod.select(str(good))
+            legs = route.build_legs([route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.90, -122.44, "B")])
+            wps = [legs[0].a, legs[0].b]
+            for i, s in enumerate(legs[0].steps):        # a gale on the nose, and a front half way
+                s.t, s.dt_h, s.sog, s.mode, s.boat_kn, s.vmg = t0 + timedelta(minutes=5 * i), 1 / 12, 9.0, "motor", 9.0, 9.0
+                s.tws, s.gust, s.wind_model = 28.0, 40.0, "HRRR"
+                s.twd = 0.0 if i < len(legs[0].steps) / 2 else 120.0
+            shifts = crosscheck.wind_shifts(legs, {id(s): legs[0] for s in legs[0].steps})
+            text = route.report(wps, legs, t0, True, route.warnings(wps, legs, t0, True) + shifts, show_legs=True,
+                                assum=route.assumptions(True, legs=legs))
+            if not shifts or "Wind above 20 kn" not in text or "same 9 kn" not in text:
+                out.append("the warnings of strong wind or the wind change are missing")
+            if words := re.findall(r"\b(?:sail\w*|tack\w*|gyb\w*|reef\w*|polar|beat|VMG|TWA)\b", text, re.I):
+                out.append(f"sailing words in the plan: {', '.join(sorted(set(words)))}")
+            marked = [c["quote"] for p in route.pass_records() for c in p.get("cautions", []) if not route._for_boat(c)]
+            if len(marked) != 2:
+                out.append(f"{len(marked)} cautions about sailing left out, not 2")
+        finally:
+            boat_mod.select(BOAT)
+    return "; ".join(out[:4]) or None
+
+
 @check("the recommended departure: safety before speed, no departure under a bridge too low, the true reason given")
 def departures():
     from . import route

@@ -1,6 +1,6 @@
 # Salish Sea Route Planner
 
-Plan a sailing passage by asking for it in plain words. An AI assistant, such as Claude, brings together your boat, the wind, tidal currents, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never complain. It is made for cruisers, not racers.
+Plan a passage by sailboat or powerboat by asking for it in plain words. An AI assistant, such as Claude, brings together your boat, the wind, tidal currents, depths, bridges, anchorages and marinas and 20K lines of Python code. Think of it as a bunch of elves at your service that never complain. It is made for cruisers, not racers.
 
 > Plan a trip from Sidney to Nanaimo for tomorrow. Recommend best departure time.
 
@@ -29,7 +29,9 @@ You get a PDF and an interactive chart, with:
 2. **Add your boat** (it comes set up for Chance, a Tartan 4100):
    > Add my boat, a Catalina 34: draft 5.6 ft, mast height above the water 50 ft, and she makes about 6 knots.
 
-   For more accurate times, put your boat's polar diagram (a spreadsheet of her speeds) in the *boats* folder and tell the assistant its name. With several boats, say "Use the Tartan 4100" to switch.
+   > Add my boat, a powerboat: draft 3 ft, height above the water 14 ft, and she cruises at 12 knots.
+
+   Your boat is taken as a sailboat unless you say it is a powerboat. For more accurate times under sail, put your boat's polar diagram (a spreadsheet of her speeds) in the *boats* folder and tell the assistant its name. With several boats, say "Use the Tartan 4100" to switch.
 3. **Ask for a plan.** Plans are kept in the *plans* folder, on your computer only.
 
 ## What it costs

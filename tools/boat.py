@@ -24,6 +24,9 @@ Without a polar, avg_speed_under_sail_no_polar (knots) is the boat speed on ever
 beat_angle_deg and max_true_wind_angle_deg, scaled down linearly below light_air_kn. With a polar these
 three are ignored, unless the polar file is not found: then the boat sails at that speed (polar_missing
 says so, and the plan has a note).
+
+A powerboat (boat_type "powerboat"): she runs at motor_speed_kn, her cruising speed, straight along every
+course whatever the wind and waves: no polar, no tacks or gybes. The settings for sailing are ignored.
 New boat: copy a boat file (e.g. boats/Tartan 4100.md) to boats/<Boat name>.md and change its values.
 
 CLI:  uv run -m tools.boat                  the active boat, why it is active, and its settings
@@ -49,6 +52,7 @@ class Boat:
     file: Path
     vessel_name: str = ""              # the boat's own name ("Chance")
     model: str = ""                    # make and model ("Tartan 4100")
+    boat_type: str = "sailboat"        # or "powerboat": motor_speed_kn all the way, the settings for sailing ignored
     length_ft: float | None = None     # length over all: a park's mooring buoys take boats up to a length
     draft_ft: float = 6.0
     air_draft_ft: float = 65.0
@@ -65,7 +69,7 @@ class Boat:
     fuel_type: str = ""                # "diesel" or "gasoline": which marinas can refuel her
     notes: str = field(default="", repr=False)
     polar_missing: str = ""            # the polar file named but not found (the fixed speed is used)
-    constant: bool = False             # one speed for this run (route.py --speed): no loss to waves, headwind or light air
+    constant: bool = False             # one speed whatever the wind (route.py --speed, a powerboat): no loss to waves, headwind or light air
 
     @property
     def name(self) -> str:
@@ -73,6 +77,10 @@ class Boat:
         if self.vessel_name and self.model:
             return f"{self.vessel_name} ({self.model})"
         return self.vessel_name or self.model or self.file.stem
+
+    @property
+    def power(self) -> bool:
+        return self.boat_type == "powerboat"
 
     @property
     def anchor_depth_ft(self) -> float:
@@ -84,14 +92,19 @@ class Boat:
         return self.draft_ft + self.pass_margin_ft
 
     def summary(self) -> str:
-        speed = (f"polar {self.polar_filename.name} ({self.polar_sheet_name})"
+        speed = (f"powerboat, cruises at {self.motor_speed_kn:g} kn" if self.power else
+                 f"polar {self.polar_filename.name} ({self.polar_sheet_name})"
                  if self.polar_filename else f"fixed {self.avg_speed_under_sail_no_polar:g} kn, beat {self.beat_angle_deg:g}°"
                  + (f" (polar {self.polar_missing} not found)" if self.polar_missing else ""))
         return (f"{self.name}: draft {self.draft_ft:g} ft, air draft {self.air_draft_ft:g} ft; {speed}; "
                 f"min depth {self.min_depth_ft:g} ft")
 
 
-TEXT_FIELDS = {"vessel_name", "model", "polar_filename", "polar_sheet_name", "fuel_type"}
+BOAT_TYPES = {"sailboat": "sailboat", "sail": "sailboat", "powerboat": "powerboat", "power": "powerboat",
+              "motorboat": "powerboat", "motor": "powerboat"}      # as written in the boat file -> boat_type
+SAIL_ONLY = ("polar_filename", "polar_sheet_name", "avg_speed_under_sail_no_polar", "beat_angle_deg",
+             "max_true_wind_angle_deg", "light_air_kn")            # ignored for a powerboat
+TEXT_FIELDS = {"vessel_name", "model", "boat_type", "polar_filename", "polar_sheet_name", "fuel_type"}
 FUEL_TYPES = ("diesel", "gasoline")
 OLD_NAMES = {"fixed_speed_kn": "avg_speed_under_sail_no_polar"}   # boat files written before the rename
 RETIRED = {"polar_speed_factor"}   # settings no longer used (the planner's own speed losses replaced it, 2026-12-18): ignored
@@ -135,7 +148,19 @@ def read(path: Path) -> Boat:
         vals["fuel_type"] = vals["fuel_type"].lower()
         if vals["fuel_type"] not in FUEL_TYPES:
             raise ValueError(f"{path.name}: fuel_type must be one of {', '.join(FUEL_TYPES)}, not {vals['fuel_type']!r}")
-    if vals.get("polar_filename"):
+    if vals.get("boat_type"):
+        kind = BOAT_TYPES.get(vals["boat_type"].lower())
+        if kind is None:
+            raise ValueError(f"{path.name}: boat_type must be sailboat or powerboat, not {vals['boat_type']!r}")
+        vals["boat_type"] = kind
+    if vals.get("boat_type") == "powerboat":
+        if not vals.get("motor_speed_kn", 0) > 0:
+            raise ValueError(f"{path.name}: a powerboat needs her cruising speed in knots (motor_speed_kn)")
+        for k in SAIL_ONLY:
+            vals.pop(k, None)
+        vals.update(constant=True, avg_speed_under_sail_no_polar=vals["motor_speed_kn"], light_air_kn=0.0,
+                    beat_angle_deg=0.0, max_true_wind_angle_deg=180.0)
+    elif vals.get("polar_filename"):
         vals["polar_filename"] = (path.parent / str(vals["polar_filename"])).resolve()
         if not vals["polar_filename"].exists():
             if vals.get("avg_speed_under_sail_no_polar") is None:
@@ -182,7 +207,8 @@ def select(name: str | None) -> Boat:
 
 def constant_speed(kn: float) -> Boat:
     """For this run the boat makes kn through the water, under sail and motor, whatever the wind: no polar and
-    no losses (route.py --speed). She still tacks and gybes, at the boat file's angles without a polar."""
+    no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angles without a polar;
+    a powerboat cruises at kn."""
     global _current
     if not kn > 0:
         raise SystemExit("The speed must be more than 0 knots")
@@ -242,7 +268,7 @@ def main() -> None:
           f"  (chosen by {_why})")
     print(b.summary())
     for f in fields(Boat):
-        if f.name not in ("notes", "file", "polar_missing", "constant"):
+        if f.name not in ("notes", "file", "polar_missing", "constant") and not (b.power and f.name in SAIL_ONLY):
             print(f"  {f.name}: {getattr(b, f.name)}")
 
 

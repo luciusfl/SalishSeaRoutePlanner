@@ -12,6 +12,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 
 ## Vessel
 - The boat is described in its file in boats/: draft, air draft, minimum depth for course lines, anchorage margin, pass margin, length, motor speed, and its speed (a polar spreadsheet next to the file, or `avg_speed_under_sail_no_polar`). Read the active boat file before planning; its notes are part of these instructions. `uv run -m tools.boat` shows the active boat; `--list`, `--use NAME` (writes boat.txt, local only); the tools that use the boat (route, pathfinder, depth, anchorages, polar, selftest) take `--boat NAME`; lineeditor uses the active boat. Now: "boats/Tartan 4100.md" (Chance).
+- A boat is a sailboat (tacking, gybing, reefing) unless its file says `boat_type` powerboat; take one for a powerboat only when the user says so (the user, 2026-12-26). A powerboat runs at `motor_speed_kn`, her cruising speed, straight along every course whatever the wind; the settings for sailing are ignored.
 - New boat: copy "boats/Tartan 4100.md" to boats/<Boat name>.md, change its Value column, then `uv run -m tools.boat --use "<Boat name>"`.
 - "Draft", "air draft", "minimum depth" below are the boat file's; numbers in brackets are the Tartan 4100's (draft 6 ft, air draft 65 ft, minimum depth 20 ft, anchorage margin 4 ft, pass margin 6 ft).
 
@@ -50,7 +51,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 Every rule and exception: instructions/Planning.md.
 - Find the route with `route.py --find` in US waters; give via points to choose a pass or a side of an island. Check the result on the map.
 - Every course line, tack and gybe board included, keeps at least the minimum depth (20 ft) at MLLW. Add waypoints where it doesn't. In a narrow pass of .cache/passes.json (its line and 300 m around it): draft + pass margin (12 ft), 50 m from rocks and shoal soundings.
-- Sailing: never below max TWA (150°): gybe at it. Upwind, tack at the beat angle. Speed = polar less wave loss, +1 min per tack or gybe. Motor in the narrow passes; elsewhere where asked (`--motor-sog KN`), and by itself when the passage would arrive after sunset: wherever the speed made good toward the mark under sail (current and tacks included) falls below 2 kn.
+- Sailing (a powerboat: none of this line): never below max TWA (150°): gybe at it. Upwind, tack at the beat angle. Speed = polar less wave loss, +1 min per tack or gybe. Motor in the narrow passes; elsewhere where asked (`--motor-sog KN`), and by itself when the passage would arrive after sunset: wherever the speed made good toward the mark under sail (current and tacks included) falls below 2 kn.
 - Default: depart after sunrise and arrive before sunset, unless night sailing is fine. When the user asks for a departure time, plan with `--propose` (route.py turns it on by itself when the `--prompt` asks for one and gives no time).
 - Air draft: clearance at passage time = charted clearance + (reference high water − tide) − 6 ft must exceed the air draft (65 ft).
 - Anchorage depth: draft + anchorage margin (10 ft) at the day's lowest predicted low water.
