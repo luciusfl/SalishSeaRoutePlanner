@@ -90,6 +90,12 @@
    "refresh_days": 365,
    "source": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas"
   },
+  "enc_surveys.json": {
+   "oldest": "2026-12-26T23:34:28+00:00",
+   "newest": "2026-12-26T23:34:28+00:00",
+   "refresh_days": 365,
+   "source": "NOAA ENC Direct (gis.charttools.noaa.gov): the waters graded poorly surveyed, harbour charts"
+  },
   "fonts/": {
    "oldest": "2026-12-25T02:04:02+00:00",
    "newest": "2026-12-25T02:04:02+00:00",

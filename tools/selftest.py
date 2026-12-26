@@ -459,6 +459,22 @@ def minimum_depth():
         return f"cells {list(cls)} (want {want}), hazards {list(haz)}"
 
 
+@check("poorly surveyed shallow water is named: Skagit Bay is grade C on the chart, off Shilshole is not; 18 ft warns, 30 ft does not")
+def surveys():
+    from types import SimpleNamespace as N
+    from . import depth, pathfinder, route
+    skagit, shilshole = depth.poor_surveys([(48.33, -122.50), (47.6808, -122.4126)])
+    if not skagit or skagit["grade"] != 4 or shilshole:
+        return f"Skagit Bay {skagit and skagit['grade']} (want 4), off Shilshole {shilshole and shilshole['grade']} (want none)"
+    leg = N(a=N(lat=48.33, lon=-122.50, name="A"), b=N(lat=48.331, lon=-122.50, name="B"), depth={"status": "PASS"}, steps=[])
+    said = []
+    for charted in (18.0, 30.0):
+        with _put(pathfinder, charted_depths_ft=lambda pts, d=charted: [d] * len(pts)):
+            said.append(route.survey_warnings([leg]))
+    if len(said[0]) != 1 or "off by 7 ft and shoals 0.3 nm out of place (grade C" not in said[0][0] or said[1]:
+        return f"at 18 ft {said[0]}, at 30 ft {said[1]}"
+
+
 @check("a bridge or cable is crossed where the leg cuts it, not at the nearest point drawn on it")
 def crossing():
     from .depth import _frac_along

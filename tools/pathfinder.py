@@ -561,6 +561,24 @@ def window_depths(grid: Grid, log=print) -> dict:
     return out
 
 
+def charted_depths_ft(points: list[tuple[float, float]]) -> list[float | None]:
+    """The charted depth (feet: the shallow edge of the depth area) of the chart tiles' cells at the points;
+    None on land, without a chart or outside the region."""
+    whole, out = Grid(0, 0, *lattice(CELL_M)[2:], CELL_M), []
+    tiles: dict = {}
+    for lat, lon in points:
+        r, c = whole.cell(lat, lon)
+        if not whole.inside(r, c):
+            out.append(None)
+            continue
+        k = (r // TILE, c // TILE)
+        if k not in tiles:
+            tiles[k] = tile(*k, CELL_M, log=lambda m: None)
+        t, i, j = tiles[k], r - k[0] * TILE, c - k[1] * TILE
+        out.append(float(t["band"][i, j]) / 100 * FT_PER_M if t["base"][i, j] == WATER else None)
+    return out
+
+
 def channel_hazards(grid: Grid, hm: float):
     """The hazards painted at radius hm on a grid (as chart_depths does, from the local lists only: NOAA's
     hazard list, and the Canadian charts' soundings, rocks, wrecks and obstructions everywhere in the box,

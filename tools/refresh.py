@@ -41,6 +41,7 @@ def _builders() -> dict:
         "chs_land/": lambda: chs.build(force=True),
         "chs_clearances.json": lambda: chs.build_clearances(),
         "enc_clearances.json": depth.build_clearances,
+        "enc_surveys.json": depth.build_surveys,
         "enc_named_waters.json": anchorages.named_waters,
         "nws_zones.json": route.nws_zone_outlines,
         "osm_marinas.json": lambda: marinas.osm_data(refresh=True),
@@ -65,7 +66,7 @@ def due_families() -> list[str]:
             if family_due(name) and (spec[2] is not None or name in _BUILT)]
 
 
-_BUILT = ("chs_land/", "chs_clearances.json", "enc_clearances.json", "enc_named_waters.json", "nws_zones.json",
+_BUILT = ("chs_land/", "chs_clearances.json", "enc_clearances.json", "enc_surveys.json", "enc_named_waters.json", "nws_zones.json",
           "osm_marinas.json", "bluetopo_scheme.gpkg", "coastpilot/", "mooring_buoys.json", "bridges.json", "passes.json",
           "sailingdirections_pac201.json", "sailingdirections_pac202.json")
 

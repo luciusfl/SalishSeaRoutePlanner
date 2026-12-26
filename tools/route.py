@@ -1904,6 +1904,7 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
         if any(s.sog <= MIN_SOG + 1e-9 for s in l.steps):
             out.append(f"{name}: current stronger than boat speed on part of the leg.")
     out += keel_warnings(legs)
+    out += survey_warnings(legs)
     for c in shallow_pass_check(legs):           # a line the skipper accepted though its check found something
         e = c.get("exception")
         if not e:
@@ -1940,6 +1941,47 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
 
 
 KEEL_MIN_FT = 4.0      # less water than this under the keel anywhere on the route: a warning (the user, 2026-12-23)
+
+
+def survey_warnings(legs) -> list[str]:
+    """Where the route crosses shallow water the US chart grades poorly surveyed (the user, 2026-12-26; zone of
+    confidence C, D or not assessed: depth.poor_surveys): where the charted depth less that grade's error leaves
+    less than the minimum depth does with the 4 ft of a good survey. One warning per stretch of legs in a row."""
+    b = boat_mod.current()
+    keep = b.min_depth_ft - depth_mod.CHART_ERROR_FT
+    hits = []                                        # (leg number, depth charted ft, area, point)
+    pts, of = [], []
+    for i, l in enumerate(legs):
+        if l.depth:                                  # not with --no-depth
+            p = common.points_along(l.a.lat, l.a.lon, l.b.lat, l.b.lon, 75) + [(s.lat, s.lon) for s in l.steps]
+            pts += p
+            of += [i] * len(p)
+    try:
+        from . import pathfinder
+        poor = [(i, p, a) for i, p, a in zip(of, pts, depth_mod.poor_surveys(pts)) if a]
+        depths = pathfinder.charted_depths_ft([p for _, p, _ in poor])
+    except Exception:                                # the list not there and the chart server down
+        common.data_missing("the survey grades of the US charts", depth_mod.ENC)
+        return []
+    for (i, p, a), d in zip(poor, depths):
+        if d is not None and d - depth_mod.survey_error_ft(a["grade"], d) < keep:
+            hits.append((i, d, a, p))
+    out, run = [], []
+    for h in hits + [(len(legs) + 9, 0, None, None)]:
+        if run and h[0] > run[-1][0] + 1:
+            first, last = legs[run[0][0]], legs[run[-1][0]]
+            worst = max(run, key=lambda x: (x[2]["grade"], -x[1]))
+            years = sorted(y for x in run for y in (x[2]["from"], x[2]["to"]) if y)
+            when = "" if not years else years[0] + (f"–{years[-1]}" if years[-1] != years[0] else "")
+            err = depth_mod.survey_error_ft(4, max(worst[1], 0))
+            how = (f"depths may be off by {err:.0f} ft and shoals 0.3 nm out of place" if worst[2]["grade"] == 4 else
+                   f"depths may be off by more than {err:.0f} ft and shoals over 0.3 nm out of place" if worst[2]["grade"] == 5 else "depths and positions never rated")
+            out.append(f"Poorly surveyed shallow water, {first.a.name or 'start'} → {last.b.name or 'end'}: "
+                       f"{f'surveyed {when}' if when else 'no survey date'}, {how} (grade {depth_mod.GRADES[worst[2]['grade']]}, "
+                       f"[here]({position_link(*worst[3], 'Poorly surveyed')})).")
+            run = []
+        run.append(h)
+    return out
 
 
 def keel_warnings(legs) -> list[str]:

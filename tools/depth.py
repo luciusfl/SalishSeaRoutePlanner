@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .common import (charted_m, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
+from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
                      http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
 from . import retry
 from .services import NOAA_CHARTS
@@ -508,6 +508,63 @@ def _in_salish_box(lat1, lon1, lat2, lon2) -> bool:
     return all(b["ymin"] <= la <= b["ymax"] and b["xmin"] <= lo <= b["xmax"] for la, lo in ((lat1, lon1), (lat2, lon2)))
 
 
+# ---------------------------------------------------------------- how well the water was surveyed
+
+SURVEY_FILE = CACHE_DIR / "enc_surveys.json"         # in git: the poorly surveyed waters of the US harbour charts
+CHART_ERROR_FT = 4.0                                 # the chart's error in the boat's depth margin (design/Boat.md)
+GRADES = {4: "C", 5: "D", 6: "U"}                    # CATZOC, the ENC's zone of confidence (1 A1, 2 A2, 3 B: within CHART_ERROR_FT)
+_surveys: list[dict] | None = None
+
+
+def survey_error_ft(catzoc: int, depth_ft: float) -> float:
+    """How far a charted depth may be off (S-57's zones of confidence, 95 %): C 2 m + 5 % of the depth. D is
+    "worse than C" and U not assessed, without a figure: taken as twice C."""
+    e = 2 * FT_PER_M + 0.05 * depth_ft
+    return e if catzoc == 4 else 2 * e
+
+
+def build_surveys() -> dict:
+    """The waters graded C, D or U on the US harbour charts of the Salish Sea (Quality_of_Data_area: grade,
+    survey dates, outline thinned to about 20 m), written to SURVEY_FILE."""
+    layers = cached_json("enc_layers/enc_harbour.json", f"{ENC}/enc_harbour/MapServer", {"f": "json"}, max_age_days=30)["layers"]
+    lid = next(l["id"] for l in layers if l["name"].endswith("Quality_of_Data_area"))
+    feats = _region_features("enc_harbour", lid, "OBJECTID,CATZOC,SURSTA,SUREND", SALISH_BOX, where="CATZOC IN (4,5,6)",
+                             maxAllowableOffset=0.0002, geometryPrecision=5)
+    if not feats:
+        raise RuntimeError("no survey grades in the answer")
+    data = {"built": time.strftime("%Y-%m-%d"), "box": SALISH_BOX, "areas": [
+        {"grade": f["attributes"]["CATZOC"], "from": (f["attributes"].get("SURSTA") or "")[:4],
+         "to": (f["attributes"].get("SUREND") or "")[:4], "rings": f["geometry"]["rings"]}
+        for f in feats if (f.get("geometry") or {}).get("rings")]}
+    write_atomic(SURVEY_FILE, json.dumps(data, separators=(",", ":")))
+    record_fetch(SURVEY_FILE, 365)
+    return data
+
+
+def poor_surveys(points: list[tuple[float, float]]) -> list[dict | None]:
+    """For each point the area of SURVEY_FILE it lies in (the worst grade where charts overlap), else None.
+    The file is fetched again by the background download when due; here only when it is not there."""
+    global _surveys
+    np = _np()
+    if _surveys is None:
+        data = json.loads(SURVEY_FILE.read_text(encoding="utf-8")) if SURVEY_FILE.exists() else build_surveys()
+        _surveys = data["areas"]
+        for a in _surveys:
+            xy = np.array([p for ring in a["rings"] for p in ring], dtype=float)
+            a["bbox"] = (*xy.min(axis=0), *xy.max(axis=0))
+    from .common import points_in_rings
+    la, lo = np.array([p[0] for p in points], dtype=float), np.array([p[1] for p in points], dtype=float)
+    out: list[dict | None] = [None] * len(points)
+    for a in _surveys:
+        x0, y0, x1, y1 = a["bbox"]
+        near = np.flatnonzero((lo >= x0) & (lo <= x1) & (la >= y0) & (la <= y1))
+        if len(near):
+            for i in near[points_in_rings(la[near], lo[near], a["rings"])]:
+                if out[i] is None or a["grade"] > out[i]["grade"]:
+                    out[i] = a
+    return out
+
+
 # ---------------------------------------------------------------- hazards of the whole region
 
 HAZARD_FILE = ENC_CACHE / "salish_hazards.json.gz"   # local only, like the rest of .cache/enc/
@@ -517,12 +574,13 @@ PAGE = 1000                                          # ENC Direct's maxRecordCou
 _hazards: dict | None = None
 
 
-def _region_features(svc: str, lid: int, fields: str, box: dict) -> list[dict]:
+def _region_features(svc: str, lid: int, fields: str, box: dict, **more) -> list[dict]:
     """Every feature of one layer in the box: counted first, then fetched in pages of PAGE in
-    parallel (ordered by OBJECTID, so the pages neither overlap nor leave gaps)."""
+    parallel (ordered by OBJECTID, so the pages neither overlap nor leave gaps). more: other query
+    parameters (a where clause, thinner outlines)."""
     url = f"{ENC}/{svc}/MapServer/{lid}/query"
     base = {"geometry": json.dumps(box), "geometryType": "esriGeometryEnvelope", "inSR": 4326,
-            "spatialRel": "esriSpatialRelIntersects", "f": "json"}
+            "spatialRel": "esriSpatialRelIntersects", "f": "json", **more}
     n = NOAA_CHARTS.answer(url, {**base, "returnCountOnly": "true"})["count"]
 
     def page(start):
