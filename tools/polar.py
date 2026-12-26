@@ -1,18 +1,19 @@
-"""Boat speed for the active boat (tools/boat.py): its polar spreadsheet, or a fixed speed.
+"""Boat speed for the active boat (tools/boat.py): the speed table of its sail configuration (or a
+polar spreadsheet), or a fixed speed.
 
 Polar spreadsheet layout (one sheet): a row "TWA / TWS" with the wind speeds, rows "Beat angle (TWA)"
 and "Beat speed", then a row starting "Boat speed (kt) by true wind angle" followed by one row per
 TWA (angle in the first column, then a speed per wind speed).
 
 speed(twa, tws) interpolates linearly in TWA, then in TWS. Below the beat angle the boat cannot
-sail (it tacks); above the boat's max TWA (150 deg) it gybes, so TWA is clamped to that range.
+sail (it tacks); above the boat's max TWA (180 deg less its downwind safety angle) it gybes, so TWA is clamped to that range.
 Below the lowest TWS column speeds are scaled down linearly toward 0; above the highest, its values
 are used. Speeds are the polar's own values: route.py takes off its own losses (tacking and gybing, waves).
 
-Without a polar (or when its file is not found): the boat's avg_speed_under_sail_no_polar between beat_angle_deg and max_true_wind_angle_deg, scaled down
+Without a speed table (or when the spreadsheet is not found): the boat's avg_speed_under_sail_no_polar between beat_angle_deg and the max TWA, scaled down
 linearly below light_air_kn.
 
-CLI:  uv run -m tools.polar [TWS] [--boat NAME]     print the table, or speeds at one wind speed
+CLI:  uv run -m tools.polar [TWS] [--boat NAME] [--sails N]     print the table, or speeds at one wind speed
 """
 from __future__ import annotations
 
@@ -82,6 +83,8 @@ class FixedSpeed:
 
 def load(boat: boat_mod.Boat | None = None) -> Polar | FixedSpeed:
     b = boat or boat_mod.current()
+    if s := b.sails:
+        return Polar(s.tws, s.beat_angles, s.beat_speeds, s.rows, b.max_true_wind_angle_deg)
     if b.polar_filename is None:
         return FixedSpeed(b.avg_speed_under_sail_no_polar, b.beat_angle_deg, b.max_true_wind_angle_deg, b.light_air_kn)
     return _read(str(b.polar_filename), b.polar_sheet_name, b.max_true_wind_angle_deg)
@@ -93,6 +96,7 @@ def _read(path: str, sheet: str, max_twa: float) -> Polar:
     wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
     ws = wb[sheet] if sheet else wb.worksheets[0]
     rows = [r for r in ws.iter_rows(values_only=True)]
+    wb.close()
     label = lambda r: str(r[0]).strip() if r and r[0] is not None else ""
     head = next(r for r in rows if label(r).startswith("TWA / TWS"))
     tws = [float(v) for v in head[1:] if isinstance(v, (int, float))]
@@ -113,13 +117,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tws", type=float, nargs="?")
     boat_mod.add_argument(ap)
+    ap.add_argument("--sails", type=int, metavar="N", help="another sail configuration of the boat file")
     a = ap.parse_args()
-    print(boat_mod.select(a.boat).summary())
+    boat_mod.select(a.boat)
+    if a.sails is not None:
+        boat_mod.use_sails(a.sails)
+    print(boat_mod.current().summary())
     p = load()
     winds = [a.tws] if a.tws is not None else p.tws
     print("TWA  " + " ".join(f"{w:6.1f}" for w in winds))
     print("beat " + " ".join(f"{p.beat_angle(w):5.1f}°" for w in winds))
-    for twa in [p.beat_angle(winds[0])] + [52, 60, 75, 90, 110, 120, 135, 150]:
+    for twa in [p.beat_angle(winds[0])] + [x for x in (52, 60, 75, 90, 110, 120, 135, 150, 165, 180) if x <= boat_mod.current().max_true_wind_angle_deg]:
         print(f"{twa:4.0f} " + " ".join(f"{p.speed(twa, w):6.2f}" for w in winds))
 
 

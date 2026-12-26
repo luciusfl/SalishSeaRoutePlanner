@@ -41,7 +41,7 @@ Every source the planner uses, what it is used for, and which tool reads it. All
 
 | Source | Provider | Used for | Tool |
 |---|---|---|---|
-| Boat polar spreadsheet | Boat owner (boats/) | Boat speed by true wind angle and speed | polar.py |
+| Speed tables of the boat file's sail configurations | Boat owner (boats/) | Boat speed by true wind angle and speed | polar.py |
 | Sunrise and sunset | NOAA solar calculation, computed locally (about 1–2 min) | Default departure and the daylight warnings | common.py |
 
 ## Read by the agent, not scripted

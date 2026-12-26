@@ -3,7 +3,7 @@
 Steps along each leg every STEP_NM. At each step, wind (tools.wind) and current (tools.currents)
 are taken for the position and the time the boat gets there, then:
   - TWA inside the beat angle: tack at the beat angle (zig-zag formula below)
-  - TWA beyond 150 deg: gybe at 150 deg
+  - TWA beyond 150 deg (180 less the sails' downwind safety angle): gybe at it; never when that angle is 0
   - otherwise: sail the course at the polar speed
   boat speed = polar, less the wave loss; 1 min per tack or gybe;  zig-zag: sailed = D(sin o1 + sin o2)/sin(o1 + o2), VMG = bs x D/sailed
   SOG = sqrt(VMG² − cross-current²) + current component along the course
@@ -30,6 +30,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   --no-crosscheck (skip tools.crosscheck: model vs NWS point forecast, SSCOFS vs stations,
   wind against tide, wind shifts; on by default, findings go to warnings and notes)
   --fresh (fetch every forecast again; else wind, NWS and SSCOFS catalog answers younger than 30 min are reused)
+  --sails N (plan with another sail configuration of the boat file)
   --speed KN (ignore the polar: KN through the water all the way, whatever the wind and waves)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
   --no-notices (leave out the Notices to Mariners on the track: on by default for now)
@@ -964,10 +965,12 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         out = [f"A powerboat: {motor:g} kn through the water all the way, straight along every course, whatever the "
                "wind and waves; nothing taken off for a head sea."]
         return out + _common_assumptions(b, fig, "cruising speed and current give", shelter_nm, night_ok)
-    if b.polar_filename and not b.polar_missing:
+    if b.has_polar and not b.polar_missing:
+        table = (f"the speed table of {b.sails.name} ({b.sails.description})" if b.sails else
+                 f"the polar ({Path(b.polar_filename).name}, {b.polar_sheet_name})")
         beats = [pol.beat_angle(t) for t in range(6, 21, 2)]
         beat = f"{min(beats):.0f}–{max(beats):.0f}°"
-        speed = (f"Boat speed from the polar ({Path(b.polar_filename).name}, {b.polar_sheet_name}), interpolated in true wind "
+        speed = (f"Boat speed from {table}, interpolated in true wind "
                  "angle and speed, for the forecast wind where and when the boat passes each 0.1 nm step; below "
                  "the polar's lightest wind its speeds scaled down in proportion, above its strongest wind held at "
                  "those values. No other allowance on the polar's speeds than the losses below.")
@@ -1835,7 +1838,7 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     if strong:
         top = max(strong, key=lambda s: s.tws)
         b = boat_mod.current()
-        held = (f"Boat speed there is held at the polar's {STRONG_WIND_KN:.0f} kn values" if b.polar_filename else
+        held = (f"Boat speed there is held at the polar's {STRONG_WIND_KN:.0f} kn values" if b.has_polar else
                 f"The plan counts on the same {b.avg_speed_under_sail_no_polar:g} kn there as in less wind")
         out.append(f"Wind above {STRONG_WIND_KN:.0f} kn for {sum(s.dist_nm for s in strong):.1f} nm from {_span(strong, ' to ')}, "
                    f"up to {top.tws:.0f} kn ({crosscheck.model_label([top])}) at {clock(top.t)} on {where(top)}. "
@@ -2296,7 +2299,8 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
     out["lead_notes"] = list(LEAD_NOTES)         # first in the Notes, before the legs' (pass_options)
     b = boat_mod.current()
     out["boat"] = {"name": b.name, "type": b.boat_type, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
-                   "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary()}
+                   "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary(),
+                   "sails": b.sails.description if b.sails else ""}
     if anchor is not None:
         out["anchorages"] = {**anchor, "offered": [{**x, "cells": shelter_cells(x)} for x in anchor["offered"]],
                               "at_end": [{**x, "cells": shelter_cells(x)} for x in anchor.get("at_end", [])]}
@@ -3114,6 +3118,8 @@ def main() -> None:
     ap.add_argument("--motor-speed", type=float, help="motoring speed (kn); a powerboat: her speed for this plan")
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the speed made good toward the mark under sail, current and tacks included, would fall below KN (without it: 2 kn when the passage would otherwise arrive after sunset)")
+    ap.add_argument("--sails", type=int, metavar="N",
+                    help="plan with sail configuration N of the boat file (default: the one its settings name)")
     ap.add_argument("--speed", type=float, metavar="KN",
                     help="ignore the polar: KN through the water all the way, under sail and motor, whatever the wind and "
                          "waves (current still counts, and a sailboat's tacks and gybes)")
@@ -3177,6 +3183,8 @@ def make_plan(a: argparse.Namespace) -> None:
     NIGHT_OK = a.night_ok
     common.PLAN = True          # a plan does no upkeep of the stores: the background download does it
     boat_mod.select(a.boat)
+    if a.sails is not None:
+        boat_mod.use_sails(a.sails)
     if boat_mod.current().power:                 # one speed all the way: no threshold for motoring
         a.speed = a.speed if a.speed is not None else a.motor_speed
         a.motor_speed = a.motor_below = None

@@ -195,12 +195,66 @@ def fixed_speed():
     return "; ".join(out) or None
 
 
+@check("sail configurations: 1 gybes at 150°, 2 sails dead downwind (5.77 kn in 12), alike upwind; an empty or wrong one refused")
+def sails():
+    import openpyxl
+    from . import route
+    from .polar import load
+    out, speeds = [], {}
+    start = "| Setting | Value |\n|---|---|\n| sail_configuration | 1 |\n"
+    head = "### Sail Configuration 1\nJib.\n| Setting | Value |\n|---|---|\n| downwind_safety_angle_deg | 0 |\n"
+    tab = "| True wind angle | 6 kn | 12 kn |\n|---|---|---|\n| Beat angle | 44° | 40° |\n| Beat speed | 4 | 5 |\n| 90° | 5 | 7 |\n"
+    try:
+        for n, dead, kn, vmg in ((1, "gybe", 6.16, 6.16 * math.cos(math.radians(30))), (2, "sail", 5.77, 5.77)):
+            boat_mod.select(BOAT)
+            boat_mod.use_sails(n)
+            with _put(route, wave_loss=lambda tws, twa: 0.0):
+                mode, _, _, got, made = route.sail(load(), 12.0, 180.0, 0.0, None, None)
+            if mode != dead or abs(got - kn) > 0.005 or abs(made - vmg) > 0.005:
+                out.append(f"configuration {n} dead downwind: {mode} at {got:.2f} kn, {made:.2f} toward the mark")
+            speeds[n] = [load().speed(a, w) for a in (30, 41, 60, 90) for w in (6, 9, 12, 20)]
+        if speeds[1] != speeds[2]:
+            out.append("the same sails upwind, not the same speeds")
+        if "without gybing" not in route.assumptions(True)[1] or "Sail Configuration 2" not in route.assumptions(True)[0]:
+            out.append("the Assumptions do not name configuration 2 or its course downwind")
+        for n in (3, 7):
+            try:
+                boat_mod.use_sails(n)
+                out.append(f"configuration {n} was accepted")
+            except SystemExit:
+                pass
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "Test.md"
+            for text, why in ((start + head + tab, "ends at 90°"), (start + head + tab.replace("| 5 | 7 |", "| 5 |"), "1 values for 2"),
+                              (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there")):
+                f.write_text(text, encoding="utf-8")
+                try:
+                    boat_mod.read(f)
+                    out.append(f"accepted: {why}")
+                except ValueError as ex:
+                    if why not in str(ex):
+                        out.append(f"{why}: {ex}")
+            wb = openpyxl.Workbook()                     # a boat file as before: a spreadsheet, the angle from the bow
+            for row in (("TWA / TWS", 6, 12), ("Beat angle (TWA)", 44, 40), ("Beat speed", 4, 5),
+                        ("Boat speed (kt) by true wind angle",), (90, 5, 7), (160, 3, 6)):
+                wb.active.append(row)
+            wb.save(Path(d) / "p.xlsx")
+            f.write_text("| Setting | Value |\n|---|---|\n| polar_filename | p.xlsx |\n| polar_sheet_name | Sheet |\n"
+                         "| max_true_wind_angle_deg | 160 |\n", encoding="utf-8")
+            b = boat_mod.read(f)
+            if b.max_true_wind_angle_deg != 160 or load(b).speed(170, 12) != 6:
+                out.append("a polar spreadsheet is not read as before")
+    finally:
+        boat_mod.select(BOAT)
+    return "; ".join(out) or None
+
+
 @check("a powerboat: her cruising speed at every wind, straight along the course, no words about sailing")
 def powerboat():
     from . import crosscheck, route
     from .polar import load
     head = "| Setting | Value |\n|---|---|\n| vessel_name | Test |\n| boat_type | powerboat |\n| draft_ft | 4 |\n"
-    sailing = "| polar_filename | none.xlsx |\n| beat_angle_deg | 45 |\n"         # left from a sailboat's file: ignored
+    sailing = "| sail_configuration | 1 |\n| polar_filename | none.xlsx |\n| beat_angle_deg | 45 |\n"         # left from a sailboat's file: ignored
     t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
     with tempfile.TemporaryDirectory() as d:
         good, bad, plain = Path(d) / "Good.md", Path(d) / "Bad.md", Path(d) / "Plain.md"

@@ -31,7 +31,7 @@ You get a PDF and an interactive chart, with:
 
    > Add my boat, a powerboat: draft 3 ft, height above the water 14 ft, and she cruises at 12 knots.
 
-   Your boat is taken as a sailboat unless you say it is a powerboat. For more accurate times under sail, put your boat's polar diagram (a spreadsheet of her speeds) in the *boats* folder and tell the assistant its name. With several boats, say "Use the Tartan 4100" to switch.
+   Your boat is taken as a sailboat unless you say it is a powerboat. For more accurate times under sail, give the assistant your boat's polar diagram (a table of her speeds) and it adds it to your boat's file. The file can hold several sail configurations, such as with and without a spinnaker: "Plan it with the spinnaker". With several boats, say "Use the Tartan 4100" to switch.
 3. **Ask for a plan.** Plans are kept in the *plans* folder, on your computer only.
 
 ## What it costs

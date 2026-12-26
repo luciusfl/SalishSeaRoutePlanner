@@ -7,7 +7,7 @@ A boat file is Markdown. Its settings are a table whose first column is headed "
     | vessel_name | Chance | The boat's name, shown on the plan |
     | model | Tartan 4100 | Make and model |
     | draft_ft | 6 | Depth of the keel below the waterline, in feet |
-    | polar_filename | Tartan 4100 Polar.xlsx | ... |
+    | sail_configuration | 1 | ... |
 
 The third column is for the reader; the planner reads the first two. An empty value keeps the
 default. The setting names and their defaults are the fields of Boat below. The text around the
@@ -20,10 +20,17 @@ Which boat (the "active" boat), first match wins:
      owner keeps their own. Write it with:  uv run -m tools.boat --use "Tartan 4100"
   4. the only boat file in boats/.
 
-Without a polar, avg_speed_under_sail_no_polar (knots) is the boat speed on every point of sail between
-beat_angle_deg and max_true_wind_angle_deg, scaled down linearly below light_air_kn. With a polar these
-three are ignored, unless the polar file is not found: then the boat sails at that speed (polar_missing
-says so, and the plan has a note).
+Her speed under sail is in the file's sail configurations, one section each at its end: a heading
+"### Sail Configuration 1", a line that says which sails, a small settings table (downwind_safety_angle_deg:
+how far she stays off dead downwind, 0 = she may sail it) and the speed table (a column per true wind speed,
+rows "Beat angle", "Beat speed" and one per true wind angle). sail_configuration names the one to plan with
+(route.py --sails N: another for one plan). A configuration with an empty speed table is not filled in yet.
+A polar spreadsheet beside the file (polar_filename, polar_sheet_name; see polar.py) works in their place.
+
+Without a speed table, avg_speed_under_sail_no_polar (knots) is the boat speed on every point of sail between
+beat_angle_deg and downwind_safety_angle_deg off dead downwind, scaled down linearly below light_air_kn. With a
+speed table these are ignored, unless a polar spreadsheet is not found: then the boat sails at that speed
+(polar_missing says so, and the plan has a note).
 
 A powerboat (boat_type "powerboat"): she runs at motor_speed_kn, her cruising speed, straight along every
 course whatever the wind and waves: no polar, no tacks or gybes. The settings for sailing are ignored.
@@ -37,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
@@ -48,6 +56,22 @@ CHOICE_FILE = PROJECT_DIR / "boat.txt"
 
 
 @dataclass
+class Sails:
+    """A sail configuration of the boat file: which sails, and how fast she sails with them."""
+    number: int
+    description: str = ""              # "130% genoa and main sail, no spinnaker"
+    downwind_safety_angle_deg: float | None = None    # None: the boat's own
+    tws: list[float] = field(default_factory=list)    # the table's true wind speeds; empty: not filled in yet
+    beat_angles: list[float] = field(default_factory=list)
+    beat_speeds: list[float] = field(default_factory=list)
+    rows: list[tuple[float, list[float]]] = field(default_factory=list)   # (true wind angle, speed per wind speed)
+
+    @property
+    def name(self) -> str:
+        return f"Sail Configuration {self.number}"
+
+
+@dataclass
 class Boat:
     file: Path
     vessel_name: str = ""              # the boat's own name ("Chance")
@@ -56,11 +80,12 @@ class Boat:
     length_ft: float | None = None     # length over all: a park's mooring buoys take boats up to a length
     draft_ft: float = 6.0
     air_draft_ft: float = 65.0
-    polar_filename: Path | None = None     # spreadsheet with the polar table (see polar.py for its layout)
+    sail_configuration: int | None = None  # the number of the sail configuration in use
+    polar_filename: Path | None = None     # in its place: a spreadsheet with the polar table (see polar.py for its layout)
     polar_sheet_name: str = ""
     avg_speed_under_sail_no_polar: float | None = None   # knots: when there is no polar (or it is not found)
-    beat_angle_deg: float = 45.0       # fixed speed only; a polar has its own beat angles
-    max_true_wind_angle_deg: float = 150.0   # deeper than this: gybe (never dead downwind)
+    beat_angle_deg: float = 45.0       # fixed speed only; a speed table has its own beat angles
+    downwind_safety_angle_deg: float = 30.0  # this far off dead downwind she gybes; 0: she may sail dead downwind
     light_air_kn: float = 6.0          # fixed speed only: scaled down linearly below this TWS
     min_depth_ft: float = 20.0         # every course line keeps at least this much water (MLLW)
     anchorage_margin_ft: float = 4.0   # anchorage: under the keel at the lowest predicted low water
@@ -68,6 +93,7 @@ class Boat:
     motor_speed_kn: float = 6.0        # under motor: always in a narrow pass, elsewhere where the plan motors
     fuel_type: str = ""                # "diesel" or "gasoline": which marinas can refuel her
     notes: str = field(default="", repr=False)
+    sail_configurations: dict[int, Sails] = field(default_factory=dict, repr=False)   # every one in the file
     polar_missing: str = ""            # the polar file named but not found (the fixed speed is used)
     constant: bool = False             # one speed whatever the wind (route.py --speed, a powerboat): no loss to waves, headwind or light air
 
@@ -83,6 +109,21 @@ class Boat:
         return self.boat_type == "powerboat"
 
     @property
+    def sails(self) -> Sails | None:
+        """The sail configuration in use (None: a spreadsheet, or one average speed)."""
+        return self.sail_configurations[self.sail_configuration] if self.sail_configuration else None
+
+    @property
+    def has_polar(self) -> bool:
+        """Whether her speed under sail comes from a speed table."""
+        return bool(self.sail_configuration or self.polar_filename)
+
+    @property
+    def max_true_wind_angle_deg(self) -> float:
+        """The deepest angle to the true wind she sails: deeper, she gybes at it (180: never)."""
+        return 180.0 - self.downwind_safety_angle_deg
+
+    @property
     def anchor_depth_ft(self) -> float:
         return self.draft_ft + self.anchorage_margin_ft
 
@@ -93,6 +134,7 @@ class Boat:
 
     def summary(self) -> str:
         speed = (f"powerboat, cruises at {self.motor_speed_kn:g} kn" if self.power else
+                 f"{self.sails.name}: {self.sails.description}" if self.sails else
                  f"polar {self.polar_filename.name} ({self.polar_sheet_name})"
                  if self.polar_filename else f"fixed {self.avg_speed_under_sail_no_polar:g} kn, beat {self.beat_angle_deg:g}°"
                  + (f" (polar {self.polar_missing} not found)" if self.polar_missing else ""))
@@ -102,8 +144,8 @@ class Boat:
 
 BOAT_TYPES = {"sailboat": "sailboat", "sail": "sailboat", "powerboat": "powerboat", "power": "powerboat",
               "motorboat": "powerboat", "motor": "powerboat"}      # as written in the boat file -> boat_type
-SAIL_ONLY = ("polar_filename", "polar_sheet_name", "avg_speed_under_sail_no_polar", "beat_angle_deg",
-             "max_true_wind_angle_deg", "light_air_kn")            # ignored for a powerboat
+SAIL_ONLY = ("sail_configuration", "polar_filename", "polar_sheet_name", "avg_speed_under_sail_no_polar", "beat_angle_deg",
+             "downwind_safety_angle_deg", "light_air_kn")          # ignored for a powerboat
 TEXT_FIELDS = {"vessel_name", "model", "boat_type", "polar_filename", "polar_sheet_name", "fuel_type"}
 FUEL_TYPES = ("diesel", "gasoline")
 OLD_NAMES = {"fixed_speed_kn": "avg_speed_under_sail_no_polar"}   # boat files written before the rename
@@ -112,6 +154,85 @@ RETIRED = {"polar_speed_factor"}   # settings no longer used (the planner's own 
 
 def _cells(line: str) -> list[str]:
     return [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
+
+
+SAILS_HEAD = re.compile(r"^#+\s*sail configuration\s+(\d+)\s*$", re.I)
+
+
+def _number(where: str, text: str) -> float:
+    try:
+        return float(text.replace("°", "").replace("kn", "").strip())
+    except ValueError:
+        raise ValueError(f"{where}: {text!r} is not a number") from None
+
+
+def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, Sails]:
+    """The sail configurations of a boat file by number: each section from its heading to the next heading."""
+    out: dict[int, Sails] = {}
+    now, table = None, False
+    for line in lines:
+        if line.startswith("#"):
+            m = SAILS_HEAD.match(line)
+            now, table = (Sails(int(m[1])) if m else None), False
+            if now:
+                if now.number in out:
+                    raise ValueError(f"{file}: {now.name} is there twice")
+                out[now.number] = now
+            continue
+        if now is None or not line.strip():
+            continue
+        if not line.lstrip().startswith("|"):
+            if not now.description:
+                now.description = line.strip().rstrip(".")
+            continue
+        head, *cells = _cells(line)
+        key, where = head.lower(), f"{file}, {now.name}, {head}"
+        if set(head) <= set("-: ") or key == "setting":
+            continue
+        if key == "true wind angle":
+            now.tws, table = [_number(where, c) for c in cells], True
+            if now.tws != sorted(set(now.tws)):
+                raise ValueError(f"{file}, {now.name}: the wind speeds must grow from left to right")
+        elif not table:
+            if key != "downwind_safety_angle_deg":
+                raise ValueError(f"{file}, {now.name}: unknown setting {head!r}; known: downwind_safety_angle_deg")
+            if cells and cells[0]:
+                now.downwind_safety_angle_deg = _number(where, cells[0])
+        elif any(cells):
+            vals = [_number(where, c) for c in cells]
+            if len(vals) != len(now.tws):
+                raise ValueError(f"{where}: {len(vals)} values for {len(now.tws)} wind speeds")
+            if key == "beat angle":
+                now.beat_angles = vals
+            elif key == "beat speed":
+                now.beat_speeds = vals
+            else:
+                now.rows.append((_number(where, head), vals))
+    for s in out.values():
+        if not (s.beat_angles or s.beat_speeds or s.rows):        # not filled in yet
+            s.tws = []
+            continue
+        if not (s.beat_angles and s.beat_speeds and s.rows):
+            raise ValueError(f"{file}, {s.name}: the speed table needs the rows Beat angle, Beat speed and the angles below them")
+        safety = default_safety if s.downwind_safety_angle_deg is None else s.downwind_safety_angle_deg
+        if not 0 <= safety < 90:
+            raise ValueError(f"{file}, {s.name}: downwind_safety_angle_deg must be from 0 to less than 90")
+        if max(a for a, _ in s.rows) < 180 - safety:
+            raise ValueError(f"{file}, {s.name}: she may sail down to {180 - safety:g}° to the wind, but the speed table "
+                             f"ends at {max(a for a, _ in s.rows):g}°")
+    return out
+
+
+def _use_sails(b: Boat, number: float) -> Boat:
+    """The boat with that sail configuration: its speeds and its angle off dead downwind."""
+    s = b.sail_configurations.get(int(number)) if number == int(number) else None
+    if s is None or not s.tws:
+        have = ", ".join(str(n) for n, x in sorted(b.sail_configurations.items()) if x.tws) or "none"
+        raise ValueError(f"{b.file.name}: Sail Configuration {number:g} is " + ("not there" if s is None else
+                         "not filled in yet") + f" (filled in: {have})")
+    safety = b.downwind_safety_angle_deg if s.downwind_safety_angle_deg is None else s.downwind_safety_angle_deg
+    return replace(b, sail_configuration=s.number, downwind_safety_angle_deg=safety, polar_filename=None,
+                   polar_sheet_name="", polar_missing="")
 
 
 def read(path: Path) -> Boat:
@@ -123,7 +244,7 @@ def read(path: Path) -> Boat:
     end = head + 1
     while end < len(lines) and lines[end].lstrip().startswith("|"):
         end += 1
-    known = {f.name for f in fields(Boat)} - {"file", "notes", "polar_missing", "constant"}
+    known = {f.name for f in fields(Boat)} - {"file", "notes", "polar_missing", "constant", "sail_configurations"}
     vals: dict = {}
     for l in lines[head + 1:end]:
         c = _cells(l)
@@ -131,6 +252,8 @@ def read(path: Path) -> Boat:
             continue
         k, v = c[0], (c[1] if len(c) > 1 else "")
         k = OLD_NAMES.get(k, k)
+        if k == "max_true_wind_angle_deg":               # written before 2026-12-26: the angle from the bow
+            k, v = "downwind_safety_angle_deg", f"{180 - _number(f'{path.name}: {k}', v):g}" if v else ""
         if k in RETIRED:
             continue
         if k not in known:
@@ -159,7 +282,9 @@ def read(path: Path) -> Boat:
         for k in SAIL_ONLY:
             vals.pop(k, None)
         vals.update(constant=True, avg_speed_under_sail_no_polar=vals["motor_speed_kn"], light_air_kn=0.0,
-                    beat_angle_deg=0.0, max_true_wind_angle_deg=180.0)
+                    beat_angle_deg=0.0, downwind_safety_angle_deg=0.0)
+    elif vals.get("sail_configuration"):
+        pass                                             # below, once the boat is there
     elif vals.get("polar_filename"):
         vals["polar_filename"] = (path.parent / str(vals["polar_filename"])).resolve()
         if not vals["polar_filename"].exists():
@@ -170,9 +295,15 @@ def read(path: Path) -> Boat:
             print(f"{path.name}: polar file {vals['polar_missing']} not found: "
                   f"timed at {vals['avg_speed_under_sail_no_polar']:g} kn under sail instead", file=sys.stderr)
     elif vals.get("avg_speed_under_sail_no_polar") is None:
-        raise ValueError(f"{path.name}: give a polar_filename or avg_speed_under_sail_no_polar")
+        raise ValueError(f"{path.name}: give a sail_configuration (its number) or avg_speed_under_sail_no_polar")
+    if not 0 <= vals.get("downwind_safety_angle_deg", 0) < 90:
+        raise ValueError(f"{path.name}: downwind_safety_angle_deg must be from 0 to less than 90")
     notes = "\n".join(lines[:head] + lines[end:]).strip()
-    return Boat(file=path, notes=notes, **vals)
+    number = vals.pop("sail_configuration", None)
+    b = Boat(file=path, notes=notes, **vals)
+    if not b.power:
+        b.sail_configurations = read_sails(lines, path.name, b.downwind_safety_angle_deg)
+    return _use_sails(b, number) if number else b
 
 
 def boat_files() -> list[Path]:
@@ -205,14 +336,27 @@ def select(name: str | None) -> Boat:
     return current()
 
 
+def use_sails(number: int) -> Boat:
+    """For this run the boat sails with another sail configuration of her file (route.py --sails)."""
+    global _current
+    if current().power:
+        raise SystemExit("A powerboat has no sail configurations")
+    try:
+        _current = _use_sails(current(), number)
+    except ValueError as ex:
+        raise SystemExit(str(ex)) from None
+    return _current
+
+
 def constant_speed(kn: float) -> Boat:
     """For this run the boat makes kn through the water, under sail and motor, whatever the wind: no polar and
-    no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angles without a polar;
+    no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angle upwind without a speed
+    table and the angle off dead downwind in use;
     a powerboat cruises at kn."""
     global _current
     if not kn > 0:
         raise SystemExit("The speed must be more than 0 knots")
-    _current = replace(current(), polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
+    _current = replace(current(), sail_configuration=None, polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
                        avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
     return _current
 
@@ -268,8 +412,10 @@ def main() -> None:
           f"  (chosen by {_why})")
     print(b.summary())
     for f in fields(Boat):
-        if f.name not in ("notes", "file", "polar_missing", "constant") and not (b.power and f.name in SAIL_ONLY):
+        if f.name not in ("notes", "file", "polar_missing", "constant", "sail_configurations") and not (b.power and f.name in SAIL_ONLY):
             print(f"  {f.name}: {getattr(b, f.name)}")
+    for n, s in sorted(b.sail_configurations.items()):
+        print(f"{'* ' if n == b.sail_configuration else '  '}{s.name}: {s.description}{'' if s.tws else ' (no speeds)'}")
 
 
 if __name__ == "__main__":

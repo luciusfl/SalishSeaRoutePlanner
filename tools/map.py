@@ -1061,7 +1061,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     bt = route.get("boat") or {}
     boat_name = bt.get("name", "")
     boat_line = " · ".join(x for x in (
-        boat_name, f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
+        boat_name, bt.get("sails", ""), f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
         f"air draft {bt['air_draft_ft']:g} ft" if "air_draft_ft" in bt else "",
         f"keeps {bt['min_depth_ft']:g} ft at MLLW" if "min_depth_ft" in bt else "") if x)
     dark = lambda n: f' <small>({_e(n)})</small>' if n else ""

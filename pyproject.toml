@@ -6,7 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "certifi",      # root certificates where Python has none (python.org's Python on a Mac)
     "numpy",
-    "openpyxl",     # the polar's spreadsheet
+    "openpyxl",     # a polar kept as a spreadsheet
     "pillow",       # the map pictures
     "pygeomag",     # magnetic variation
     "pypdf",        # reads the Coast Pilot and the Sailing Directions
