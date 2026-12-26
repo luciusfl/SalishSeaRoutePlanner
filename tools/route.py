@@ -29,6 +29,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   --no-crosscheck (skip tools.crosscheck: model vs NWS point forecast, SSCOFS vs stations,
   wind against tide, wind shifts; on by default, findings go to warnings and notes)
   --fresh (fetch every forecast again; else wind, NWS and SSCOFS catalog answers younger than 30 min are reused)
+  --speed KN (ignore the polar: KN through the water all the way, whatever the wind and waves)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
   --no-notices (leave out the Notices to Mariners on the track: on by default for now)
   --no-wind (ask no wind forecast: the whole passage timed at the boat's average speed under sail, as a plan
@@ -160,6 +161,8 @@ def headwind_speed_loss_frac_under_motor(tws_kt: float, k: float = 3e-4, p: floa
 def motor_kn(base: float, tws: float, twa: float) -> float:
     """Speed under motor: the cruising speed less the share headwind_speed_loss_frac_under_motor gives for the
     wind's component against the course (tws·cos TWA); a wind abeam or from behind changes nothing."""
+    if boat_mod.current().constant:
+        return base
     head = tws * math.cos(math.radians(twa)) if twa < 90 else 0.0
     return base * (1.0 - headwind_speed_loss_frac_under_motor(head))
 
@@ -198,6 +201,11 @@ def sailing_wave_speed_loss(wind_speed_kt: float, twa_deg: float, k: float = 0.3
     return cap * (1.0 - math.exp(-raw / cap))
 
 
+def wave_loss(tws: float, twa: float) -> float:
+    """The share of the boat speed lost to the waves; none at a fixed speed (--speed)."""
+    return 0.0 if boat_mod.current().constant else sailing_wave_speed_loss(tws, twa)
+
+
 def _no_wind_extent(legs) -> str:
     """"all" when no step of the passage has wind data, "part" when some have none, else ""."""
     nw = [s.wind_model == NO_WIND for l in legs for s in l.steps]
@@ -213,7 +221,7 @@ def no_wind_kn(polar=None) -> float:
 
 def sail(polar, tws: float, twd: float, course: float, motor_below: float | None, motor_speed: float | None):
     """(mode, sail_twa, factor, boat_kn, vmg) for one step; under sail the boat speed less the waves' share
-    (sailing_wave_speed_loss at the TWA sailed)."""
+    (wave_loss at the TWA sailed)."""
     twa = abs(angle_diff(twd, course))
     if motor_below is not None and motor_speed and tws < motor_below:
         ms = motor_kn(motor_speed, tws, twa)
@@ -227,11 +235,11 @@ def sail(polar, tws: float, twd: float, course: float, motor_below: float | None
         g, psi = 180 - max_twa, 180 - twa
         o1, o2, mode, a = g - psi, g + psi, "gybe", max_twa
     else:
-        bs = polar.speed(twa, tws) * (1.0 - sailing_wave_speed_loss(tws, twa))
+        bs = polar.speed(twa, tws) * (1.0 - wave_loss(tws, twa))
         return "sail", twa, 1.0, bs, bs
     r1, r2 = math.radians(o1), math.radians(o2)
     factor = (math.sin(r1) + math.sin(r2)) / math.sin(r1 + r2)
-    bs = polar.speed(a, tws) * (1.0 - sailing_wave_speed_loss(tws, a))
+    bs = polar.speed(a, tws) * (1.0 - wave_loss(tws, a))
     return mode, a, factor, bs, bs / factor
 
 
@@ -406,7 +414,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
                     s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
                     s.sog = over_ground(s.vmg, c, leg.course)
-                s.wave = sailing_wave_speed_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
+                s.wave = wave_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
                 s.turns = turns_per_nm(s.mode, s.twa, s.sail_twa) * s.dist_nm
                 s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD) + s.turns * TURN_MIN / 60
                 t += timedelta(hours=s.dt_h)
@@ -953,6 +961,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
                  "angle and speed, for the forecast wind where and when the boat passes each 0.1 nm step; below "
                  "the polar's lightest wind its speeds scaled down in proportion, above its strongest wind held at "
                  "those values. No other allowance on the polar's speeds than the losses below.")
+    elif b.constant:
+        beat = f"{b.beat_angle_deg:g}°"
+        speed = (f"Boat speed a fixed {b.avg_speed_under_sail_no_polar:g} kn through the water, under sail and under motor, as asked: "
+                 "whatever the wind, without a polar, and nothing taken off for waves or a headwind.")
     else:
         beat = f"{b.beat_angle_deg:g}°"
         speed = f"Boat speed {b.avg_speed_under_sail_no_polar:g} kn under sail on every point of sail (no polar)."
@@ -975,7 +987,7 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         lw, l, st = fig["wave_top"]
         wave += (f" This passage: up to {lw:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, {st.tws:.0f} kn at "
                  f"{st.sail_twa:.0f}° true wind angle), about {round(fig['wave_min'])} min in all.")
-    out = [speed, turn, wave]
+    out = [speed, turn] + ([] if b.constant else [wave])
     if no_wind == "all":           # no wind anywhere: the polar, the turns and the waves don't come into it
         out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
     elif no_wind:
@@ -993,9 +1005,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         out.append(f"Motoring at {motor:g} kn in less than {motor_below:g} kn of wind.")
     h = headwind_speed_loss_frac_under_motor
     line = (f"Motoring at {motor:g} kn, without boards, on the straight lines through the narrow passes and where "
-            "there is no room to tack or gybe (every lane of boards crosses shallow water or land). Under motor a "
-            f"headwind slows the boat: about {h(10):.0%} in 10 kn on the nose, {h(20):.0%} in 20 kn, {h(30):.0%} in "
-            "30 kn; wind abeam or from behind changes nothing.")
+            "there is no room to tack or gybe (every lane of boards crosses shallow water or land).")
+    if not b.constant:
+        line += (f" Under motor a headwind slows the boat: about {h(10):.0%} in 10 kn on the nose, {h(20):.0%} in 20 kn, "
+                 f"{h(30):.0%} in 30 kn; wind abeam or from behind changes nothing.")
     if fig:
         p_, r_ = fig["pass"], fig["no_room"]
         if p_["nm"]:
@@ -1799,9 +1812,12 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     strong = [s for s in steps if s.tws > STRONG_WIND_KN]
     if strong:
         top = max(strong, key=lambda s: s.tws)
+        b = boat_mod.current()
+        held = (f"Boat speed there is held at the polar's {STRONG_WIND_KN:.0f} kn values" if b.polar_filename else
+                f"The plan counts on the same {b.avg_speed_under_sail_no_polar:g} kn there as in less wind")
         out.append(f"Wind above {STRONG_WIND_KN:.0f} kn for {sum(s.dist_nm for s in strong):.1f} nm from {_span(strong, ' to ')}, "
                    f"up to {top.tws:.0f} kn ({crosscheck.model_label([top])}) at {clock(top.t)} on {where(top)}. "
-                   f"Boat speed there is held at the polar's {STRONG_WIND_KN:.0f} kn values; reef.")
+                   f"{held}; reef.")
     gusty = [s for s in steps if s.gust is not None and s.gust >= GUST_WARN_KN]
     if gusty:
         top = max(gusty, key=lambda s: s.gust)
@@ -3066,6 +3082,9 @@ def main() -> None:
     ap.add_argument("--motor-speed", type=float, help="motoring speed (kn)")
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the speed made good toward the mark under sail, current and tacks included, would fall below KN (without it: 2 kn when the passage would otherwise arrive after sunset)")
+    ap.add_argument("--speed", type=float, metavar="KN",
+                    help="ignore the polar: KN through the water all the way, under sail and motor, whatever the wind and "
+                         "waves (current, tacks and gybes still count)")
     ap.add_argument("--night-ok", action="store_true", help="night sailing is fine")
     ap.add_argument("--day", type=int, metavar="N", help="this plan is day N of a trip of several days: \"(Day N)\" after the title")
     ap.add_argument("--propose", action="store_true",
@@ -3126,6 +3145,8 @@ def make_plan(a: argparse.Namespace) -> None:
     NIGHT_OK = a.night_ok
     common.PLAN = True          # a plan does no upkeep of the stores: the background download does it
     boat_mod.select(a.boat)
+    if a.speed is not None:
+        boat_mod.constant_speed(a.speed)
     try:                                         # the background chart download, if the computer was off
         from . import prime
         if (r := prime.resume_background()):

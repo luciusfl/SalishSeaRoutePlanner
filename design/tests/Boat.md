@@ -11,3 +11,5 @@ Part of [Testing](../Testing.md): the results of the tests of [Boat](../Boat.md)
 **polar.py**
 - Values at every table point match the "No-Spin 130% Table" sheet exactly (e.g. 12 kn / 90° = 7.72 kn).
 - TWA below the beat angle is clamped to the beat angle, above 150° to 150°, and TWS above 20 kn uses the 20 kn values.
+
+**A fixed speed** (`route.py --speed 5`), 2026-12-26: Shilshole → Poulsbo, 27 Dec 07:58, 12.7 nm with 24 kn of wind and 1.6 kn of foul current in Agate Passage: every step at exactly 5.00 kn, 7.9 nm sailed, 1.2 tacked, 1.1 gybed, 2.5 motored in the passes, ETA 10:50 (10:56 with the wave and headwind losses, from a boat file without a polar). With the boat file's angles at 0° and 180°: no tack or gybe, 5.00 kn toward the mark at 9° to 174° from the wind, ETA 10:43. Without `--speed`, La Conner → Spencer Spit by the version before and this one on the same forecast: the same track file, value for value; `selftest` 25 of 25, the ten sample plans 193 s, the same departures and ETAs as the run before.

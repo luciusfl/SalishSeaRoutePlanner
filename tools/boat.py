@@ -35,7 +35,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from .common import PROJECT_DIR, utf8_console
@@ -65,6 +65,7 @@ class Boat:
     fuel_type: str = ""                # "diesel" or "gasoline": which marinas can refuel her
     notes: str = field(default="", repr=False)
     polar_missing: str = ""            # the polar file named but not found (the fixed speed is used)
+    constant: bool = False             # one speed for this run (route.py --speed): no loss to waves, headwind or light air
 
     @property
     def name(self) -> str:
@@ -109,7 +110,7 @@ def read(path: Path) -> Boat:
     end = head + 1
     while end < len(lines) and lines[end].lstrip().startswith("|"):
         end += 1
-    known = {f.name for f in fields(Boat)} - {"file", "notes", "polar_missing"}
+    known = {f.name for f in fields(Boat)} - {"file", "notes", "polar_missing", "constant"}
     vals: dict = {}
     for l in lines[head + 1:end]:
         c = _cells(l)
@@ -179,6 +180,17 @@ def select(name: str | None) -> Boat:
     return current()
 
 
+def constant_speed(kn: float) -> Boat:
+    """For this run the boat makes kn through the water, under sail and motor, whatever the wind: no polar and
+    no losses (route.py --speed). She still tacks and gybes, at the boat file's angles without a polar."""
+    global _current
+    if not kn > 0:
+        raise SystemExit("The speed must be more than 0 knots")
+    _current = replace(current(), polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
+                       avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
+    return _current
+
+
 def current() -> Boat:
     global _current, _why
     if _current is None:
@@ -230,7 +242,7 @@ def main() -> None:
           f"  (chosen by {_why})")
     print(b.summary())
     for f in fields(Boat):
-        if f.name not in ("notes", "file", "polar_missing"):
+        if f.name not in ("notes", "file", "polar_missing", "constant"):
             print(f"  {f.name}: {getattr(b, f.name)}")
 
 

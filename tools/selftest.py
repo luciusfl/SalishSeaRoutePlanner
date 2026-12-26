@@ -22,6 +22,7 @@ import argparse
 import contextlib
 import io
 import json
+import math
 import re
 import statistics
 import sys
@@ -165,6 +166,33 @@ def timing():
             got, want = (legs[-1].end - t0).total_seconds() / 60, 60 * legs[0].dist_nm / (kn + along)
             if abs(got - want) > 0.5:
                 return f"{got:.1f} min with {along:+.1f} kn of current, not {want:.1f}"
+
+
+@check("a fixed speed (--speed): 5 kn whatever the wind, slower only by the way sailed on a beat; no polar in the warning")
+def fixed_speed():
+    from . import route
+    from .polar import load
+    t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
+    try:
+        b = boat_mod.constant_speed(5.0)
+        for tws in (2.0, 12.0, 28.0):
+            for twd, mode, vmg in ((90.0, "sail", 5.0), (0.0, "tack", 5.0 * math.cos(math.radians(b.beat_angle_deg))),
+                                   (180.0, "gybe", 5.0 * math.cos(math.radians(180 - b.max_true_wind_angle_deg)))):
+                m, _, _, kn, got = route.sail(load(), tws, twd, 0.0, None, None)
+                if m != mode or abs(kn - 5.0) > 1e-9 or abs(got - vmg) > 1e-6:
+                    out.append(f"{tws:g} kn from {twd:g}°: {m} at {kn:.2f} kn, {got:.2f} toward the mark")
+            if route.motor_kn(b.motor_speed_kn, tws, 0.0) != 5.0:
+                out.append(f"under motor into {tws:g} kn: not 5 kn")
+        wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.72, -122.44, "B")]
+        legs = route.build_legs(wps)
+        for s in legs[0].steps:
+            s.t, s.dt_h, s.tws, s.twd, s.gust, s.wind_model, s.sog = t0, 0.02, 25.0, 90.0, None, "HRRR", 5.0
+        text = " ".join(route.warnings(wps, legs, t0, True))
+        if "polar" in text or "same 5 kn" not in text:
+            out.append(f"the warning: {text}")
+    finally:
+        boat_mod.select(BOAT)
+    return "; ".join(out) or None
 
 
 @check("the recommended departure: safety before speed, no departure under a bridge too low, the true reason given")
