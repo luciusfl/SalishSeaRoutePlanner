@@ -21,7 +21,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Report.md](tests/Report.md) | The report, map page and PDF (26 results) |
 | [tests/NoticesToMariners.md](tests/NoticesToMariners.md) | The Notices to Mariners (3 results) |
 | [tests/Caching.md](tests/Caching.md) | Caching, servers and the background jobs (14 results) |
-| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (18 results) |
+| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (19 results) |
 
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
@@ -33,18 +33,18 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Caching.md](tests/Caching.md)).
 
 ## Re-running the checks
-**A full test pass** (the user, 2026-12-26) is the automatic check, then every sample plan. Every test runs under the sampling profiler, and its time is compared with the earlier ones kept on this computer.
+**A full test pass** (the user, 2026-12-26) is the automatic check, then every sample plan. Every test runs under the sampling profiler (on a Mac without it, only timed), and its time is compared with the earlier ones kept on this computer.
 
-**The automatic check** (`python -m tools.selftest`, 20 to 30 s; one check by name, `--list`): what the samples cannot show, that an answer is right and not only the same as before.
-- Known answers: legs over islands and shoals fail the depth check and deep ones pass (US and Canadian charts); a bridge too low is gone round, and no route is found where none exists; a published tide and current; sunrise and sunset; the polar's table; a beam reach's time by arithmetic; the choice of the departure and its reason, also when every one is ruled out; every hour of a June day in the departure window; a depth grid with a gap; the crossing point of a slanted cable; the wording of a leg in a pass's channel; a PDF with every word and link of its page (a table over several pages, a cell and a picture taller than a page, letters the main font lacks); every tool set to print UTF-8 (`common.utf8_console`: Windows gives Python cp1252 when the output is piped, without →, − or ⚠).
+**The automatic check** (`uv run -m tools.selftest`, 20 to 30 s; one check by name, `--list`): what the samples cannot show, that an answer is right and not only the same as before.
+- Known answers: legs over islands and shoals fail the depth check and deep ones pass (US and Canadian charts); a bridge too low is gone round, and no route is found where none exists; a published tide and current; sunrise and sunset; the polar's table; a beam reach's time by arithmetic; the choice of the departure and its reason, also when every one is ruled out; every hour of a June day in the departure window; a depth grid with a gap; the crossing point of a slanted cable; the wording of a leg in a pass's channel; a PDF with every word and link of its page (a table over several pages, a cell and a picture taller than a page, letters the main font lacks); secure connections where Python finds no root certificates; every tool set to print UTF-8 (`common.utf8_console`: Windows gives Python cp1252 when the output is piped, without →, − or ⚠).
 - Servers failing, made in the run itself: the notices given up at the time limit and the reason named; a server's status believed while fresh and not after; a pass's channel painted without the Canadian charts, which must not be kept; a whole plan with every server answering 503, which must still be made and say what it lacks.
 - It uses the charts and predictions kept, so a first run in new water fetches them. A check compares with the median of its last 10 times (`.cache/check_times.json`, local only): SLOWER when over half as long again and by more than 2 s. A wrong answer ends it with exit code 1; a slower one is only reported.
 - A new rule, or a mistake found, gets a check there when its answer can be known.
 
 **The sample plans** (the user, 2026-12-25; the rule is in AGENTS.md):
 1. Take the prompt from the plan's header, on a trip's summary page (`tools.map.prompt_of(pdf)`), and plan it as a user's request. The prompts name no date, only "tomorrow" or "2 days from now" (the user, 2026-12-26), so they always mean the coming days and never go out of date. A trip of several days: each day on its own with `--day N`, then tools/multiday.py.
-2. Run each with `python -m tools.profiles --run sample-<From-To[-dayN]> -- tools.route ... --prompt "<the prompt>" --json FILE --pdf FILE`: it records the run under py-spy, adds it to .cache/run_times.md (local only) and compares it with the last run and the median of the last 5: SLOWER when over 25 % and 5 s longer. `--out FILE` keeps the profile, and `python -m tools.profiles FILE` shows where the time went.
-3. Compare the departure, ETA, warnings and tables with the previous run's, and read the plan through: a day far longer than its distance suggests, a note that contradicts the times, a via point the route only touches. A new forecast changes results too: rule it out before calling a difference harmless. After a change to tools/pdf.py or to what the page holds: `python -m tools.pdf --check <map page> <pdf>` on every sample.
+2. Run each with `uv run -m tools.profiles --run sample-<From-To[-dayN]> -- tools.route ... --prompt "<the prompt>" --json FILE --pdf FILE`: it records the run under py-spy, adds it to .cache/run_times.md (local only) and compares it with the last run and the median of the last 5: SLOWER when over 25 % and 5 s longer. `--out FILE` keeps the profile, and `uv run -m tools.profiles FILE` shows where the time went.
+3. Compare the departure, ETA, warnings and tables with the previous run's, and read the plan through: a day far longer than its distance suggests, a note that contradicts the times, a via point the route only touches. A new forecast changes results too: rule it out before calling a difference harmless. After a change to tools/pdf.py or to what the page holds: `uv run -m tools.pdf --check <map page> <pdf>` on every sample.
 
 **Covered by neither,** so checked on their own when a change touches them:
 - the background work: the background download, the chart fill, the refresh, the crawler, the pass line editor;
@@ -55,30 +55,30 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 The checks of the single tools, from the project folder (each should finish without errors and show the behavior described above):
 
 ```
-python -m pyflakes tools/*.py                              # after a code change: no "undefined name" (unused imports and variables are only tidying)
-python -m tools.boat                                       # active boat and its settings
-python -m tools.services                                   # every server's request settings, one line each
-python -m tools.polar
-python -m tools.wind 48.4 -123.0 --hours 3
-python -m tools.currents 47.912 -122.527 --hours 4 --compare
-python -m tools.tides 47.925 -122.68 --hours 6
-python -m tools.depth 47.80 -122.46 47.81 -122.40          # deep water: PASS
-python -m tools.depth 47.792 -122.485 47.796 -122.495      # near shore: FAIL
-python -m tools.encupdates                                  # chart update check: 219 cells in the region, the latest issues
-python -m tools.chs --at 48.858 -123.315                    # Active Pass: water
-python -m tools.depth 48.9877 -123.5952 49.0126 -123.5901  # Porlier Pass, Canadian chart: PASS by NONNA, least 8.1 m
-python -m tools.ecmarine 14305                              # Strait of Georgia south of Nanaimo: its warnings and issue time
-python -m tools.marinas --near 48.1125 -122.7530             # Point Hudson: Point Hudson Marina, Port Townsend Boat Haven …
-python -m tools.crawler https://www.portofbrownsville.org/  # the pages it reads: home, moorage, fuel dock, pump-outs, contact
-python -m tools.anchorages --check-sources                 # Coast Pilot and PAC 201 editions; downloads only a new one
-python -m tools.anchorages --near 48.10 -122.75 --time "<tomorrow> 13:00"   # 4 in Port Townsend Bay; Mats Mats is beyond 8 nm by water
-python -m tools.route --depart "<tomorrow> 08:30" 47.7300,-122.4600,A 47.9150,-122.5100,B --no-depth
-python -m tools.pathfinder "47.6795,-122.4115,Shilshole" "48.1125,-122.7530,Point Hudson"   # 4 waypoints, ~30.7 nm, all PASS
-python -m tools.pathfinder "48.6510,-123.3960,Sidney" "49.1680,-123.9310,Nanaimo"   # Canadian charts: by Dodd Narrows on its line, ~41.8 nm, all PASS
-python -m tools.pathfinder --build                          # paints every chart tile due; "24 painted" or "N already current"
-python -m tools.prime --here                                # NOAA and CHS side by side, in the window; with the caches filled 0.5–1.5 min, "24 already current" (without --here it starts as its own process: --status)
-python -m tools.chs --clearances                            # only when due (90 days): 260 requests, ~11 min; the Canadian bridges and cables
-python -m tools.route --find --depart "<tomorrow> 08:00" "48.0625,-123.0408,John Wayne Marina" "47.0590,-122.8975,Swantown Marina" --pdf <scratch>/so.pdf   # timing test: about 1.5–2 min, both ends moved out of their pockets
+uv run pyflakes tools/*.py                              # after a code change: no "undefined name" (unused imports and variables are only tidying)
+uv run -m tools.boat                                       # active boat and its settings
+uv run -m tools.services                                   # every server's request settings, one line each
+uv run -m tools.polar
+uv run -m tools.wind 48.4 -123.0 --hours 3
+uv run -m tools.currents 47.912 -122.527 --hours 4 --compare
+uv run -m tools.tides 47.925 -122.68 --hours 6
+uv run -m tools.depth 47.80 -122.46 47.81 -122.40          # deep water: PASS
+uv run -m tools.depth 47.792 -122.485 47.796 -122.495      # near shore: FAIL
+uv run -m tools.encupdates                                  # chart update check: 219 cells in the region, the latest issues
+uv run -m tools.chs --at 48.858 -123.315                    # Active Pass: water
+uv run -m tools.depth 48.9877 -123.5952 49.0126 -123.5901  # Porlier Pass, Canadian chart: PASS by NONNA, least 8.1 m
+uv run -m tools.ecmarine 14305                              # Strait of Georgia south of Nanaimo: its warnings and issue time
+uv run -m tools.marinas --near 48.1125 -122.7530             # Point Hudson: Point Hudson Marina, Port Townsend Boat Haven …
+uv run -m tools.crawler https://www.portofbrownsville.org/  # the pages it reads: home, moorage, fuel dock, pump-outs, contact
+uv run -m tools.anchorages --check-sources                 # Coast Pilot and PAC 201 editions; downloads only a new one
+uv run -m tools.anchorages --near 48.10 -122.75 --time "<tomorrow> 13:00"   # 4 in Port Townsend Bay; Mats Mats is beyond 8 nm by water
+uv run -m tools.route --depart "<tomorrow> 08:30" 47.7300,-122.4600,A 47.9150,-122.5100,B --no-depth
+uv run -m tools.pathfinder "47.6795,-122.4115,Shilshole" "48.1125,-122.7530,Point Hudson"   # 4 waypoints, ~30.7 nm, all PASS
+uv run -m tools.pathfinder "48.6510,-123.3960,Sidney" "49.1680,-123.9310,Nanaimo"   # Canadian charts: by Dodd Narrows on its line, ~41.8 nm, all PASS
+uv run -m tools.pathfinder --build                          # paints every chart tile due; "24 painted" or "N already current"
+uv run -m tools.prime --here                                # NOAA and CHS side by side, in the window; with the caches filled 0.5–1.5 min, "24 already current" (without --here it starts as its own process: --status)
+uv run -m tools.chs --clearances                            # only when due (90 days): 260 requests, ~11 min; the Canadian bridges and cables
+uv run -m tools.route --find --depart "<tomorrow> 08:00" "48.0625,-123.0408,John Wayne Marina" "47.0590,-122.8975,Swantown Marina" --pdf <scratch>/so.pdf   # timing test: about 1.5–2 min, both ends moved out of their pockets
 ```
 
 When a tool changes, re-run its checks and update this section.

@@ -2,6 +2,12 @@
 
 These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, 20 ft depth, TWA limits, report format) are in AGENTS.md and, in full, in instructions/; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
 
+## Python and its packages
+uv runs every command (`uv run -m tools.route`; the user, 2026-12-26), the same way on Windows and on a Mac: it fetches Python 3.13 where there is none and keeps the packages in `.venv/`, in the versions of uv.lock.
+- **pyproject.toml** names the packages. `required-environments` makes uv refuse a version that is not ready-made for Windows, for Macs with Apple's processor and for Intel Macs, so nothing is compiled on a user's computer. It does not look at the Mac's system version: rasterio 1.5 needs macOS 14 or 15, so a Mac gets 1.4.1, the last one for macOS 11 on both processors. Python stays at 3.13, as that rasterio has no package for 3.14.
+- **`tools/__init__.py`** stops with the right command when a tool is run by a Python without the packages.
+- **Starting a process of the tools** (`jobs.python_exe`: the background jobs, the profiled runs): on Windows the environment's python.exe is a launcher that starts the real one. The real one is started directly, with `__PYVENV_LAUNCHER__` naming the environment, as py-spy cannot read the launcher and its process id is not the job's. A job started so goes on when `uv run` ends.
+
 ## Routing algorithm
 
 Two tools share the work:
