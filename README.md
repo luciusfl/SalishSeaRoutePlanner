@@ -1,6 +1,6 @@
 # Salish Sea Route Planner
 
-Plan a sailing passage by asking for it in plain words. An AI assistant, such as Claude, brings together your boat, the wind, tidal currents, depths, bridges, anchorages and marinas. Think of it as a bunch of elves at your service that never complain. It is made for cruisers, not racers.
+Plan a sailing passage by asking for it in plain words. An AI assistant, such as Claude, brings together your boat, the wind, tidal currents, depths, bridges, anchorages and marinas and 20K lines of Python code. Think of it as a bunch of elves at your service that never complain. It is made for cruisers, not racers.
 
 > Plan a trip from Sidney to Nanaimo for tomorrow. Recommend best departure time.
 
