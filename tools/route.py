@@ -119,6 +119,7 @@ class Step:
     in_pass: str = ""            # the narrow pass the step lies in: motored there on the straight line
     slow: bool = False           # motored because under sail its speed made good would fall below --motor-sog (or AUTO_MOTOR_SOG)
     no_room: bool = False        # no room for the boards there (every lane crosses shallow water or land): motor
+    sails: int = 0               # the sail configuration of the boat file she is timed with (0: none)
     wave: float = 0.0            # share of the boat speed under sail lost to the waves (sailing_wave_speed_loss)
     turns: float = 0.0           # tacks or gybes on the step (turns_per_nm × dist), each TURN_MIN minutes
 
@@ -231,7 +232,7 @@ def sail(polar, tws: float, twd: float, course: float, motor_below: float | None
     if motor_below is not None and motor_speed and tws < motor_below:
         ms = motor_kn(motor_speed, tws, twa)
         return "motor", twa, 1.0, ms, ms
-    max_twa = b.max_true_wind_angle_deg
+    max_twa = polar.max_twa
     beat = polar.beat_angle(tws)
     if twa < beat:
         o1, o2, mode, a = beat - twa, beat + twa, "tack", beat
@@ -381,17 +382,23 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
              motor_sog: float | None = None) -> None:
     """current_fn([(lat, lon, time)]) -> currents; default plan_currents (the station in a narrow tidal
     gate, SSCOFS elsewhere, the stations as its backup).
-    motor_sog: motor where the speed made good under sail would fall below it (default MOTOR_SOG, --motor-sog)."""
+    motor_sog: motor where the speed made good under sail would fall below it (default MOTOR_SOG, --motor-sog).
+    Sails with a most wind (boat.Sails.too_much) come down where the forecast first passes it, for the rest of the
+    passage: the sails for more wind from there."""
     sog_floor = MOTOR_SOG if motor_sog is None else motor_sog
     current_fn = current_fn or plan_currents
-    polar = load_polar()
-    under_way = "motor" if boat_mod.current().power else "sail"
+    b = boat_mod.current()
+    full = above = load_polar()
+    if b.sails and b.sails.sail_configuration_above:
+        above = load_polar(b, b.sail_configurations[b.sails.sail_configuration_above])
+    under_way = "motor" if b.power else "sail"
     steps = [s for leg in legs for s in leg.steps]
     wind_mod.fetch(sorted({_wind_key(s.lat, s.lon) for s in steps}))
     currents = [None] * len(steps)
     for p in range(PASSES):
         t = depart
         i = 0
+        polar, sails = full, b.sails
         for leg in legs:
             for s in leg.steps:
                 s.t = t
@@ -402,12 +409,15 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                     s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = under_way, 90.0, 1.0, sp, sp
                 else:
                     s.tws, s.twd, s.gust, s.wind_model = w.speed_kn, w.dir_from, w.gust_kn, w.model
+                    if sails and sails.too_much(s.tws, s.gust):
+                        polar, sails = above, b.sail_configurations[sails.sail_configuration_above]
                     s.mode, s.sail_twa, s.factor, s.boat_kn, s.vmg = sail(polar, s.tws, s.twd, leg.course,
                                                                           motor_below, motor_speed)
                 if s.in_pass or (s.no_room and s.mode in ("tack", "gybe")):   # a narrow pass, or no room: motor, no boards
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws,
                                   abs(angle_diff(s.twd, leg.course)))
                     s.mode, s.factor, s.boat_kn, s.vmg = "motor", 1.0, ms, ms
+                s.sails = sails.number if sails else 0
                 s.twa = abs(angle_diff(s.twd, leg.course))
                 c = currents[i]
                 s.cur_along = cur_mod.along_course(c, leg.course) if c else 0.0
@@ -878,6 +888,22 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
             f"under sail falls below {r['sog']:g} kn; the ETA is then {clock(r['arrive'])}."]
 
 
+def sail_change_note(legs) -> list[str]:
+    """The note when her sails must come down for the wind on the way (simulate): where, by when, why, and the
+    sails the times are for from there."""
+    b = boat_mod.current()
+    steps = [(l, s) for l in legs for s in l.steps]
+    k = next((k for k, (_, s) in enumerate(steps) if b.sails and s.sails and s.sails != b.sails.number), None)
+    if k is None:
+        return []
+    l, s = steps[k]
+    why, new = b.sails.too_much(s.tws, s.gust), b.sail_configurations[s.sails].description
+    if k == 0:
+        return [f"Too much wind for the sails asked for ({why} from the start): the times are for {new}."]
+    return [f"Change sails by {clock(s.t)}, {l.a.name or 'start'} → {l.b.name or 'end'}: {why} from there. The times "
+            f"after that are for {new}, also when the wind eases again."]
+
+
 def auto_motor_note(legs) -> list[str]:
     """The note when time_legs motored the passage to beat sunset: the skipper starts the engine there."""
     if not auto_motored(legs):
@@ -1003,6 +1029,13 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         wave += (f" This passage: up to {lw:.0%} ({l.a.name or 'start'} → {l.b.name or 'end'}, {st.tws:.0f} kn at "
                  f"{st.sail_twa:.0f}° true wind angle), about {round(fig['wave_min'])} min in all.")
     out = [speed, turn] + ([] if b.constant else [wave])
+    if b.sails and b.sails.sail_configuration_above:
+        s, new = b.sails, b.sail_configurations[b.sails.sail_configuration_above]
+        most = " or ".join(x for x in (f"{s.max_true_wind_kn:g} kn of wind" if s.max_true_wind_kn is not None else "",
+                                       f"gusts of {s.max_gust_kn:g} kn" if s.max_gust_kn is not None else "") if x)
+        deep = new.downwind_safety_angle_deg
+        out.append(f"{s.name} is used up to {most}. Where the forecast first passes that, {new.name} ({new.description}) "
+                   "to the end of the passage, " + (f"gybing at {180 - deep:g}°." if deep else "dead downwind too."))
     if no_wind == "all":           # no wind anywhere: the polar, the turns and the waves don't come into it
         out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
     elif no_wind:
@@ -2179,7 +2212,7 @@ def report(wps, legs, depart, night_ok: bool, warns: list[str] | None = None, ex
     arrive = legs[-1].end
     dur = arrive - depart
     h, m = divmod(round(dur.total_seconds() / 60), 60)
-    out = [f"Plan for {boat_mod.current().summary()}"] + ([f"Prompt: “{prompt}”"] if prompt else []) + ["",
+    out = [boat_mod.current().header()] + ([f"Prompt: “{prompt}”"] if prompt else []) + ["",
            f"**Depart: {day_str(depart)}**     **ETA: {day_str(arrive)}**{dark_tag(wps[-1], arrive)}, "
            f"{h} h {m:02d} min underway"]
     out.append("")
@@ -2300,7 +2333,7 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
     b = boat_mod.current()
     out["boat"] = {"name": b.name, "type": b.boat_type, "file": b.file.name, "draft_ft": b.draft_ft, "air_draft_ft": b.air_draft_ft,
                    "min_depth_ft": b.min_depth_ft, "anchor_depth_ft": b.anchor_depth_ft, "summary": b.summary(),
-                   "sails": b.sails.description if b.sails else ""}
+                   "header": b.header()}
     if anchor is not None:
         out["anchorages"] = {**anchor, "offered": [{**x, "cells": shelter_cells(x)} for x in anchor["offered"]],
                               "at_end": [{**x, "cells": shelter_cells(x)} for x in anchor.get("at_end", [])]}
@@ -3310,6 +3343,8 @@ def make_plan(a: argparse.Namespace) -> None:
             notes.insert(len(a.note), reach)
     if f_mt and (mt := f_mt.result()):
         notes.append(mt)
+    for x in sail_change_note(legs):             # to act on: right after the notes asked for
+        notes.insert(len(a.note), x)
     notes += auto_motor_note(legs)
     notes += sunset_motoring_note(f_sm.result() if f_sm else None)
     notes += line_notes(legs)                    # a narrow pass on a line shallower than the minimum depth

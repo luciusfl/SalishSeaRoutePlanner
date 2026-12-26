@@ -1060,10 +1060,9 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     data = map_data(route)
     bt = route.get("boat") or {}
     boat_name = bt.get("name", "")
-    boat_line = " · ".join(x for x in (
-        boat_name, bt.get("sails", ""), f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
-        f"air draft {bt['air_draft_ft']:g} ft" if "air_draft_ft" in bt else "",
-        f"keeps {bt['min_depth_ft']:g} ft at MLLW" if "min_depth_ft" in bt else "") if x)
+    boat_line = bt.get("header") or " · ".join(x for x in (
+        boat_name, f"draft {bt['draft_ft']:g} ft" if "draft_ft" in bt else "",
+        f"air draft {bt['air_draft_ft']:g} ft" if "air_draft_ft" in bt else "") if x)
     dark = lambda n: f' <small>({_e(n)})</small>' if n else ""
     eta_src = dark(route.get("dark"))   # an arrival in the dark: sunrise or sunset shown here, not as a warning
     tiles = chart_tiles(*data["box"])
@@ -1345,7 +1344,7 @@ a{{color:inherit}}
 </head><body>
 <header class="band">
 <h1>{_e(title)}</h1>
-{f'<p class="boat">Plan for {_e(boat_line)}</p>' if boat_line else ""}
+{f'<p class="boat">{_e(boat_line)}</p>' if boat_line else ""}
 {f'<p class="prompt">Prompt: “{_e(route["prompt"])}”</p>' if route.get("prompt") else ""}
 <p class="eta">Depart: <b>{_e(depart.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b><span class="gap"></span>ETA: <b>{_e(arrive.astimezone(LOCAL_TZ).strftime('%a %d %b, %H:%M %Z'))}</b>{eta_src}</p>
 <ul class="figs">

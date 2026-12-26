@@ -81,12 +81,15 @@ class FixedSpeed:
         return self.kn * min(1.0, max(tws, 0) / self.light) if self.light > 0 else self.kn
 
 
-def load(boat: boat_mod.Boat | None = None) -> Polar | FixedSpeed:
+def load(boat: boat_mod.Boat | None = None, sails: boat_mod.Sails | None = None) -> Polar | FixedSpeed:
+    """The speeds of the boat with the sail configuration in use, or with another one (sails)."""
     b = boat or boat_mod.current()
-    if s := b.sails:
-        return Polar(s.tws, s.beat_angles, s.beat_speeds, s.rows, b.max_true_wind_angle_deg)
+    s = sails or b.sails
+    max_twa = 180.0 - s.downwind_safety_angle_deg if s else b.max_true_wind_angle_deg
+    if s and not b.constant:
+        return Polar(s.tws, s.beat_angles, s.beat_speeds, s.rows, max_twa)
     if b.polar_filename is None:
-        return FixedSpeed(b.avg_speed_under_sail_no_polar, b.beat_angle_deg, b.max_true_wind_angle_deg, b.light_air_kn)
+        return FixedSpeed(b.avg_speed_under_sail_no_polar, b.beat_angle_deg, max_twa, b.light_air_kn)
     return _read(str(b.polar_filename), b.polar_sheet_name, b.max_true_wind_angle_deg)
 
 

@@ -227,7 +227,9 @@ def sails():
             f = Path(d) / "Test.md"
             for text, why in ((start + head + tab, "ends at 90°"), (start + head + tab.replace("| 5 | 7 |", "| 5 |"), "1 values for 2"),
                               (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there"),
-                              (start + (head + tab).replace("tion 1", "tion 1 - Jib"), "nothing else")):
+                              (start + (head + tab).replace("tion 1", "tion 1 - Jib"), "nothing else"),
+                              (start + (head + tab).replace("| 0 |", "| 90 |\n| max_gust_kn | 20 |").replace("| 90 |", "| 89 |", 1)
+                               .replace("| 90° | 5", "| 91° | 5"), "sail_configuration_above")):
                 f.write_text(text, encoding="utf-8")
                 try:
                     boat_mod.read(f)
@@ -245,6 +247,49 @@ def sails():
             b = boat_mod.read(f)
             if b.max_true_wind_angle_deg != 160 or load(b).speed(170, 12) != 6:
                 out.append("a polar spreadsheet is not read as before")
+    finally:
+        boat_mod.select(BOAT)
+    return "; ".join(out) or None
+
+
+@check("the most wind for a spinnaker: down where the forecast first passes it and not up again, the note says where; none for the genoa")
+def wind_limit():
+    from . import route
+    from .wind import Wind
+    t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
+    wps = [route.Waypoint(47.90, -122.44, "A"), route.Waypoint(47.80, -122.44, "B"), route.Waypoint(47.70, -122.44, "C")]
+    # from behind (north), sailing south: 12 kn, a gust of 24 at 47.76, then 10 kn again
+    blow = lambda la, lo, t: Wind(t, 12.0 if la > 47.78 else 10.0, 0.0, 24.0 if 47.75 < la < 47.77 else 14.0, "HRRR")
+
+    def run(n, wind=blow, speed=None):
+        boat_mod.select(BOAT)
+        boat_mod.use_sails(n)
+        if speed:
+            boat_mod.constant_speed(speed)
+        legs = route.build_legs(wps)
+        with _put(route.wind_mod, wind_at=wind, fetch=lambda pts: None), _put(route, narrow_pass_at=lambda la, lo: ""):
+            route.simulate(legs, t0, current_fn=lambda q: [None] * len(q))
+        return legs, [s for l in legs for s in l.steps]
+    try:
+        for speed in (None, 6.0):
+            legs, st = run(2, speed=speed)
+            first = next((s for s in st if s.sails == 1), None)
+            if first is None or not 47.768 < first.lat < 47.7705:
+                return "the spinnaker is not taken down at the gust"
+            if any((s.mode, s.sails) != (("sail", 2) if s.t < first.t else ("gybe", 1)) for s in st):
+                out.append("not dead downwind with the spinnaker before, or not gybing without it to the end")
+            note = " ".join(route.sail_change_note(legs))
+            if "Change sails by" not in note or "B → C" not in note or "gusts over 20 kn" not in note or "no spinnaker" not in note:
+                out.append(f"the note: {note}")
+        legs, st = run(2, lambda la, lo, t: Wind(t, 16.0, 0.0, None, "HRRR"))
+        if any(s.sails != 1 for s in st) or "from the start" not in " ".join(route.sail_change_note(legs)):
+            out.append("16 kn from the start: the spinnaker is up")
+        legs, st = run(1)
+        if any(s.sails != 1 for s in st) or route.sail_change_note(legs):
+            out.append("a change of sails for the genoa, which has no limit")
+        boat_mod.select(BOAT)
+        want = '"Chance" · draft 6 ft · air draft 65 ft · 130% genoa and main sail, no spinnaker.'
+        out += [x for x in [_differs(boat_mod.current().header(), want)] if x]
     finally:
         boat_mod.select(BOAT)
     return "; ".join(out) or None

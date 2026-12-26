@@ -38,12 +38,13 @@ How to read the tables:
 - Each column is a true wind speed; each row is an angle to the true wind (0° is straight into the wind, 90° from the side, 180° from behind). The numbers are the boat's speed through the water, in knots.
 - Beat angle: the closest she sails to the wind. For a destination closer to the wind than that, she tacks. Beat speed: her speed at that angle.
 - downwind_safety_angle_deg: how far she stays away from dead downwind, in degrees, against an accidental gybe. 30 means no deeper than 150° to the wind: for a destination further downwind she gybes back and forth. 0 means she may sail dead downwind, straight for the destination.
+- max_true_wind_kn and max_gust_kn (optional): the most wind, and the strongest gusts, these sails are used in. Where the forecast goes over either, the plan changes to the sails named in sail_configuration_above, for the rest of the passage, and a note says where to change. Without them there is no limit. The 15 and 20 kn for the spinnaker are a cautious value for a small crew; your sailmaker's limit comes first.
 - Between the columns and rows the planner takes the values in between. Below 6 kn of wind it scales the speeds down; above 20 kn it uses the 20 kn column.
 
 **Keep this layout, or the planner can't read the speeds:**
 - Each set of sails has its own heading, exactly "Sail Configuration" and a number, with nothing after it: "### Sail Configuration 4". Each number is used once.
 - The first line under the heading describes the sails in your own words. It is shown on the plan.
-- Then come the two tables. Don't rename "Setting", "downwind_safety_angle_deg", "True wind angle", "Beat angle" or "Beat speed".
+- Then come the two tables. Don't rename "Setting", the settings under it, "True wind angle", "Beat angle" or "Beat speed".
 - In the speed table you may change the numbers, and add or remove wind speeds (columns) and angles (rows). Wind speeds grow from left to right, and every row in use has a number in each column.
 - The angles must reach as deep as she may sail: 150° with a safety angle of 30, 180° with 0.
 - To add a set of sails, fill in Sail Configuration 3 or copy a whole section and give it the next number. A section with an empty speed table is ignored.
@@ -80,6 +81,9 @@ An example for boats with a spinnaker: Chance does not carry one.
 | Setting | Value |
 |---|---|
 | downwind_safety_angle_deg | 0 |
+| max_true_wind_kn | 15 |
+| max_gust_kn | 20 |
+| sail_configuration_above | 1 |
 
 | True wind angle | 6 kn | 8 kn | 10 kn | 12 kn | 14 kn | 16 kn | 20 kn |
 |---|---|---|---|---|---|---|---|

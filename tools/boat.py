@@ -22,7 +22,8 @@ Which boat (the "active" boat), first match wins:
 
 Her speed under sail is in the file's sail configurations, one section each at its end: a heading
 "### Sail Configuration 1", a line that says which sails, a small settings table (downwind_safety_angle_deg:
-how far she stays off dead downwind, 0 = she may sail it) and the speed table (a column per true wind speed,
+how far she stays off dead downwind, 0 = she may sail it; max_true_wind_kn, max_gust_kn: the most wind for
+these sails, sail_configuration_above: the sails for more) and the speed table (a column per true wind speed,
 rows "Beat angle", "Beat speed" and one per true wind angle). sail_configuration names the one to plan with
 (route.py --sails N: another for one plan). A configuration with an empty speed table is not filled in yet.
 A polar spreadsheet beside the file (polar_filename, polar_sheet_name; see polar.py) works in their place.
@@ -61,6 +62,9 @@ class Sails:
     number: int
     description: str = ""              # "130% genoa and main sail, no spinnaker"
     downwind_safety_angle_deg: float | None = None    # None: the boat's own
+    max_true_wind_kn: float | None = None      # more wind than this, or stronger gusts: the sails of
+    max_gust_kn: float | None = None           # sail_configuration_above, to the end of the passage
+    sail_configuration_above: int | None = None
     tws: list[float] = field(default_factory=list)    # the table's true wind speeds; empty: not filled in yet
     beat_angles: list[float] = field(default_factory=list)
     beat_speeds: list[float] = field(default_factory=list)
@@ -69,6 +73,14 @@ class Sails:
     @property
     def name(self) -> str:
         return f"Sail Configuration {self.number}"
+
+    def too_much(self, tws: float, gust: float | None) -> str:
+        """Why these sails must come down in this wind ("wind over 15 kn", "gusts over 20 kn"), else ""."""
+        if self.max_true_wind_kn is not None and tws > self.max_true_wind_kn:
+            return f"wind over {self.max_true_wind_kn:g} kn"
+        if self.max_gust_kn is not None and gust is not None and gust > self.max_gust_kn:
+            return f"gusts over {self.max_gust_kn:g} kn"
+        return ""
 
 
 @dataclass
@@ -116,7 +128,7 @@ class Boat:
     @property
     def has_polar(self) -> bool:
         """Whether her speed under sail comes from a speed table."""
-        return bool(self.sail_configuration or self.polar_filename)
+        return not self.constant and bool(self.sail_configuration or self.polar_filename)
 
     @property
     def max_true_wind_angle_deg(self) -> float:
@@ -132,9 +144,19 @@ class Boat:
         """The depth at MLLW a stored line through a narrow pass must keep (draft + pass margin)."""
         return self.draft_ft + self.pass_margin_ft
 
+    def header(self) -> str:
+        """The boat as a plan's header names her: "“Chance” · draft 6 ft · … · 130% genoa and main sail, no spinnaker."
+        (the user, 2026-12-26: the name in quotes, as boat names can be odd)."""
+        name = f'"{self.vessel_name}"' if self.vessel_name else self.name
+        how = (f"powerboat, {self.motor_speed_kn:g} kn" if self.power else
+               ", ".join(x for x in (self.sails.description if self.sails else "",
+                                     f"a fixed {self.avg_speed_under_sail_no_polar:g} kn" if self.constant else
+                                     "" if self.has_polar else f"{self.avg_speed_under_sail_no_polar:g} kn under sail") if x))
+        return " · ".join([name, f"draft {self.draft_ft:g} ft", f"air draft {self.air_draft_ft:g} ft"] + ([how + "."] if how else []))
+
     def summary(self) -> str:
         speed = (f"powerboat, cruises at {self.motor_speed_kn:g} kn" if self.power else
-                 f"{self.sails.name}: {self.sails.description}" if self.sails else
+                 f"{self.sails.name}: {self.sails.description}" if self.sails and not self.constant else
                  f"polar {self.polar_filename.name} ({self.polar_sheet_name})"
                  if self.polar_filename else f"fixed {self.avg_speed_under_sail_no_polar:g} kn, beat {self.beat_angle_deg:g}°"
                  + (f" (polar {self.polar_missing} not found)" if self.polar_missing else ""))
@@ -157,6 +179,9 @@ def _cells(line: str) -> list[str]:
 
 
 SAILS_HEAD = re.compile(r"^#+\s*sail configuration\s+(\d+)\s*$", re.I)
+
+
+SAILS_SETTINGS = ("downwind_safety_angle_deg", "max_true_wind_kn", "max_gust_kn", "sail_configuration_above")
 
 
 def _number(where: str, text: str) -> float:
@@ -197,10 +222,10 @@ def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, 
             if now.tws != sorted(set(now.tws)):
                 raise ValueError(f"{file}, {now.name}: the wind speeds must grow from left to right")
         elif not table:
-            if key != "downwind_safety_angle_deg":
-                raise ValueError(f"{file}, {now.name}: unknown setting {head!r}; known: downwind_safety_angle_deg")
+            if key not in SAILS_SETTINGS:
+                raise ValueError(f"{file}, {now.name}: unknown setting {head!r}; known: {', '.join(SAILS_SETTINGS)}")
             if cells and cells[0]:
-                now.downwind_safety_angle_deg = _number(where, cells[0])
+                setattr(now, key, _number(where, cells[0]))
         elif any(cells):
             vals = [_number(where, c) for c in cells]
             if len(vals) != len(now.tws):
@@ -217,12 +242,26 @@ def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, 
             continue
         if not (s.beat_angles and s.beat_speeds and s.rows):
             raise ValueError(f"{file}, {s.name}: the speed table needs the rows Beat angle, Beat speed and the angles below them")
-        safety = default_safety if s.downwind_safety_angle_deg is None else s.downwind_safety_angle_deg
+        if s.downwind_safety_angle_deg is None:
+            s.downwind_safety_angle_deg = default_safety
+        safety = s.downwind_safety_angle_deg
         if not 0 <= safety < 90:
             raise ValueError(f"{file}, {s.name}: downwind_safety_angle_deg must be from 0 to less than 90")
         if max(a for a, _ in s.rows) < 180 - safety:
             raise ValueError(f"{file}, {s.name}: she may sail down to {180 - safety:g}° to the wind, but the speed table "
                              f"ends at {max(a for a, _ in s.rows):g}°")
+    for s in out.values():                                        # the sails for more wind, once all are read
+        limited = lambda x: x.max_true_wind_kn is not None or x.max_gust_kn is not None
+        if not s.tws or not limited(s):
+            continue
+        if s.sail_configuration_above is None:
+            raise ValueError(f"{file}, {s.name}: with a most wind (max_true_wind_kn, max_gust_kn) it needs "
+                             "sail_configuration_above, the sails for more wind")
+        above = out.get(int(s.sail_configuration_above))
+        if above is None or not above.tws or limited(above):
+            raise ValueError(f"{file}, {s.name}: sail_configuration_above must be a sail configuration that is filled in "
+                             f"and has no most wind of its own, not {s.sail_configuration_above:g}")
+        s.sail_configuration_above = above.number
     return out
 
 
@@ -233,8 +272,7 @@ def _use_sails(b: Boat, number: float) -> Boat:
         have = ", ".join(str(n) for n, x in sorted(b.sail_configurations.items()) if x.tws) or "none"
         raise ValueError(f"{b.file.name}: Sail Configuration {number:g} is " + ("not there" if s is None else
                          "not filled in yet") + f" (filled in: {have})")
-    safety = b.downwind_safety_angle_deg if s.downwind_safety_angle_deg is None else s.downwind_safety_angle_deg
-    return replace(b, sail_configuration=s.number, downwind_safety_angle_deg=safety, polar_filename=None,
+    return replace(b, sail_configuration=s.number, downwind_safety_angle_deg=s.downwind_safety_angle_deg, polar_filename=None,
                    polar_sheet_name="", polar_missing="")
 
 
@@ -354,12 +392,12 @@ def use_sails(number: int) -> Boat:
 def constant_speed(kn: float) -> Boat:
     """For this run the boat makes kn through the water, under sail and motor, whatever the wind: no polar and
     no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angle upwind without a speed
-    table and the angle off dead downwind in use;
+    table and the angle off dead downwind (and the most wind) of her sail configuration;
     a powerboat cruises at kn."""
     global _current
     if not kn > 0:
         raise SystemExit("The speed must be more than 0 knots")
-    _current = replace(current(), sail_configuration=None, polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
+    _current = replace(current(), polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
                        avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
     return _current
 

@@ -210,8 +210,8 @@ def page(days: list[dict], plans: list[dict], title: str, notes: list[str], mode
         frames = "".join(f"<iframe id='f{i}' title='Day {i + 1}' style='display:{'block' if i == 0 else 'none'}' {src(i)}></iframe>"
                          for i in range(len(days))) + SCRIPT % len(days)
     b = plans[0]["boat"]
-    sub = (f"Plan for {html.escape(b['name'])} · draft {b['draft_ft']:g} ft · air draft {b['air_draft_ft']:g} ft · "
-           f"keeps {b['min_depth_ft']:g} ft at MLLW")
+    sub = html.escape(b["header"]) if b.get("header") else (
+           f"{html.escape(b['name'])} · draft {b['draft_ft']:g} ft · air draft {b['air_draft_ft']:g} ft")
     prompt = plans[0].get("prompt")
     dz = ""
     if mode != "pdf":           # the whole trip in DeepZoom: one route per day, each with its own departure
