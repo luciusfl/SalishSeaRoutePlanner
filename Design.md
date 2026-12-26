@@ -42,6 +42,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | depth.py | Charts, Routing, Checks, Caching, Testing |
 | chs.py | Charts, Routing, Caching, Checks, Performance, Report, Testing |
 | map.py | Report, Checks, Testing |
+| pdf.py | Report, Testing |
 | multiday.py | Report, Testing |
 | tides.py | TidesAndCurrents, Checks, Routing, Testing |
 | currents.py | TidesAndCurrents, Caching, Testing |

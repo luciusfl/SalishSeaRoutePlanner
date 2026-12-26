@@ -18,10 +18,10 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Routing.md](tests/Routing.md) | The route finding and the passes (13 results) |
 | [tests/Checks.md](tests/Checks.md) | The checks after the timing and the departure (13 results) |
 | [tests/AnchoragesAndMarinas.md](tests/AnchoragesAndMarinas.md) | Anchorages and marinas (8 results) |
-| [tests/Report.md](tests/Report.md) | The report, map page and PDF (25 results) |
+| [tests/Report.md](tests/Report.md) | The report, map page and PDF (26 results) |
 | [tests/NoticesToMariners.md](tests/NoticesToMariners.md) | The Notices to Mariners (3 results) |
 | [tests/Caching.md](tests/Caching.md) | Caching, servers and the background jobs (14 results) |
-| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (17 results) |
+| [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (18 results) |
 
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
@@ -29,14 +29,14 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - `--motor-below` / `--motor-speed` on their own (`--motor-sog` and the headwind rule were tested on Shilshole → Echo Bay, 19–21 Dec 2026, see [tests/Timing.md](tests/Timing.md)).
 - The interactive map page on a long route (only its static picture was checked).
 - The map page on a phone-width screen.
-- The PDF in real email apps and on a phone (only checked as a file); the PDF step on macOS or Linux (only Windows Edge so far).
+- The PDF in real email apps and on a phone (only checked as a file); the PDF, and everything else, on a Mac or Linux (only Windows so far).
 - A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Caching.md](tests/Caching.md)).
 
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the automatic check, then every sample plan. Every test runs under the sampling profiler, and its time is compared with the earlier ones kept on this computer.
 
 **The automatic check** (`python -m tools.selftest`, 20 to 30 s; one check by name, `--list`): what the samples cannot show, that an answer is right and not only the same as before.
-- Known answers: legs over islands and shoals fail the depth check and deep ones pass (US and Canadian charts); a bridge too low is gone round, and no route is found where none exists; a published tide and current; sunrise and sunset; the polar's table; a beam reach's time by arithmetic; the choice of the departure and its reason, also when every one is ruled out; every hour of a June day in the departure window; a depth grid with a gap; the crossing point of a slanted cable; the wording of a leg in a pass's channel; every tool set to print UTF-8 (`common.utf8_console`: Windows gives Python cp1252 when the output is piped, without →, − or ⚠).
+- Known answers: legs over islands and shoals fail the depth check and deep ones pass (US and Canadian charts); a bridge too low is gone round, and no route is found where none exists; a published tide and current; sunrise and sunset; the polar's table; a beam reach's time by arithmetic; the choice of the departure and its reason, also when every one is ruled out; every hour of a June day in the departure window; a depth grid with a gap; the crossing point of a slanted cable; the wording of a leg in a pass's channel; a PDF with every word and link of its page (a table over several pages, a cell and a picture taller than a page, letters the main font lacks); every tool set to print UTF-8 (`common.utf8_console`: Windows gives Python cp1252 when the output is piped, without →, − or ⚠).
 - Servers failing, made in the run itself: the notices given up at the time limit and the reason named; a server's status believed while fresh and not after; a pass's channel painted without the Canadian charts, which must not be kept; a whole plan with every server answering 503, which must still be made and say what it lacks.
 - It uses the charts and predictions kept, so a first run in new water fetches them. A check compares with the median of its last 10 times (`.cache/check_times.json`, local only): SLOWER when over half as long again and by more than 2 s. A wrong answer ends it with exit code 1; a slower one is only reported.
 - A new rule, or a mistake found, gets a check there when its answer can be known.
@@ -44,7 +44,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 **The sample plans** (the user, 2026-12-25; the rule is in AGENTS.md):
 1. Take the prompt from the plan's header, on a trip's summary page (`tools.map.prompt_of(pdf)`), and plan it as a user's request. The prompts name no date, only "tomorrow" or "2 days from now" (the user, 2026-12-26), so they always mean the coming days and never go out of date. A trip of several days: each day on its own with `--day N`, then tools/multiday.py.
 2. Run each with `python -m tools.profiles --run sample-<From-To[-dayN]> -- tools.route ... --prompt "<the prompt>" --json FILE --pdf FILE`: it records the run under py-spy, adds it to .cache/run_times.md (local only) and compares it with the last run and the median of the last 5: SLOWER when over 25 % and 5 s longer. `--out FILE` keeps the profile, and `python -m tools.profiles FILE` shows where the time went.
-3. Compare the departure, ETA, warnings and tables with the previous run's, and read the plan through: a day far longer than its distance suggests, a note that contradicts the times, a via point the route only touches. A new forecast changes results too: rule it out before calling a difference harmless.
+3. Compare the departure, ETA, warnings and tables with the previous run's, and read the plan through: a day far longer than its distance suggests, a note that contradicts the times, a via point the route only touches. A new forecast changes results too: rule it out before calling a difference harmless. After a change to tools/pdf.py or to what the page holds: `python -m tools.pdf --check <map page> <pdf>` on every sample.
 
 **Covered by neither,** so checked on their own when a change touches them:
 - the background work: the background download, the chart fill, the refresh, the crawler, the pass line editor;
