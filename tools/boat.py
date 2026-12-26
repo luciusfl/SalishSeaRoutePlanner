@@ -99,7 +99,7 @@ class Boat:
     beat_angle_deg: float = 45.0       # fixed speed only; a speed table has its own beat angles
     downwind_safety_angle_deg: float = 30.0  # this far off dead downwind she gybes; 0: she may sail dead downwind
     light_air_kn: float = 6.0          # fixed speed only: scaled down linearly below this TWS
-    min_depth_ft: float = 20.0         # every course line keeps at least this much water (MLLW)
+    depth_margin_ft: float = 11.0      # every course line: under the keel at MLLW (min_depth_ft)
     anchorage_margin_ft: float = 4.0   # anchorage: under the keel at the lowest predicted low water
     pass_margin_ft: float = 6.0        # narrow pass (stored line and its channel): under the keel at MLLW
     motor_speed_kn: float = 6.0        # under motor: always in a narrow pass, elsewhere where the plan motors
@@ -134,6 +134,12 @@ class Boat:
     def max_true_wind_angle_deg(self) -> float:
         """The deepest angle to the true wind she sails: deeper, she gybes at it (180: never)."""
         return 180.0 - self.downwind_safety_angle_deg
+
+    @property
+    def min_depth_ft(self) -> float:
+        """The water at MLLW every course line keeps: draft + depth margin (the user, 2026-12-26: the lowest
+        tide recorded, 5 ft below MLLW, 1 ft of error in the prediction, 4 in the chart, 1 to spare)."""
+        return self.draft_ft + self.depth_margin_ft
 
     @property
     def anchor_depth_ft(self) -> float:
@@ -287,6 +293,7 @@ def read(path: Path) -> Boat:
         end += 1
     known = {f.name for f in fields(Boat)} - {"file", "notes", "polar_missing", "constant", "sail_configurations"}
     vals: dict = {}
+    old_min = None
     for l in lines[head + 1:end]:
         c = _cells(l)
         if not c[0] or set(c[0]) <= set("-: "):          # the |---|---| line
@@ -295,6 +302,9 @@ def read(path: Path) -> Boat:
         k = OLD_NAMES.get(k, k)
         if k == "max_true_wind_angle_deg":               # written before 2026-12-26: the angle from the bow
             k, v = "downwind_safety_angle_deg", f"{180 - _number(f'{path.name}: {k}', v):g}" if v else ""
+        if k == "min_depth_ft":                          # written before 2026-12-26: the depth itself, not the margin
+            old_min = _number(f"{path.name}: {k}", v) if v else None
+            continue
         if k in RETIRED:
             continue
         if k not in known:
@@ -308,6 +318,8 @@ def read(path: Path) -> Boat:
                 vals[k] = float(v)
             except ValueError:
                 raise ValueError(f"{path.name}: {k} must be a number, not {v!r}") from None
+    if old_min is not None and "depth_margin_ft" not in vals:
+        vals["depth_margin_ft"] = old_min - vals.get("draft_ft", Boat.draft_ft)
     if vals.get("fuel_type"):
         vals["fuel_type"] = vals["fuel_type"].lower()
         if vals["fuel_type"] not in FUEL_TYPES:

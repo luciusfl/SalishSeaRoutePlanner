@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from .common import CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, FT_PER_M, M_PER_DEG_LAT, M_PER_NM
+from .common import charted_m, CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, FT_PER_M, M_PER_DEG_LAT, M_PER_NM
 
 MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer"
        "/exts/MaritimeChartService/MapServer")
@@ -911,7 +911,8 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     pad = (buffer_m + 50) / M_PER_DEG_LAT
     padx = pad / math.cos(math.radians(max(lat1, lat2)))
     objs = depth_objects(min(lat1, lat2) - pad, min(lon1, lon2) - padx, max(lat1, lat2) + pad, max(lon1, lon2) + padx)
-    dc = depth_classes_along(pts, min_m, objs)
+    chart_m = charted_m(min_m)                   # NONNA below against the exact depth
+    dc = depth_classes_along(pts, chart_m, objs)
     ft = lambda m: f"{m * FT_PER_M:.0f} ft"
     if (cl == LAND).any():
         res["status"] = "FAIL"
@@ -932,7 +933,7 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     if hz:
         from .common import off_line_m
         for h in hz:
-            if h["depth"] is not None and h["depth"] >= min_m:
+            if h["depth"] is not None and h["depth"] >= chart_m:
                 continue
             if off_line_m(h["y"], h["x"], [(lat1, lon1), (lat2, lon2)]) <= buffer_m:
                 res["status"] = "FAIL"

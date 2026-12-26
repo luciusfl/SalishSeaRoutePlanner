@@ -1,6 +1,6 @@
 # Design
 
-These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, 20 ft depth, TWA limits, report format) are in AGENTS.md and, in full, in instructions/; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
+These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, minimum depth, TWA limits, report format) are in AGENTS.md and, in full, in instructions/; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
 
 ## Python and its packages
 uv runs every command (`uv run -m tools.route`; the user, 2026-12-26), the same way on Windows and on a Mac: it fetches Python 3.13 where there is none and keeps the packages in `.venv/`, in the versions of uv.lock.
@@ -72,7 +72,7 @@ The plan speaks one set of units, whatever each source uses: depths, heights and
 
 | Source | Its unit | Converted |
 |---|---|---|
-| NOAA ENC (ENC Direct, `.cache/enc_clearances.json`) | depths (DRVAL1, DRVAL2, soundings, VALSOU) and clearances in metres | to feet for the plan; the boat's minimum depth goes to metres for the chart tests (`depth.min_depth_m`) |
+| NOAA ENC (ENC Direct, `.cache/enc_clearances.json`) | depths (DRVAL1, DRVAL2, soundings, VALSOU) and clearances in metres | to feet for the plan; the boat's minimum depth goes to metres for the chart tests (`depth.min_depth_m`, `common.charted_m`) |
 | CHS ENC (chs.py) | the same S-57 attributes, in metres | as for NOAA |
 | NONNA | metres above chart datum, negative below it | depth in metres, then feet |
 | NCEI DEM, BlueTopo | metres above NAVD88 | feet, then the NAVD88 − MLLW offset of the nearest tide station (in feet) |

@@ -23,6 +23,13 @@ UTC = timezone.utc
 
 M_PER_NM = 1852.0
 FT_PER_M = 3.28084
+
+
+def charted_m(m: float) -> float:
+    """A depth as the ENCs write it, in metres rounded down to 0.1 m (18 ft, 5.486 m, is charted 5.4):
+    what a charted depth is compared with (design/Charts.md)."""
+    return math.floor(m * 10 + 1e-6) / 10
+
 M_PER_DEG_LAT = 111_320.0      # metres in a degree of latitude (and of longitude at the equator)
 KN_PER_MS = 1.94384
 USER_AGENT = "RoutePlanner/1.0"

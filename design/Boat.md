@@ -19,4 +19,16 @@ Part of the planner's design notes; the overview and the index are in [Design.md
   - Timing: `route.sail` returns every step as motored, so there are no boards, turns, wave or headwind loss; `time_legs` and `sunset_motoring` have no motoring to add. `--speed` or `--motor-speed` gives another speed for one plan; `--motor-sog` and `--motor-below` do nothing.
   - Wording: no "reef" in the warnings (wind over 20 kn, fast wind changes), no pilot caution marked `sail_only` in passes.json (Spieden Channel, Active Pass: not recommended under sail; `route._for_boat`), no Sailed nm, VMG or legend for tacks, the wind angle in place of TWA, and Assumptions of her own. The track file's `boat.type` tells map.py and multiday.py.
   - The same as for a sailboat: depth, bridges, gates, anchorages, and the departure factors for wind over 20 kn and gusts of 25 kn.
-- **Boat-dependent values:** air draft (clearance check), draft and anchorage margin (anchorage and marina depth), pass margin (`pass_margin_ft`: the depth a narrow pass needs on its stored line and in the channel within 300 m of it, draft + 6 ft = 12 ft; the user, 2026-12-23), minimum depth (depth check, warnings, map tooltip), max true wind angle, fuel type (`fuel_type`, diesel or gasoline; the Marinas section lists every fuel a marina sells, so the setting is for the record only), length over all (`length_ft`, against the parks' buoy limits). The report and map name the boat.
+- **Boat-dependent values:** air draft (clearance check), draft and anchorage margin (anchorage and marina depth), pass margin (`pass_margin_ft`: the depth a narrow pass needs on its stored line and in the channel within 300 m of it, draft + 6 ft = 12 ft; the user, 2026-12-23), minimum depth (depth check, warnings, map tooltip: `min_depth_ft`, see "The minimum depth" below), max true wind angle, fuel type (`fuel_type`, diesel or gasoline; the Marinas section lists every fuel a marina sells, so the setting is for the record only), length over all (`length_ft`, against the parks' buoy limits). The report and map name the boat.
+- **The minimum depth** every course line keeps at MLLW (the user, 2026-12-26) = draft + `depth_margin_ft`, the water that the worst case takes away:
+
+  | Part | Feet |
+  |---|---|
+  | Draft (Tartan 4100) | 6 |
+  | Lowest tide recorded, below MLLW | 5 |
+  | Largest error between the predicted and the observed tide | 1 |
+  | Error of the charted depth | 4 |
+  | Buffer | 1 |
+  | **Minimum depth** | **17** |
+
+  The last four are the margin, 11 ft. On the lowest tide recorded 12 ft of water are left, 6 under the keel; with both errors against her as well, the buffer of 1 ft. The boat file holds the margin, not the depth, so another draft moves it (a `min_depth_ft` in an older boat file is still read). The 4 ft are what a good survey is held to at this depth (1 m + 2 % of the depth, 3.6 ft: grades A2 and B of the ENC's zones of confidence). Waves have no part of their own. Narrow passes keep the draft + `pass_margin_ft` (12 ft) instead, and the tide at passing is checked there.

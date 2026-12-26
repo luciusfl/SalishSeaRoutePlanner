@@ -436,6 +436,29 @@ def grid_gap():
     return "; ".join(out) or None
 
 
+@check("the minimum depth is draft + 11 ft (17 ft for 6); for 18 ft a line charted 18 ft (5.4 m) is deep enough, 5.3 m is not")
+def minimum_depth():
+    import numpy as np
+    from . import boat as boat_mod, pathfinder
+    b = boat_mod.read(boat_mod.BOATS_DIR / "Tartan 4100.md")
+    text = b.file.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "x.md"
+        f.write_text(text.replace("| draft_ft | 6 |", "| draft_ft | 4.5 |"), encoding="utf-8")
+        shoal_draft = boat_mod.read(f).min_depth_ft
+        f.write_text(text.replace("| depth_margin_ft | 11 |", "| min_depth_ft | 20 |"), encoding="utf-8")
+        old_file = boat_mod.read(f).min_depth_ft
+    if (b.min_depth_ft, shoal_draft, old_file) != (17, 15.5, 20):
+        return f"minimum depth {b.min_depth_ft:g}, {shoal_draft:g} for a draft of 4.5 ft, {old_file:g} from an old file with 20"
+    # cells (band: an area's shallow edge, shoal: its deep edge): 18-30 ft, 0-18 ft, 5.3-9.1 m, and a sounding of 18 ft (5.4 m) and of 5.3 m in deep water
+    water = {"base": np.full(5, pathfinder.WATER), "band": np.array([540, 0, 530, 3000, 3000]),
+             "shoal": np.array([910, 540, 910, 9000, 9000]), "haz": np.array([3000, 3000, 3000, 540, 530])}
+    cls, haz = pathfinder.classify(water, 18 / 3.28084)
+    want = [pathfinder.OPEN, pathfinder.SHOAL, pathfinder.BAND, pathfinder.OPEN, pathfinder.OPEN]
+    if list(cls) != want or list(haz) != [False, False, False, False, True]:
+        return f"cells {list(cls)} (want {want}), hazards {list(haz)}"
+
+
 @check("a bridge or cable is crossed where the leg cuts it, not at the nearest point drawn on it")
 def crossing():
     from .depth import _frac_along

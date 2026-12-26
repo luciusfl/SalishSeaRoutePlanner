@@ -391,7 +391,7 @@ def map_data(route: dict) -> dict:
         "vhf_label": _vhf_label(route, len(wps)),
         # at each pass that can be taken only part of the day: when, in a box with a line to the pass
         "pass_boxes": [{**b, "bearings": label_bearings(b["lat"], b["lon"])} for b in route.get("pass_boxes") or []],
-        "min_depth_ft": (route.get("boat") or {}).get("min_depth_ft", 20),
+        "min_depth_ft": (route.get("boat") or {}).get("min_depth_ft", 17),
     }
 
 

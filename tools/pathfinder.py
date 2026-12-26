@@ -8,7 +8,7 @@ route.py times and checks a route but does not find one. This script finds one:
    the area around the start, the via points and the end is cut out of the tiles. Each cell
    takes its class from the most detailed chart scale that covers it (coarser scales
    generalize depths):
-     open       depth area or dredged area at least the minimum depth (20 ft)
+     open       depth area or dredged area at least the minimum depth (17 ft)
      band       a depth band that spans the minimum depth (e.g. 18-30 ft): allowed, but costly
      shoal      a depth area entirely under the minimum depth, an obstruction or wreck area
      land       land, or no chart data
@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 
 from . import boat as boat_mod
 from . import common
-from .common import (CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
+from .common import (charted_m, CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
                      utf8_console, M_PER_DEG_LAT)
 
 CELL_M = 75                # grid cell
@@ -409,7 +409,7 @@ def classify(d: dict, min_m: float):
     no data, shoal where the minimum is at least the cell's shoal depth, band where it is over its
     band depth, else open; hazard where a point hazard within HAZARD_M is shallower than it."""
     import numpy as np
-    cm = min_m * 100
+    cm = charted_m(min_m) * 100
     base = d["base"]
     cls = np.where(base == LAND, LAND, np.where(base == NODATA, NODATA, OPEN)).astype(np.uint8)
     water = base == WATER

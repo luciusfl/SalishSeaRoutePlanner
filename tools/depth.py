@@ -3,7 +3,7 @@
 Step 1  ENC Direct (NOAA chart data, m below MLLW), all chart scales:
         land crossed, depth areas crossed, soundings and hazards within BUFFER_M, bridges and
         overhead cables crossed. Leg result: FAIL / PASS / UNDECIDED.
-Step 2  UNDECIDED (a crossed depth band spans 20 ft): sample a depth grid every GRID_STEP_M along the
+Step 2  UNDECIDED (a crossed depth band spans the minimum depth): sample a depth grid every GRID_STEP_M along the
         leg (NCEI DEM, and BlueTopo if asked), convert NAVD88 -> MLLW, take the shallowest.
 
 CLI:  uv run -m tools.depth LAT1 LON1 LAT2 LON2 [--grid ncei|bluetopo|both] [--buffer 100]
@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .common import (is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
+from .common import (charted_m, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
                      http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
 from . import retry
 from .services import NOAA_CHARTS
@@ -32,7 +32,7 @@ _override = threading.local()          # a pass channel's depth for the leg bein
 
 
 def min_depth_m() -> float:
-    """The boat's minimum depth for course lines (boat file min_depth_ft, e.g. 20 ft = 6.096 m); in a
+    """The boat's minimum depth for course lines (draft + depth margin, e.g. 17 ft = 5.182 m); in a
     pass's channel, while check_leg checks a leg there, the pass depth (draft + pass margin, 12 ft)."""
     v = getattr(_override, "m", None)
     if v is not None:
@@ -828,7 +828,7 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
     """Land and depth areas from the most detailed chart scale that covers the whole leg
     (coarser scales generalize depths, e.g. a 0-60 ft band in deep water). Soundings, hazards and
     clearances from all scales."""
-    MIN_DEPTH_M = min_depth_m()
+    MIN_DEPTH_M = charted_m(min_depth_m())
     line = {"paths": [[[lon1, lat1], [lon2, lat2]]], "spatialReference": {"wkid": 4326}}
     pts = points_along(lat1, lon1, lat2, lon2, COVERAGE_STEP_M)
     cached_clr = _in_salish_box(lat1, lon1, lat2, lon2)
@@ -848,7 +848,7 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
                 continue                       # outside the US list's box: ENC Direct answered above
             q[k] = [{**f["attributes"], "_frac": _frac_along(f, lat1, lon1, lat2, lon2)}
                     for f in _near(feats, lat1, lon1, lat2, lon2, 30, raw=True)]
-    r = LegCheck(buffer_m=buffer_m, need_ft=round(MIN_DEPTH_M * FT_PER_M, 1))
+    r = LegCheck(buffer_m=buffer_m, need_ft=round(min_depth_m() * FT_PER_M, 1))
     undecided, any_depth = [], False
     decision = next((s for s in SCALES if _covers(q.get((s, "coverage"), []), pts)), None)
     r.decision_chart = (decision or "none").removeprefix("enc_")
