@@ -2,6 +2,8 @@
 
 These notes cover how the route planner's tools work in every gory detail, why they are built this way, how they are tested, and their limitations and constraints. Every source the tools fetch, with its address and rate limits, is listed in datasources.md. The rules themselves (vessel, minimum depth, TWA limits, report format) are in AGENTS.md and, in full, in instructions/; these notes explain the code that applies them. This file is the overview; the details are in the files of the design/ folder below.
 
+The planner is for non-commercial use only (the user, 2026-12-27); README.md tells the users so. Nothing in the code enforces it, and there is no licence file.
+
 ## Python and its packages
 uv runs every command (`uv run -m tools.route`; the user, 2026-12-26), the same way on Windows and on a Mac: it fetches Python 3.13 where there is none and keeps the packages in `.venv/`, in the versions of uv.lock.
 - **pyproject.toml** names the packages. `required-environments` makes uv refuse a version that is not ready-made for Windows, for Macs with Apple's processor and for Intel Macs, so nothing is compiled on a user's computer. It does not look at the Mac's system version: rasterio 1.5 needs macOS 14 or 15, so a Mac gets 1.4.1, the last one for macOS 11 on both processors. Python stays at 3.13, as that rasterio has no package for 3.14.

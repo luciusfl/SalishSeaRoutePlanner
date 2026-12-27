@@ -14,6 +14,8 @@ Then change it as you like: "Leave an hour later", "Go west of Vashon Island", "
 
 **Not for navigation.** Forecasts and models can be wrong. Check the official charts, the Coast Pilot and the marine forecast before you go.
 
+**For non-commercial use only.** Use the planner for your own cruising. Don't use it, or the plans it makes, for paid work or as part of a product or service you sell.
+
 ## What's in a plan
 You get a PDF and an interactive chart, with:
 - **Timing:** departure and arrival, from your boat's speed in the forecast wind and current
@@ -42,6 +44,3 @@ The planner is free and always will be, with no ads, no trackers, no sign-in, no
 - The wind forecast is detailed for about 3 days and coarse up to 16. Plan again close to departure.
 - US waters are covered best. The Canadian chart service doesn't always answer; the plan then says which legs to check yourself.
 - This is meant as an open-source project, and contributions are welcome. The [instructions](instructions/) describe what the planner does; the [design](Design.md), written for programmers, describes how it does it, and why.
-
-## On a Philosophical Note
-Why hand the helm of foresight to Claude, to chart the cleanest course, calculate slack water and tidal gates, name a quiet leeward anchorage, or judge the hour to thread the Swinomish Channel? Part of sailing is surrendering to the water's cadence and earning seamanship through friction. Yet every era of navigation has negotiated that boundary, and I do not know where true craft ends and borrowed intelligence begins.
