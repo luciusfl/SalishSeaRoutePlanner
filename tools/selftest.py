@@ -677,6 +677,46 @@ def kept_wind():
         return out or _differs(before, None) or _differs(left, [47.0, 48.0, 48.05])
 
 
+@check("wind against current: a warning where the seas are steep, the choppy stretches in one sentence of it and not in the notes; a note where it is only choppy")
+def wind_against_tide():
+    from types import SimpleNamespace as NS
+    from . import crosscheck
+    def found(*parts):                         # (wind from the south kn, current setting south kn), 1 nm each
+        t = common.now_utc()
+        steps = [NS(lat=48.0 + i / 600, lon=-123.0, t=t + timedelta(minutes=i), dist_nm=0.1, tws=w, twd=180.0, wind_model="HRRR",
+                    cur_speed=c, cur_set=180.0) for i, (w, c) in enumerate(p for p in parts for _ in range(10))]
+        leg = NS(a=NS(name="A"), b=NS(name="B"), steps=steps)
+        with _put(crosscheck, _nws={}):
+            warns, notes = crosscheck.wind_against_current([leg], {id(s): leg for s in steps})
+        also = re.sub(r"\d\d:\d\d–\d\d:\d\d", "T", warns[-1].partition(" Choppy ")[2]) if warns else ""
+        return len(warns), len(notes), also
+    return _differs([found((12, 1.2), (17, 2.0), (12, 3.1)), found((12, 1.2), (17, 2.0)), found((12, 1.2)), found((17, 2.0)), found((5, 2.0))],
+                    [(1, 0, "against the current also T and T (current up to 3.1 kn)."), (1, 0, "against the current also T."),
+                     (0, 1, ""), (1, 0, ""), (0, 0, "")])
+
+
+@check("a plan's files compared with their usual sizes: BIGGER over a quarter and 100 KB larger, a file the run did not write left out")
+def file_sizes():
+    from . import profiles
+    with tempfile.TemporaryDirectory() as d:
+        store, pdf, page, old = Path(d) / "sizes.json", Path(d) / "a.pdf", Path(d) / "map", Path(d) / "a.json"
+        page.mkdir()
+        old.write_bytes(b"x")
+        since = time.time() + 60               # the files are given times after it; a.json keeps its own, before it
+        args = ["tools.route", "--pdf", str(pdf), f"--map={page}", "--json", str(old), "--find"]
+        def run(pdf_kb, day_kb):               # the map page of a trip is a folder of two files
+            import os
+            for f, kb in ((pdf, pdf_kb), (page / "1.html", day_kb), (page / "2.html", day_kb)):
+                f.write_bytes(b"x" * kb * 1000)
+                os.utime(f, (since + 5, since + 5))
+            row = profiles.size_row("t", args, since, store) or ""
+            return "json" in row, row.partition("BIGGER: look for the cause ")[2]
+        got = [run(1000, 100), run(1200, 100), run(1000, 100), run(1000, 140), run(1300, 160), run(1000, 100)]
+        kept = json.loads(store.read_text(encoding="utf-8"))["t"]
+    return (_differs(got, [(False, ""), (False, ""), (False, ""), (False, ""), (False, "(pdf, map)"), (False, "")])
+            or _differs(kept["map"], [200000, 200000, 200000, 280000, 320000, 200000]))
+
+
 @check("Canadian charts down while a pass's channel is painted: the painting is not kept")
 def channel_kept():
     import numpy as np

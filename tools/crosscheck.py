@@ -11,7 +11,7 @@ route.py runs these after the timing, on the boat's own track (each spot at the 
    few failures (services.NwsPoint); a note says how many hours went unchecked.
 2. Wind against tidal current: wind of 15 kn or more blowing against a current of 1.5 kn or more
    (directions more than 120° apart) makes steep, short seas: a warning per stretch. 10 kn against
-   1 kn: a note. Each step is tested with the wind model's wind and with the NWS point forecast's
+   1 kn: a note, or, in a plan with such a warning, one sentence at the end of the last one. Each step is tested with the wind model's wind and with the NWS point forecast's
    (fetched by check 1 for the hour and place), and the stronger that meets the rule decides, so
    a model that has the wind much lighter than the NWS does not hide the sea; the message names
    the forecast.
@@ -235,12 +235,14 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
         other = ("" if srcs != ["NWS point forecast"] else
                  f" ({model}, which the ETA uses, has {_rng([s.tws for s in part], ' kn')})")
         return f"{wind} ({' and '.join(srcs)}){other}"
-    warns, notes = [], []
+    warns, notes, also = [], [], []            # also: (times, strongest current) of the choppy stretches
+    steep_cur = 0.0                            # the strongest current of the stretches warned of
     strong = [against(s, n, SEA_WIND_KN, SEA_CUR_KN) for s, n in zip(steps, nws)]
     for i, j in _runs([h is not None for h in strong]):
         part = steps[i:j + 1]
         if sum(s.dist_nm for s in part) < 0.3:
             continue
+        steep_cur = max(steep_cur, *(s.cur_speed for s in part))
         warns.append(f"Wind against tidal current {_where(legs_of, part[0], part[-1])} ({clock_span(part[0].t, part[-1].t)}): "
                      f"{text(part, strong[i:j + 1])} over "
                      f"{_rng([s.cur_speed for s in part], ' kn', 1)} toward {_dirs(s.cur_set for s in part)}: "
@@ -250,8 +252,13 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
         part = steps[i:j + 1]
         if sum(s.dist_nm for s in part) < 0.5:
             continue
+        also.append((clock_span(part[0].t, part[-1].t), max(s.cur_speed for s in part)))
         notes.append(f"Wind against tidal current {_where(legs_of, part[0], part[-1])} ({clock_span(part[0].t, part[-1].t)}): "
                      f"{text(part, mild[i:j + 1])} over {_rng([s.cur_speed for s in part], ' kn', 1)}: choppy.")
+    if warns and also:                         # one sentence in the warning, not a note each that reads as a repeat
+        spans = [t + (f" (current up to {c:.1f} kn)" if round(c, 1) > round(steep_cur, 1) else "") for t, c in also]
+        warns[-1] += f" Choppy against the current also {', '.join(spans[:-1]) + ' and ' * (len(spans) > 1)}{spans[-1]}."
+        notes = []
     return warns, notes
 
 

@@ -10,7 +10,9 @@ Where py-spy can't be used (a Mac, unless as administrator) --run times the run 
 Prints the wall time and where it goes (time on the stack per function of tools/, summed over
 threads; time at the top of the stack; per file or library). With --log, adds one row to the log
 (date, computer, label, wall time, the largest stages) and says how the wall time compares with the
-last row of the same label on the same computer. Every test plan is run so (AGENTS.md, "Working on the tools")."""
+last row of the same label on the same computer. --run also keeps the sizes of the files the run wrote
+(.cache/file_sizes.json) and compares them the same way, so a PDF or map page that suddenly grows shows.
+Every test plan is run so (AGENTS.md, "Working on the tools")."""
 from __future__ import annotations
 
 import argparse
@@ -29,6 +31,10 @@ from datetime import date
 from pathlib import Path
 
 LOG = Path(__file__).resolve().parent.parent / ".cache" / "run_times.md"   # local only (.gitignore), never in git
+SIZES = LOG.with_name("file_sizes.json")     # label -> option (pdf, map, json, html) -> its last KEEP_SIZES sizes (bytes), local only
+KEEP_SIZES = 10
+OUTPUTS = ("pdf", "map", "json", "html")      # the options of route.py and multiday.py that name a file to write (--map of a trip: a folder)
+BIGGER_FRACTION, BIGGER_BYTES = 0.25, 100_000   # bigger than usual: by more than both
 HEADER = ("# Run times of the test plans\n\nKept on this computer only, not in git. Run times compare only on the same computer: each row names it.\n\nEach test plan run under py-spy (`uv run -m tools.profiles`): wall time, and the "
           "functions of tools/ with the most time on the stack, summed over threads (threads overlap, so these add "
           "up to more than the wall time).\n\n| Date | Computer | Plan | Wall | Largest (s on the stack) |\n|---|---|---|---|---|\n")
@@ -124,6 +130,53 @@ def log_row(s: dict, label: str, log: Path = LOG) -> str:
             f"usually {usual:.0f} s" + ("  SLOWER: look for the cause" if slower else ""))
 
 
+def _size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.is_dir() else path.stat().st_size
+
+
+def _mb(n: float) -> str:
+    return f"{n / 1e6:.2f} MB"
+
+
+def size_row(label: str, args: list[str], since: float, store: Path | None = None) -> str | None:
+    """Keep the sizes of the files the run's arguments name (OUTPUTS) and it wrote (changed after since, epoch
+    seconds); returns a line with each against the median of its last USUAL_RUNS: BIGGER when it is over
+    BIGGER_FRACTION and BIGGER_BYTES larger than that. None when it wrote none."""
+    store = store or SIZES
+    try:
+        kept = json.loads(store.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    mine, parts, bigger = kept.setdefault(label, {}), [], []
+    for i, arg in enumerate(args):
+        opt, eq, value = arg.partition("=")
+        if opt.removeprefix("--") not in OUTPUTS or not opt.startswith("--") or not (eq or i + 1 < len(args)):
+            continue
+        path, name = Path(value if eq else args[i + 1]), opt.removeprefix("--")
+        files = [f for f in path.rglob("*") if f.is_file()] if path.is_dir() else [path] if path.exists() else []
+        if not files or max(f.stat().st_mtime for f in files) < since - 2:   # 2 s: a file system's coarse times
+            continue
+        size, before = _size(path), mine.get(name, [])
+        part = f"{name} {_mb(size)}"
+        if before:
+            usual = statistics.median(before[-USUAL_RUNS:])
+            part += f" (usually {_mb(usual)})"
+            if size > usual * (1 + BIGGER_FRACTION) and size - usual > BIGGER_BYTES:
+                bigger.append(name)
+        parts.append(part)
+        mine[name] = (before + [size])[-KEEP_SIZES:]
+    if not parts:
+        return None
+    from .common import write_atomic
+    write_atomic(store, json.dumps(kept, indent=1))
+    return f"{label}: " + ", ".join(parts) + (f"  BIGGER: look for the cause ({', '.join(bigger)})" if bigger else "")
+
+
+def _print_sizes(label: str, args: list[str], since: float) -> None:
+    if row := size_row(label, args, since):
+        print(row)
+
+
 def _child(module: str, args: list[str], ended: str) -> None:
     """The run itself, inside py-spy: `python -m module args`, its exit code written to the file ended."""
     import runpy
@@ -147,23 +200,25 @@ def _timed(label: str, module: str, args: list[str], exe: str, env: dict) -> int
     """The run without the profiler, its time kept and compared all the same: on a Mac py-spy may watch
     a process only as administrator."""
     print("py-spy can't be used here: the run is timed, not profiled", file=sys.stderr)
-    t0 = time.monotonic()
+    since, t0 = time.time(), time.monotonic()
     code = subprocess.run([exe, "-m", module, *args], env=env).returncode
     if code:
         print(f"{label}: ended with code {code}, its time not logged")
     else:
         print(log_row({"wall": time.monotonic() - t0, "total": Counter()}, label))
+        _print_sizes(label, args, since)
     return code
 
 
 def record(label: str, module: str, args: list[str], out: str | None = None) -> int:
-    """Run `python -m module args` under py-spy, log its time under label and say how it compares.
+    """Run `python -m module args` under py-spy, log its time and the sizes of its files under label and say how they compare.
     Returns the run's exit code. out: keep the profile there."""
     from .jobs import python_exe
     spy = shutil.which("py-spy") or shutil.which("py-spy", path=str(Path(sys.executable).parent))
     exe, env = python_exe()
     if not spy or (sys.platform == "darwin" and os.geteuid() != 0):
         return _timed(label, module, args, exe, env)
+    since = time.time()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         prof = Path(out) if out else Path(d) / "prof.json"
         ended = Path(d) / "exit"                 # py-spy ends with 0 whatever the run's exit code: kept in a file
@@ -178,6 +233,8 @@ def record(label: str, module: str, args: list[str], out: str | None = None) -> 
             print(f"{label}: ended with code {code}, its time not logged")
         else:
             print(log_row(summarize(prof), label))
+        if not code:
+            _print_sizes(label, args, since)
         return code
 
 

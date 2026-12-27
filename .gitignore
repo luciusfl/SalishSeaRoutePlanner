@@ -43,6 +43,7 @@ boat.txt
 .cache/notices/
 # Run times of the test plans (tools/profiles.py): local only
 .cache/run_times.md
+.cache/file_sizes.json
 .cache/check_times.json
 # What each plan printed, kept 30 days (tools/progress.py): local only
 .cache/plan_logs/
