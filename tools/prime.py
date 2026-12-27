@@ -327,6 +327,12 @@ def _download(log, done: dict, stopped, t0: float) -> None:
     from .common import prune_answers, prune_due
     if prune_due() and not stopped():
         log(f"old answers deleted: {prune_answers(answer_stores(), log)}")
+        import sqlite3
+        from . import wind
+        try:
+            wind.shrink_store()
+        except (OSError, sqlite3.Error) as ex:       # a plan is using it: next week
+            log(f"the kept wind: not shrunk ({ex})")
 
     # 0c. the data due, which plans use as kept and leave to this download (tools/refresh.py)
     from . import refresh

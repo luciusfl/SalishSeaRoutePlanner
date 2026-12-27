@@ -650,6 +650,33 @@ def server_status():
     return "; ".join(out) or None
 
 
+@check("wind kept for when its server is down: the nearest, the newest of a position; past 3 days not used, deleted by the next save")
+def kept_wind():
+    from . import wind
+    from .services import WindUnavailable
+    now, t = time.time(), common.now_utc()
+    series = lambda kn: {t.isoformat(): [kn, 180.0, None, "GFS"]}
+    def got(lat, lon):
+        with _put(wind, _cache={}, UNAVAILABLE=None), _put(common, _stale={}), contextlib.redirect_stderr(io.StringIO()):
+            wind._from_kept([(lat, lon)], WindUnavailable("down"))
+            return next((w.speed_kn for w in wind._cache[wind._key(lat, lon)].values()), None)
+    with tempfile.TemporaryDirectory() as d, _put(wind, KEPT=Path(d), _store_ready=None):
+        for name, age_d, points in (("1", 2, [[48.0, -123.0, series(11)], [48.05, -123.0, series(22)]]), ("2", 1, [[48.0, -123.0, series(12)]]),
+                                    ("3", 4, [[49.0, -123.0, series(44)]])):
+            (Path(d) / f"{name}.json").write_text(json.dumps({"fetched": now - age_d * 86400, "points": points}), encoding="utf-8")
+        out = _differs([got(48.001, -123.0), got(48.049, -123.0), got(48.5, -123.0), got(49.0, -123.0)], [12, 22, None, None])
+        if list(Path(d).glob("*.json")):
+            out = "the old files are still there"
+        with wind._store() as con:
+            wind._put(con, now - 3.1 * 86400, [(49.0, -123.0, series(44))])
+        before = got(49.0, -123.0)
+        wind._keep([((47.0, -123.0), {})])
+        wind.shrink_store()
+        with wind._store() as con:
+            left = [r[0] for r in con.execute("select lat from wind order by lat")]
+        return out or _differs(before, None) or _differs(left, [47.0, 48.0, 48.05])
+
+
 @check("Canadian charts down while a pass's channel is painted: the painting is not kept")
 def channel_kept():
     import numpy as np

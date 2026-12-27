@@ -9,16 +9,18 @@ CLI:  uv run -m tools.wind LAT LON [--start "2026-12-16 08:00"] [--hours 24]
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
-import os
+import sqlite3
 import threading
 import time
+import zlib
 from dataclasses import dataclass
 from datetime import datetime
 
 from .common import (FORECAST_CACHE, utf8_console, distance_m, floor_hour, hours, local_str, now_utc,
-                     parse_time, record_forecast_time, stale_used, UTC, M_PER_NM, vec_dir)
+                     parse_time, record_forecast_time, stale_used, UTC, M_PER_DEG_LAT, M_PER_NM, vec_dir)
 from .services import OPEN_METEO, WindUnavailable
 
 API = "https://api.open-meteo.com/v1/gfs"
@@ -28,14 +30,16 @@ BATCH = 40  # points per request
 # Open-Meteo's allowance (datasources.md) is kept by common.http_bytes, counted in calls across runs
 # (services.OpenMeteo, which also handles a refusal); requests go one at a time.
 DAYS = 16                  # forecast days asked; route.py sets it from the departure (same for the whole run)
-# Every point's series is also kept KEEP_DAYS in .cache/forecast/wind/ (local only), one file per request:
+# Every point's series is also kept KEEP_DAYS in a database in .cache/forecast/wind/ (local only), the newest of
+# each position; every save deletes the wind past its days, the background download shrinks the file weekly:
 # when Open-Meteo gives none (down, refusing, the allowance used up), each point takes the series kept
 # for the nearest point within NEAR_M, the newest such, and the plan warns that it is out of date.
 KEPT = FORECAST_CACHE / "wind"
+STORE = "kept.sqlite"
 KEEP_DAYS = 3
 NEAR_M = 5 * M_PER_NM          # 5 nm
 _kept_lock = threading.Lock()
-_kept_list: list | None = None
+_store_ready = None              # the folder whose store this run has made ready
 OFF = False                      # route.py --no-wind: ask no wind forecast at all; every point has none
 UNAVAILABLE: str | None = None   # why Open-Meteo gave no wind this run, when a point had no kept wind either
 
@@ -113,50 +117,111 @@ def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> N
     _keep(got)
 
 
-def _keep(got: list) -> None:
-    """Keep the series of one request for KEEP_DAYS (the fallback when Open-Meteo gives none)."""
+@contextlib.contextmanager
+def _store():
+    """The database of the kept wind (KEPT/STORE), made ready once a run; committed whole at the end, or not at all."""
+    global _store_ready
+    KEPT.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(KEPT / STORE, timeout=30)
     try:
-        KEPT.mkdir(parents=True, exist_ok=True)
-        rec = {"fetched": time.time(), "points": [
-            [p[0], p[1], {t.isoformat(): [w.speed_kn, w.dir_from, w.gust_kn, w.model] for t, w in s.items()}]
-            for p, s in got]}
-        path = KEPT / f"{int(rec['fetched'])}_{os.getpid()}_{threading.get_ident()}_{len(got)}.json"
-        from .common import write_atomic
-        write_atomic(path, json.dumps(rec))
-    except OSError:
+        with _kept_lock:
+            if _store_ready != KEPT:
+                con.execute("create table if not exists wind (lat real, lon real, fetched real, series blob, "
+                            "primary key (lat, lon)) without rowid")
+                con.execute("create index if not exists wind_fetched on wind (fetched)")
+                con.commit()
+                _move_files(con)
+                _store_ready = KEPT
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def _put(con, fetched: float, points) -> None:
+    """Points (lat, lon, series as text-keyed lists) into the store: the newest of a position replaces the older."""
+    con.executemany("insert into wind values (?, ?, ?, ?) on conflict (lat, lon) do update set fetched = excluded.fetched, "
+                    "series = excluded.series where excluded.fetched >= fetched",
+                    [(round(la, 4), round(lo, 4), fetched, zlib.compress(json.dumps(s).encode(), 6)) for la, lo, s in points])
+
+
+def _purge(con) -> None:
+    con.execute("delete from wind where fetched < ?", (time.time() - KEEP_DAYS * 86400,))
+
+
+def _move_files(con) -> None:
+    """The wind kept one file per request (before 2026-12-26) into the store, a batch committed before its files go."""
+    files = sorted(KEPT.glob("*.json"))
+    for i in range(0, len(files), 200):
+        for f in files[i:i + 200]:
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+                if time.time() - rec["fetched"] <= KEEP_DAYS * 86400:
+                    _put(con, rec["fetched"], rec["points"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass                                 # a broken file is dropped
+        con.commit()
+        for f in files[i:i + 200]:
+            with contextlib.suppress(OSError):
+                f.unlink()
+
+
+def _keep(got: list) -> None:
+    """Keep the series of one request (the fallback when Open-Meteo gives none), and delete those past KEEP_DAYS."""
+    try:
+        with _store() as con:
+            _purge(con)
+            _put(con, time.time(), [(p[0], p[1], {t.isoformat(): [w.speed_kn, w.dir_from, w.gust_kn, w.model]
+                                                  for t, w in s.items()}) for p, s in got])
+    except (OSError, sqlite3.Error):
         pass
 
 
-def _kept() -> list:
-    """[(lat, lon, fetched epoch s, file, index)] of every point kept, the old files deleted (read once a run)."""
-    global _kept_list
-    with _kept_lock:
-        if _kept_list is None:
-            _kept_list = []
-            now = time.time()
-            for f in sorted(KEPT.glob("*.json")) if KEPT.exists() else []:
-                try:
-                    rec = json.loads(f.read_text(encoding="utf-8"))
-                    if now - rec["fetched"] > KEEP_DAYS * 86400:
-                        f.unlink()
-                        continue
-                except (OSError, ValueError, KeyError):
-                    continue
-                for i, (la, lo, _) in enumerate(rec["points"]):
-                    _kept_list.append((la, lo, rec["fetched"], f, i))
-        return _kept_list
+def shrink_store() -> None:
+    """Give the room of deleted wind back to the disk (weekly, by the background download: the file only grows else)."""
+    if (KEPT / STORE).exists():
+        with _store() as con:
+            _purge(con)
+        con = sqlite3.connect(KEPT / STORE, timeout=30)
+        try:
+            con.execute("vacuum")
+        finally:
+            con.close()
+
+
+def _nearest_kept(con, lat: float, lon: float):
+    """(fetched, series) kept for the position nearest within NEAR_M, of those as near (by 500 m) the newest; or None.
+    Wind past KEEP_DAYS is not taken, also when it is still in the store."""
+    dlat = NEAR_M / M_PER_DEG_LAT * 1.01
+    dlon = dlat / math.cos(math.radians(min(abs(lat) + dlat, 89.0)))
+    near = []
+    for la, lo, ft in con.execute("select lat, lon, fetched from wind where lat between ? and ? and lon between ? and ? "
+                                  "and fetched >= ?", (lat - dlat, lat + dlat, lon - dlon, lon + dlon,
+                                                       time.time() - KEEP_DAYS * 86400)):
+        d = distance_m(lat, lon, la, lo)
+        if d <= NEAR_M:
+            near.append((round(d / 500), -ft, d, la, lo))
+    if not near:
+        return None
+    _, ft, _, la, lo = min(near)
+    blob = con.execute("select series from wind where lat = ? and lon = ?", (la, lo)).fetchone()[0]
+    return -ft, json.loads(zlib.decompress(blob))
 
 
 def _from_kept(chunk: list[tuple[float, float]], why: WindUnavailable) -> None:
-    """Each point's series from the kept point nearest to it within NEAR_M (the newest of equals), as
-    out-of-date data (common.stale_used); a point with none kept gets no wind (wind_at None: route.py
-    times it at the boat's average speed under sail, with a note), and UNAVAILABLE says why."""
+    """Each point's series from the kept point nearest to it (_nearest_kept), as out-of-date data
+    (common.stale_used); a point with none kept gets no wind (wind_at None: route.py times it at the
+    boat's average speed under sail, with a note), and UNAVAILABLE says why."""
     global UNAVAILABLE
-    kept, files, oldest = _kept(), {}, None
-    for p in chunk:
-        near = [(round(distance_m(p[0], p[1], la, lo) / 500), -ft, f, i, ft) for la, lo, ft, f, i in _kept()
-                if abs(la - p[0]) < 0.1 and distance_m(p[0], p[1], la, lo) <= NEAR_M] if kept else []
-        if not near:
+    oldest = None
+    try:
+        with _store() as con:
+            con.execute("begin")                     # one state of the store for the whole chunk
+            found = [_nearest_kept(con, *p) for p in chunk]
+    except (OSError, sqlite3.Error, zlib.error, ValueError):
+        found = [None] * len(chunk)
+    for p, hit in zip(chunk, found):
+        if hit is None:
             _cache[_key(*p)] = {}
             if UNAVAILABLE is None:
                 import sys
@@ -164,10 +229,7 @@ def _from_kept(chunk: list[tuple[float, float]], why: WindUnavailable) -> None:
                       "there.", file=sys.stderr)
             UNAVAILABLE = str(why)
             continue
-        _, _, f, i, ft = min(near, key=lambda x: x[:2])
-        if f not in files:
-            files[f] = json.loads(f.read_text(encoding="utf-8"))
-        s = files[f]["points"][i][2]
+        ft, s = hit
         _cache[_key(*p)] = {datetime.fromisoformat(t): Wind(datetime.fromisoformat(t), v[0], v[1], v[2], v[3])
                             for t, v in s.items()}
         oldest = ft if oldest is None else min(oldest, ft)
