@@ -15,12 +15,18 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Weather.md](tests/Weather.md) | The weather sources (5 results) |
 | [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (11 results) |
 | [tests/Charts.md](tests/Charts.md) | Charts and depths (13 results) |
-| [tests/Routing.md](tests/Routing.md) | The route finding and the passes (14 results) |
-| [tests/Checks.md](tests/Checks.md) | The checks after the timing and the departure (15 results) |
+| [tests/Routing.md](tests/Routing.md) | The route finding (4 results) |
+| [tests/Passes.md](tests/Passes.md) | The narrow passes and their stored lines (11 results) |
+| [tests/Bridges.md](tests/Bridges.md) | Bridges and cables (6 results) |
+| [tests/Checks.md](tests/Checks.md) | The checks after the timing (1 result) |
+| [tests/Departure.md](tests/Departure.md) | The departure (12 results) |
 | [tests/AnchoragesAndMarinas.md](tests/AnchoragesAndMarinas.md) | Anchorages and marinas (8 results) |
-| [tests/Report.md](tests/Report.md) | The report, map page and PDF (28 results) |
+| [tests/Report.md](tests/Report.md) | The report (3 results) |
+| [tests/Map.md](tests/Map.md) | The map page and the PDF (25 results) |
 | [tests/NoticesToMariners.md](tests/NoticesToMariners.md) | The Notices to Mariners (3 results) |
-| [tests/Caching.md](tests/Caching.md) | Caching, servers and the background jobs (16 results) |
+| [tests/Caching.md](tests/Caching.md) | Caching (4 results) |
+| [tests/Servers.md](tests/Servers.md) | The servers (6 results) |
+| [tests/BackgroundJobs.md](tests/BackgroundJobs.md) | The background jobs (6 results) |
 | [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (22 results) |
 
 ## Not tested yet
@@ -30,7 +36,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - The interactive map page on a long route (only its static picture was checked).
 - The map page on a phone-width screen.
 - The PDF in real email apps and on a phone (only checked as a file); the PDF, and everything else, on a Mac or Linux (only Windows so far).
-- A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Caching.md](tests/Caching.md)).
+- A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Servers.md](tests/Servers.md)).
 
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the automatic check, then every sample plan. Both run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.

@@ -1,6 +1,6 @@
 # Report
 
-Part of the project instructions (AGENTS.md points here). Read before changing what a plan shows or how. route.py and map.py make all of it; how is in design/Report.md (also design/Checks.md, Weather.md, NoticesToMariners.md).
+Part of the project instructions (AGENTS.md points here). Read before changing what a plan shows or how. route.py and map.py make all of it; how is in design/Report.md and design/Map.md (also design/Checks.md, Departure.md, Bridges.md, Weather.md, NoticesToMariners.md).
 
 - Units: distances on the water in nautical miles (nm), never km or m, also in console messages and replies; depths, heights and clearances in feet; speeds in knots.
 - Times: 24-hour local time with the zone. On a passage past midnight every clock time carries its weekday ("Fri 14:06"); within one day only the time.

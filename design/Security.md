@@ -11,7 +11,7 @@ The tools run as the user who starts them, with that user's rights: nothing conf
 | Writes elsewhere | temporary files of the profiler and the automatic check, in the system's own folder; uv keeps Python and the packages in its own cache |
 | Reads outside the project | the files named on the command line, uv's Python and packages |
 | Starts programs | itself, as its own process (tools/jobs.py), the profiler, and `sysctl` on a Mac for the processor's name; each as a program with its arguments, never through a shell |
-| Runs by itself | the background download, started by a plan, by setup, or by a Claude session opening in the project (the hook in `.claude/settings.json`, [Caching](Caching.md), "When a Claude session opens"); it ends when done or after `prime --stop`, and nothing starts with the computer |
+| Runs by itself | the background download, started by a plan, by setup, or by a Claude session opening in the project (the hook in `.claude/settings.json`, [BackgroundJobs](BackgroundJobs.md), "When a Claude session opens"); it ends when done or after `prime --stop`, and nothing starts with the computer |
 | Listens for connections | nothing |
 
 The assistant (Claude Code or Codex) has permissions of its own, which its user sets; the planner's settings file grants it none.

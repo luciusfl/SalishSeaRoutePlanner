@@ -3,7 +3,7 @@
 Part of the planner's design notes; the overview and the index are in [Design.md](../Design.md).
 
 ## 8. Crosschecks (crosscheck.py)
-The stretches of the wind against current warnings are marked on the chart too (see "Steep seas" in [Report](Report.md)).
+The stretches of the wind against current warnings are marked on the chart too (see "Steep seas" in [Map](Map.md)).
 
 After the timing, route.py checks the passage against independent sources, each spot at the time the boat passes it. What is out of the ordinary becomes a warning, smaller differences become notes, and where the sources agree nothing is said: a line that only confirms the plan hides the ones that matter. Thresholds:
 
