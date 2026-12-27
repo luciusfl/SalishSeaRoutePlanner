@@ -34,8 +34,8 @@ You get a PDF and an interactive chart, with:
    Your boat is taken as a sailboat unless you say it is a powerboat. For more accurate times under sail, give the assistant your boat's polar diagram (a table of her speeds) and it adds it to your boat's file. The file can hold several sail configurations, such as with and without a spinnaker: "Plan it with the spinnaker". With several boats, say "Use the Tartan 4100" to switch.
 3. **Ask for a plan.** Plans are kept in the *plans* folder, on your computer only.
 
-## What it costs
-The planner is free, with no ads, trackers or sign-in of its own. You only need an AI assistant: a Claude or ChatGPT subscription of about $20 a month (December 2026) is recommended.
+## Free as in free Beer
+The planner is free and always will be, with no ads, no trackers, no sign-in, no fingerprinting. You only need an AI assistant: a Claude or ChatGPT subscription of about $20 a month (December 2026) is recommended.
 
 ## Good to know
 - The data comes from official sources wherever they exist: NOAA, the National Weather Service, Environment Canada and the Canadian Hydrographic Service. Wind forecasts are NOAA's, by way of Open-Meteo; some marina details are from OpenStreetMap.
