@@ -20,11 +20,13 @@ reaches its usage limit: `uv run -m tools.prime` starts it and returns at once (
 .cache/busy/prime.log, how it ended in .cache/busy/prime.state), at the lowest priority as the
 background download; `--here` runs it in this window, at normal priority.
 When done it builds the station maps that are due and starts the background download. A fill cut
-off (the computer turned off) is started again when the next plan has finished (`resume_fill`).
+off (the computer turned off) is started again when a Claude session opens (`--resume`, from .claude/settings.json)
+or the next plan has finished (`resume_fill`).
 
 CLI:  uv run -m tools.prime [--here] [--no-names] [--no-depth-tiles] [--no-background]
       uv run -m tools.prime --status       the chart fill and the background download: running or not, last lines
       uv run -m tools.prime --background | --stop
+      uv run -m tools.prime --resume       start again what the computer going off cut short (a Claude session opening)
 """
 from __future__ import annotations
 
@@ -222,10 +224,22 @@ def resume_fill() -> str | None:
     return None
 
 
+def resume_session() -> str | None:
+    """Called when a Claude session opens (`--resume`, the SessionStart hook in .claude/settings.json; the
+    user, 2026-12-27): the chart fill cut off started again (it starts the background download at its end),
+    else the background download, by the rules a plan has. Nothing before the planner is set up (the fill
+    never ran): setup starts them. Returns what was done, or None."""
+    if (r := resume_fill()):
+        return r
+    if FILL_JOB.running() or FILL_JOB.state().get("state") != "done":
+        return None
+    return resume_background()
+
+
 def status(n: int = 3) -> str:
     """The chart fill and the background download: running or not (with the process id), how each last
     ended, and the last lines of each log."""
-    return "\n".join(FILL_JOB.status(n, cut_off="cut off (started again by the next plan)")
+    return "\n".join(FILL_JOB.status(n, cut_off="cut off (started again by the next Claude session or plan)")
                      + BACKGROUND_JOB.status(n) + common.server_status_lines())
 
 
@@ -241,7 +255,7 @@ def answer_stores() -> list[tuple]:
 
 
 def resume_background() -> str | None:
-    """Called when a plan starts: the background download started again where it stopped when it isn't
+    """Called when a plan starts and when a Claude session opens (resume_session): the background download started again where it stopped when it isn't
     running (the computer was turned off or restarted), unless it was stopped on request (`--stop`,
     `--no-background`), finished less than RESUME_AFTER_DONE_DAYS ago with nothing due since (the answer
     stores' weekly clearing, common.prune_due; data due that plans leave to it, refresh.pending), or the
@@ -473,7 +487,13 @@ def main() -> None:
                     help="run at the lowest priority, as the background download (the fill started as its own process does)")
     ap.add_argument("--status", action="store_true",
                     help="how the chart fill and the background download are doing: running or not, the last log lines")
+    ap.add_argument("--resume", action="store_true",
+                    help="start the chart fill or the background download again if the computer going off cut it short, "
+                         "without a word (run when a Claude session opens)")
     a = ap.parse_args()
+    if a.resume:                             # its output would go into the session: none
+        resume_session()
+        return
     if a.status:
         print(status())
         return

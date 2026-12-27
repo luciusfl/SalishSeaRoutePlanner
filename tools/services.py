@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 
 from . import retry
-from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, forecast_json, http_bytes, http_json,
+from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, http_bytes, http_json,
                      prediction_json, register, stored_json, stored_old, utf8_console)
 
 
@@ -51,13 +51,13 @@ class OpenMeteo(Service):
         return points * max(1.0, days / 14)
 
     def forecast(self, url: str, params: dict):
-        """The forecast answer (kept 30 min, common.forecast_json). Refused (429) also after its one
+        """The forecast answer (wind.py keeps it for later plans). Refused (429) also after its one
         retry a minute later (a minute's allowance clears in 60 s), or the count shows the allowance
         used up, the run stops with a plain message. Not answering (down, an error page):
         the run stops with a plain message too, as it is the planner's only wind source. Each stop is a
         WindUnavailable, which wind.py catches to use the wind kept from earlier plans."""
         try:
-            return forecast_json(url, params)
+            return http_json(url, params)
         except QuotaUsed as ex:
             raise WindUnavailable("The wind forecast service (HRRR, RRFS, GFS): this computer's free allowance of requests "
                              f"is used up for now. Plan again after {ex.free_at}.") from ex

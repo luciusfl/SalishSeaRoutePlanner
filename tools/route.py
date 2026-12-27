@@ -29,7 +29,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   --find (find the route first with tools.pathfinder: the points given are start, via points, end)
   --no-crosscheck (skip tools.crosscheck: model vs NWS point forecast, SSCOFS vs stations,
   wind against tide, wind shifts; on by default, findings go to warnings and notes)
-  --fresh (fetch every forecast again; else wind, NWS and SSCOFS catalog answers younger than 30 min are reused)
+  --fresh (fetch every forecast again; else NWS and SSCOFS catalog answers younger than 30 min and wind younger than 1 to 3 h are reused)
   --sails N (plan with another sail configuration of the boat file)
   --speed KN (ignore the polar: KN through the water all the way, whatever the wind and waves)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
@@ -68,7 +68,6 @@ from .polar import load as load_polar
 
 STEP_NM = 0.1
 PASSES = 3
-WIND_ROUND = 0.02          # deg; wind models are ~3 km, so nearby steps share one wind lookup
 MIN_SOG = 0.2              # kn; below this the boat makes no real progress
 STRONG_WIND_KN = 20.0      # top of the polar table; above it the 20 kn values are used
 GUST_WARN_KN = 25.0
@@ -290,16 +289,12 @@ def narrow_pass_at(lat: float, lon: float) -> str:
     return ""
 
 
-def _wind_key(lat, lon):
-    r = WIND_ROUND
-    return round(lat / r) * r, round(lon / r) * r
-
-
 NO_WIND = "none"          # the wind model of a step with no wind data: timed at the boat's average speed under sail
 TIME_OVERHEAD = 0.0       # --time-overhead: every step takes this share longer (0.1 = 10 %)
 MOTOR_SOG = 0.0           # --motor-sog: motor where the speed made good under sail (current included) would fall below this
 AUTO_MOTOR_SOG = 2.0      # without --motor-sog or --night-ok: a passage that would arrive after sunset motors below this (the user's rule, 2026-12-25)
 NIGHT_OK = False          # --night-ok: no motoring to beat sunset
+DAYLIGHT_SOG = 0.0        # set by propose_departure: motor below this instead of AUTO_MOTOR_SOG, for a passage only an early start and more motoring bring in by the end of twilight
 
 
 def over_ground(vmg: float, c, course: float) -> float:
@@ -361,16 +356,21 @@ def missed_sunset(end: datetime, lat: float, lon: float) -> datetime | None:
 def time_legs(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=None, current_fn=None) -> None:
     """simulate(), and when the passage would arrive after sunset (no --motor-sog, no --night-ok) again,
     motoring wherever the speed made good under sail would fall below AUTO_MOTOR_SOG (the user's rule,
-    2026-12-25). Kept when it arrives earlier (before sunset, or less of it in the dark)."""
+    2026-12-25; auto_sog). Kept when it arrives earlier (before sunset, or less of it in the dark)."""
     simulate(legs, depart, motor_below, motor_speed, current_fn)
     if MOTOR_SOG or NIGHT_OK or not legs or boat_mod.current().power:
         return
     end = legs[-1].end
     if missed_sunset(end, legs[-1].b.lat, legs[-1].b.lon) is None:
         return
-    simulate(legs, depart, motor_below, motor_speed, current_fn, motor_sog=AUTO_MOTOR_SOG)
+    simulate(legs, depart, motor_below, motor_speed, current_fn, motor_sog=auto_sog())
     if legs[-1].end >= end:                       # motoring gains nothing: under sail, as it was
         simulate(legs, depart, motor_below, motor_speed, current_fn)
+
+
+def auto_sog() -> float:
+    """The speed made good under sail below which time_legs motors to beat sunset."""
+    return max(AUTO_MOTOR_SOG, DAYLIGHT_SOG)
 
 
 def auto_motored(legs) -> bool:
@@ -393,7 +393,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
         above = load_polar(b, b.sail_configurations[b.sails.sail_configuration_above])
     under_way = "motor" if b.power else "sail"
     steps = [s for leg in legs for s in leg.steps]
-    wind_mod.fetch(sorted({_wind_key(s.lat, s.lon) for s in steps}))
+    wind_mod.fetch(sorted({wind_mod.grid(s.lat, s.lon) for s in steps}))
     currents = [None] * len(steps)
     for p in range(PASSES):
         t = depart
@@ -402,7 +402,7 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
         for leg in legs:
             for s in leg.steps:
                 s.t = t
-                w = wind_mod.wind_at(*_wind_key(s.lat, s.lon), t)
+                w = wind_mod.wind_at(*wind_mod.grid(s.lat, s.lon), t)
                 if w is None:     # no wind data (beyond the forecasts, or none from Open-Meteo nor kept)
                     sp = no_wind_kn(polar)
                     s.tws, s.twd, s.gust, s.wind_model = 0.0, (leg.course + 90) % 360, None, NO_WIND
@@ -427,8 +427,8 @@ def simulate(legs: list[Leg], depart: datetime, motor_below=None, motor_speed=No
                 s.slow = False
                 if sog_floor and s.mode != "motor" and made_good_kn(s) < sog_floor:   # too slow under sail: motor
                     ms = motor_kn(motor_speed or boat_mod.current().motor_speed_kn, s.tws, s.twa)
-                    s.mode, s.factor, s.boat_kn, s.vmg, s.slow = "motor", 1.0, ms, ms, True
-                    s.sog = over_ground(s.vmg, c, leg.course)
+                    if (sog := over_ground(ms, c, leg.course)) > made_good_kn(s):   # not where she sails faster
+                        s.mode, s.factor, s.boat_kn, s.vmg, s.slow, s.sog = "motor", 1.0, ms, ms, True, sog
                 s.wave = wave_loss(s.tws, s.sail_twa) if s.mode != "motor" else 0.0
                 s.turns = turns_per_nm(s.mode, s.twa, s.sail_twa) * s.dist_nm
                 s.dt_h = s.dist_nm / s.sog * (1 + TIME_OVERHEAD) + s.turns * TURN_MIN / 60
@@ -657,6 +657,8 @@ def bridge_table(legs) -> list[dict]:
         if blocked:
             # no way under it (a pontoon with no opening, a low approach, a gangway): bridges.json no_passage
             row.update(status="NO PASSAGE", why=blocked["no_passage"])
+        elif low is None and "pontoon" in (cat or ""):   # crossed beside its opening span
+            row.update(status="NO PASSAGE", why="floating pontoons; go through the opening span")
         elif low is not None and ref == "floating":
             # a floating bridge: the same clearance at every tide (Hood Canal Bridge)
             clear = low - tide_mod.SWELL_CHART_FT    # no tide, but swell and the chart's error still count
@@ -692,7 +694,7 @@ def bridge_table(legs) -> list[dict]:
                                status="OK" if clear > air else "TOO LOW")
                 except (LookupError, *common.SERVER_DOWN):
                     row["status"] = "BY HAND"
-        opens = row["type"] == "bridge" and (_opens(cat) or _opens((rec or {}).get("kind")))
+        opens = row["type"] == "bridge" and row["status"] != "NO PASSAGE" and (_opens(cat) or _opens((rec or {}).get("kind")))
         row["remark"] = opening_remark(row, rec) if opens else None
         rows.append(row)
     rows.sort(key=lambda r: r["time"])
@@ -857,8 +859,8 @@ def sunset_motoring(wps, legs, depart, motor_below=None, motor_speed=None) -> di
             day = sun_times(wps[-1].lat, wps[-1].lon, sset.astimezone(LOCAL_TZ).date())
             return {"possible": False, "arrive": hi_legs[-1].end, "sunset": sset,
                     "longer": hi_legs[-1].end - depart >= day[1] - day[0],     # than the daylight, even motoring
-                    "slower": hi_legs[-1].end >= legs[-1].end}
-        lo, hi = (AUTO_MOTOR_SOG if auto_motored(legs) else MOTOR_SOG), SUNSET_SOG_MAX
+                    "no_gain": not any(s.slow for l in hi_legs for s in l.steps)}   # nowhere faster than sailing
+        lo, hi = (auto_sog() if auto_motored(legs) else MOTOR_SOG), SUNSET_SOG_MAX
         while hi - lo > SUNSET_SOG_STEP:
             mid = (lo + hi) / 2
             alt = run(mid)
@@ -878,9 +880,9 @@ def sunset_motoring_note(r: dict | None) -> list[str]:
     if not r:
         return []
     if r.get("possible") is False:
-        if r.get("slower"):                     # a strong headwind: the engine makes less way than the sails
-            return [f"Motoring does not bring the boat in before sunset ({clock(r['sunset'])}): into this headwind "
-                    f"it is slower under motor than under sail (motoring all the way: ETA {clock(r['arrive'])})."]
+        if r.get("no_gain"):
+            return [f"Motoring does not bring the boat in before sunset ({clock(r['sunset'])}): it is nowhere faster "
+                    "than sailing."]
         return [f"Even motoring wherever sailing is slower, the boat arrives at {clock(r['arrive'])}, after "
                 f"sunset ({clock(r['sunset'])})" + (": this passage is longer than the daylight." if r["longer"] else ".")]
     return [f"Arriving before sunset ({clock(r['sunset'])}) needs about {r['hours']:.1f} h of motoring "
@@ -910,9 +912,10 @@ def auto_motor_note(legs) -> list[str]:
         return []
     f = run_figures(legs)["slow"]
     late = missed_sunset(legs[-1].end, legs[-1].b.lat, legs[-1].b.lon)
-    why = "to arrive before sunset" if late is None else "to arrive as early as it can (still after sunset)"
+    why = "to arrive before sunset" if late is None else "to arrive earlier (still after sunset)"
     return [f"Motoring assumed {why}: {f['nm']:.1f} nm ({_dur(f['h'] * 60)}, {f['where']}) at {f['kn']}, wherever "
-            f"sailing would make good less than {AUTO_MOTOR_SOG:g} kn toward the mark."]
+            + ("sailing is slower." if auto_sog() >= SUNSET_SOG_MAX else
+               f"sailing would make good less than {auto_sog():g} kn toward the mark.")]
 
 
 def turn_count(legs) -> dict:
@@ -1040,10 +1043,10 @@ def assumptions(night_ok: bool, motor_below=None, motor_speed=None, shelter_nm: 
         out = [f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves."]
     elif no_wind:
         out.append(f"No wind data: {no_wind_kn(pol):g} kn under sail, constant, without tacks, gybes or waves, where there is no forecast.")
-    thr = MOTOR_SOG or (AUTO_MOTOR_SOG if legs and auto_motored(legs) else 0)
+    thr = MOTOR_SOG or (auto_sog() if legs and auto_motored(legs) else 0)
     if thr:
         line = (f"Motoring at {motor:g} kn wherever the speed made good toward the mark under sail (current and the time "
-                f"of the tacks or gybes included) would fall below {thr:g} kn"
+                "of the tacks or gybes included) would " + ("be lower" if thr >= SUNSET_SOG_MAX else f"fall below {thr:g} kn")
                 + ("." if MOTOR_SOG else ", because under sail the passage would arrive after sunset."))
         if fig and fig["slow"]["nm"]:
             f_ = fig["slow"]
@@ -1733,7 +1736,7 @@ def nws_alerts() -> list[dict]:
         m = re.search(r"\*\s*WHAT\.\.\.(.*?)(?=\*\s*[A-Z][A-Z ]*\.\.\.|$)", p.get("description") or "", re.S)
         out.append({"event": p.get("event") or "Marine warning",
                     "start": when(p.get("onset") or p.get("effective")), "end": when(p.get("ends")),
-                    "what": " ".join((m[1] if m else p.get("headline") or "").split()).rstrip("."),
+                    "what": _own_words(p["event"], " ".join((m[1] if m else p.get("headline") or "").split())).rstrip("."),
                     "zones": [z.rstrip("/").rsplit("/", 1)[-1] for z in p.get("affectedZones") or []]})
     _NWS_ALERTS = out
     return out
@@ -1747,6 +1750,29 @@ def _alerts_met(spans: dict, alerts: list[dict]) -> list[tuple[dict, list[str]]]
                and (al["start"] is None or al["start"] < spans[z][1])]
         if hit:
             out.append((al, hit))
+    return out
+
+
+def _own_words(event: str, what: str) -> str:
+    """What an alert says of its own event, where the NWS gives one text for two ("For the Small Craft Advisory,
+    southeast winds 15 to 25 kt. For the Gale Warning, southeast winds 20 to 30 kt ..."); else all of it."""
+    own = re.search(rf"\bFor the {re.escape(event)}, (.+?)(?=\s*\bFor the [A-Z]|$)", what)
+    return own[1][0].upper() + own[1][1:] if own else what
+
+
+def _gales_around(legs: list[Leg], spans: dict, alerts: list[dict]) -> list[tuple[dict, list[str], str]]:
+    """The gale and storm warnings in force in a zone the track crosses at some time from the start of the
+    departure day to the arrival, but not while the boat is there: (alert, zones, "before" or "after" she is)."""
+    t0 = legs[0].steps[0].t.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    for al in alerts:
+        if (not GALE_EVENTS.search(al["event"]) or "watch" in al["event"].lower()
+                or (al["end"] and al["end"] <= t0) or (al["start"] and al["start"] >= legs[-1].end)):
+            continue
+        zs = [z for z in spans if z in al["zones"]]
+        before = [z for z in zs if al["end"] and al["end"] <= spans[z][0]]
+        after = [z for z in zs if al["start"] and al["start"] >= spans[z][1]]
+        out += [(al, x, when) for x, when in ((before, "before"), (after, "after")) if x]
     return out
 
 
@@ -1784,7 +1810,8 @@ def nws_advisories(legs: list[Leg]) -> tuple[list[str], list[str]]:
     """(warnings, notes): the NWS advisories and warnings in force (Small Craft Advisory, Gale Warning ...)
     in each US marine zone the track crosses, for the time the boat is in that zone, as issued: the event,
     the zones, its period and its "WHAT" line; one warning for the zones that share them (nws_alerts); a
-    note when they can't be read."""
+    note when they can't be read. A gale or storm warning of a zone crossed too when it is in force at another
+    time from the start of the departure day to the arrival (_gales_around; the user, 2026-12-27)."""
     try:
         spans = zone_spans(legs)
     except Exception as ex:
@@ -1793,20 +1820,26 @@ def nws_advisories(legs: list[Leg]) -> tuple[list[str], list[str]]:
         return [], []
     try:
         met = _alerts_met(spans, nws_alerts())
+        around = _gales_around(legs, spans, nws_alerts())
     except Exception as ex:
         return [], [f"NWS marine warnings could not be read ({str(ex)[:60]}): check the zone forecasts under "
                     "Marine Weather before leaving."]
     groups: dict[tuple, list[str]] = {}
-    for al, hit in met:
-        g = groups.setdefault((al["event"], al["start"], al["end"], al["what"]), [])
+    for al, hit, when in [(*m, "") for m in met] + around:
+        g = groups.setdefault((al["event"], al["start"], al["end"], al["what"], when), [])
         g += [z for z in hit if z not in g]
     out = []
     loc = lambda x: x.astimezone(LOCAL_TZ).strftime("%a %H:%M")
-    for (event, start, end, what), zs in sorted(groups.items(), key=lambda kv: min(spans[z][0] for z in kv[1])):
+    for (event, start, end, what, when), zs in sorted(groups.items(), key=lambda kv: min(spans[z][0] for z in kv[1])):
         names = ", ".join(f"{NWS_ZONES.get(z, z)} ({z})" for z in sorted(zs, key=lambda z: spans[z][0]))
         period = (f"{loc(start)} to {loc(end)}" if start and end else f"until {loc(end)}" if end
                   else f"from {loc(start)}, until further notice" if start else "in effect")
-        out.append(f"NWS {event}, {names}, {period}: {what}." if what else f"NWS {event}, {names}, {period}.")
+        there = min(spans[z][0] for z in zs) if when == "before" else max(spans[z][1] for z in zs)
+        more = {"": "", "before": f" It ends before you get there (about {loc(there)}). Before leaving, check that it "
+                                  "has not been extended; the seas may still be rough.",
+                "after": f" It begins after you have passed there (about {loc(there)}). Before leaving, check that it "
+                         "has not been brought forward."}[when]
+        out.append((f"NWS {event}, {names}, {period}: {what}." if what else f"NWS {event}, {names}, {period}.") + more)
     return out, []
 
 
@@ -1863,7 +1896,8 @@ def warnings(wps, legs, depart, night_ok: bool, extra: list[str] | None = None,
     arrive = legs[-1].end
     rise, _ = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())
     if not night_ok and depart < rise:
-        out.append(f"Departure is before sunrise ({local_str(rise)}).")
+        light = common.twilight_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())[0]
+        out.append(f"Departure is before sunrise ({local_str(rise)})" + (", in twilight." if depart >= light else "."))
     leg_of = {id(s): l for l in legs for s in l.steps}
     where = lambda s: f"{leg_of[id(s)].a.name or 'start'} → {leg_of[id(s)].b.name or 'end'}"
     steps = [s for l in legs for s in l.steps]
@@ -2221,7 +2255,7 @@ def forecast_reach_note(legs, all_parts: bool = False):
     chosen = {f"{st['agency']} {st['name']}" for _, st, _ in gates_mod.narrow_stations()}   # by choice (plan_currents)
     stat = sum(s.dist_nm for s in steps if s.cur_source != "none" and not s.cur_source.startswith("SSCOFS")
                and s.cur_source not in chosen)
-    gfs = sum(s.dist_nm for s in steps if "GFS" in s.wind_model.split("/"))
+    gfs = sum(s.dist_nm for s in steps if "GFS" in s.wind_model.split("/") and "RRFS" not in s.wind_model)
     rrfs = sum(s.dist_nm for s in steps if "RRFS" in s.wind_model.split("/"))
     part = lambda nm: "the whole passage" if nm >= total - 0.05 else f"{nm:.1f} of {total:.1f} nm"
     out = []
@@ -2393,7 +2427,6 @@ def track_json(legs: list[Leg], depart: datetime | None = None, night_ok: bool =
 
 
 WINDY_KN, GUSTY_KN, GALE_KN = 20.0, 25.0, 34.0   # the polar's top; strong gusts; gale force (Beaufort 8)
-TWILIGHT_MIN = 30          # arriving up to this long after sunset (about civil twilight) weighs less
 
 # The factors that choose the recommended departure (the user's rules, 2026-12-20): safety first, the
 # arrival time last. "must": a departure that meets it is not possible. "safety": weighed, the lowest sum
@@ -2461,8 +2494,11 @@ def depart_row(d: datetime, ls: list[Leg], depart: datetime, sset: datetime, bri
     passes, low = shallow_pass_check(ls), _bridges_low(bridges, ls)   # the must factors first
     ruled_out = bool(low) or any(not c["ok"] for c in passes)
     gates = [] if ruled_out else critical_passes(ls)   # the gates' predictions only for a possible one
+    end = ls[-1].b
+    dusk = common.twilight_times(end.lat, end.lon, sset.astimezone(LOCAL_TZ).date())[1]
     return {"depart": d, "arrive": ls[-1].end, "minutes": (ls[-1].end - d).total_seconds() / 60,
             "after_sunset": max(0.0, (ls[-1].end - sset).total_seconds() / 60),
+            "twilight_min": (dusk - sset).total_seconds() / 60,        # how long the light lasts after sunset
             "wind": f"{min(tws):.0f}–{max(tws):.0f} kn" if tws else "no wind data", "gust": max(gst) if gst else None,
             "tws_max": max(tws) if tws else None,
             "passes": passes, "planned": d == depart, "gates": gates,
@@ -2497,24 +2533,55 @@ def departure_factors(r: dict, dark: bool, night_ok: bool = False) -> list[tuple
         g = max((g for g in r["gates"] if g["miss"] is not None), key=lambda g: g["miss"])
         out.append(("slack", f"{g['name']} {g['miss']:.0f} min from slack"))
     if not night_ok and r["after_sunset"] > 0:   # also in a dark window, where every one does (the user, 2026-12-25)
-        out.append(("twilight" if r["after_sunset"] <= TWILIGHT_MIN else "dark",
+        out.append(("twilight" if r["after_sunset"] <= r["twilight_min"] else "dark",
                     f"{_dur(r['after_sunset'])} after sunset"))
     return out
+
+
+def factors_text(fs: list[tuple[str, str]]) -> str:
+    """The safety factors a departure meets, after its time: "meets gusts of 25 kn or more (30 kn) and arrives
+    in twilight (12 min after sunset)"."""
+    fs = [(k, f"{FACTOR[k][2].lower()} ({d})") for k, d in fs if FACTOR[k][0] == "safety"]
+    met = "; ".join(x for k, x in fs if k not in ("dark", "twilight"))
+    late = [x for k, x in fs if k in ("dark", "twilight")]
+    return " and ".join(([f"meets {met}"] if met else []) + late)
+
+
+def possible(r: dict) -> bool:
+    """Whether no must factor rules the departure out."""
+    return not r["bridges_low"] and all(c["ok"] for c in r["passes"])
+
+
+def in_light(r: dict) -> bool:
+    """A possible departure that arrives by the end of civil twilight."""
+    return possible(r) and r["after_sunset"] <= r["twilight_min"]
+
+
+def early_starts(wps, day: date) -> list[datetime]:
+    """Sunrise and first light (civil twilight) at the start, to the next whole minute: the departures tried
+    when none at a full hour arrives before sunset (the user's rule, 2026-12-27)."""
+    at = (sun_times(wps[0].lat, wps[0].lon, day)[0], common.twilight_times(wps[0].lat, wps[0].lon, day)[0])
+    now = now_utc()
+    return [t for t in (x.replace(second=0, microsecond=0) + timedelta(minutes=1) for x in at) if t >= now]
 
 
 def safety_weight(fs: list[tuple[str, str]]) -> float:
     return sum(FACTOR[k][1] or 0 for k, _ in fs if FACTOR[k][0] == "safety")
 
 
-def rank_departures(rows: list[dict], dark: bool, night_ok: bool = False) -> dict | None:
+def rank_departures(rows: list[dict], dark: bool, night_ok: bool = False, light: bool = False) -> dict | None:
     """The recommended departure of rows, by DEPARTURE_FACTORS: none that meets a must factor; of the
     rest the lowest safety weight; then nearest slack (10 min steps) and the fastest (whole minutes; the
     planned one on a tie), in a dark window first the least time after sunset. Foul current and light air
-    count only as time. None when every one meets a must."""
+    count only as time. None when every one meets a must. light: no departure at a full hour arrives before
+    sunset, so one that arrives by the end of twilight is taken before any that arrives in the dark, unless it
+    meets a gale (the user's rule, 2026-12-27)."""
     fs = {id(r): departure_factors(r, dark, night_ok) for r in rows}
     pool = [r for r in rows if not any(FACTOR[k][0] == "must" for k, _ in fs[id(r)])]
     if not pool:
         return None
+    if light:
+        pool = [r for r in pool if in_light(r) and "gale" not in dict(fs[id(r)])] or pool
 
     def key(r):
         k = (safety_weight(fs[id(r)]),)
@@ -2524,7 +2591,7 @@ def rank_departures(rows: list[dict], dark: bool, night_ok: bool = False) -> dic
     return min(pool, key=key)
 
 
-def window_summary(rec: dict | None, rows: list[dict], dark: bool, night_ok: bool = False) -> list[str]:
+def window_summary(rec: dict | None, rows: list[dict], dark: bool, night_ok: bool = False, light: bool = False) -> list[str]:
     """Why the recommended departure was chosen, for the lines under the window (the user's rules,
     2026-12-20: only why it was chosen, not why the others were not): its passing and slack at each
     critical pass and its arrival; the rule that picked it from the rest; any safety factor it still
@@ -2539,9 +2606,14 @@ def window_summary(rec: dict | None, rows: list[dict], dark: bool, night_ok: boo
                                                    if rec["after_sunset"] > 0 else ", before sunset")
     out = [line + f", {_dur(rec['minutes'])} underway."]
     fs = {id(r): departure_factors(r, dark, night_ok) for r in rows}
-    possible = [r for r in rows if not any(FACTOR[k][0] == "must" for k, _ in fs[id(r)])]
+    can = [r for r in rows if possible(r)]
+    by_light = light and in_light(rec) and "gale" not in dict(fs[id(rec)])
+    if by_light:                                # weighed only with the others that arrive in the light
+        can = [r for r in can if in_light(r)]
+        out.append("It arrives by the end of twilight, which comes before the other safety factors on a day too short "
+                   "to leave at a full hour and arrive before sunset.")
     w0 = safety_weight(fs[id(rec)])
-    same = [r for r in possible if safety_weight(fs[id(r)]) == w0]
+    same = [r for r in can if safety_weight(fs[id(r)]) == w0]
     pick = []                                   # the time rules that chose it among those as safe
     if dark and len(same) > 1:
         pick.append("the least time after sunset")
@@ -2549,22 +2621,20 @@ def window_summary(rec: dict | None, rows: list[dict], dark: bool, night_ok: boo
         pick.append("the nearest to slack")
     if len(same) > 1 and all(round(rec["minutes"]) <= round(r["minutes"]) for r in same):
         pick.append("the fastest")
-    if len(same) == 1 and len(possible) > 1:
+    if len(same) == 1 and len(can) > 1:
         out.append("The only departure with no safety factor." if w0 == 0 else "The safest departure of the day.")
     if pick:
         out.append(("Of the departures with no safety factor, " if w0 == 0 else "Of the safest departures, ")
                    + " and ".join(pick) + ".")
     if w0:
-        out.append("It still meets " + "; ".join(f"{FACTOR[k][2].lower()} ({d})" for k, d in fs[id(rec)]
-                                                 if FACTOR[k][0] == "safety")
-                   + "; every other departure meets as much or more.")
+        out.append(f"It still {factors_text(fs[id(rec)])}" + ("." if by_light else "; no other departure is safer."))
     ok = []                                     # checked, and no constraint for it
     for c in rec["passes"]:
         ok.append(f"{c['name']} deep enough at {clock(c['t0'])}" + (f" (tide {c['at']:+.1f} ft)" if c.get("at") is not None else ""))
     if not _windy(rec) and rec["tws_max"] is not None:
         ok.append(f"wind up to {rec['tws_max']:.0f} kn" + (f", gusts {rec['gust']:.0f}" if rec["gust"] else ""))
     if rec["motor_nm"]:
-        ok.append(f"motors {rec['motor_nm']:.1f} nm in light air")
+        ok.append(f"motors {rec['motor_nm']:.1f} nm")
     if ok:
         out.append("Also: " + "; ".join(ok) + ".")
     return out
@@ -2577,7 +2647,7 @@ def timed(wps, d: datetime, motor_below=None, motor_speed=None) -> list[Leg]:
     """The passage timed for a departure at d, once a run: the proposed departure and the window under it
     weigh the same hourly departures. Read only. Timed again when a stretch was found meanwhile to have no
     room to tack (NO_ROOM). SystemExit when d is beyond the forecast."""
-    key = (d, tuple((w.lat, w.lon, w.name) for w in wps), motor_below, motor_speed, MOTOR_SOG, NIGHT_OK,
+    key = (d, tuple((w.lat, w.lon, w.name) for w in wps), motor_below, motor_speed, MOTOR_SOG, NIGHT_OK, DAYLIGHT_SOG,
            TIME_OVERHEAD, len(NO_ROOM))
     if key not in _TIMED:
         ls = build_legs(wps)
@@ -2592,7 +2662,8 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, brid
     than the planned one, each simulated again on the same waypoints; only those that arrive before
     sunset (the arrival day's, at the destination) are listed. When the passage is longer than the
     daylight, so that none can, every hourly departure from sunrise to sunset is listed with its time
-    after sunset ("dark": True), so the one with the least time in the dark can be chosen.
+    after sunset ("dark": True), so the one with the least time in the dark can be chosen; and when none of
+    them arrives before sunset, those at sunrise and first light that arrive by the end of twilight too.
     The recommended one and why (rank_departures, window_summary): {rows, dark, summary}; rows with depart,
     arrive, minutes, after_sunset, wind, gust, shallow passes, planned/fastest/recommended. None when it
     offers no alternative to the planned departure."""
@@ -2601,7 +2672,7 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, brid
     _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
     dur = legs[-1].end - depart
     dark = dur >= sset - rise                 # no departure after sunrise can arrive before sunset
-    t = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    t = t0 = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     now = now_utc()
     starts = []
     # every hourly start from sunrise that could arrive before sunset, earlier and later than the planned one
@@ -2617,9 +2688,22 @@ def departure_window(wps, legs, depart, motor_below=None, motor_speed=None, brid
         except SystemExit:                     # beyond the forecast
             continue
         rows.append(depart_row(d, alt, depart, sset, bridges))
+    light = bool(DAYLIGHT_SOG)
+    if not night_ok and not any(possible(r) and r["arrive"] <= sset for r in rows if r["depart"] >= t0):
+        light = True
+        for d in early_starts(wps, day):
+            if abs((d - depart).total_seconds()) < 60:
+                continue
+            try:
+                r = depart_row(d, timed(wps, d, motor_below, motor_speed), depart, sset, bridges)
+            except SystemExit:
+                continue
+            if in_light(r):
+                rows.append(r)
+    dark = dark and not any(r["arrive"] <= sset for r in rows)
     rows.sort(key=lambda r: r["depart"])
-    rec = rank_departures(rows, dark, night_ok)
-    summary = window_summary(rec, rows, dark, night_ok)
+    rec = rank_departures(rows, dark, night_ok, light)
+    summary = window_summary(rec, rows, dark, night_ok, light)
     shown = [r for r in rows if dark or night_ok or r["arrive"] <= sset or r is rec]
     # a shallow pass reached while the water is too shallow, or a bridge or cable with too little room
     # under it at the tide then: that departure does not work (the must factors)
@@ -2764,7 +2848,7 @@ def pass_options(wps, legs, depart, anchor=None, motor_below=None, motor_speed=N
         alt = build_legs(wps)
         try:
             if not b.power:
-                simulate(alt, depart, motor_below, motor_speed, motor_sog=SUNSET_SOG_MAX)
+                simulate(alt, depart, 999.0, motor_speed or b.motor_speed_kn)     # in any wind
             x = None if b.power else _pass_ok(alt, name)
         except SystemExit:
             x = None
@@ -2885,12 +2969,12 @@ def slack_miss_min(g: dict) -> float | None:
 
 def _met(rows: list[dict], dark: bool, night_ok: bool) -> str:
     """What makes these departures less safe, in a few words: "wind up to 34 kn, gusts up to 47 kn,
-    Spieden Channel up to 210 min from slack"; "" when nothing does."""
+    Spieden Channel up to 210 min from slack"; "" when nothing does. An official gale warning is not repeated
+    here: it is under Warnings (the user, 2026-12-27)."""
     keys = {k for r in rows for k, _ in departure_factors(r, dark, night_ok)}
     out = []
-    if keys & {"gale", "wind"}:
-        out.append(f"wind up to {max(r['tws_max'] or 0 for r in rows):.0f} kn")
-    out += list(dict.fromkeys(w for r in rows for w in r.get("gale_warn") or []))
+    if (tws := max((r["tws_max"] or 0 for r in rows), default=0)) > WINDY_KN:
+        out.append(f"wind up to {tws:.0f} kn")
     gust = max((r["gust"] or 0 for r in rows), default=0)
     if gust >= GUSTY_KN:
         out.append(f"gusts up to {gust:.0f} kn")
@@ -2905,6 +2989,8 @@ def _met(rows: list[dict], dark: bool, night_ok: bool) -> str:
         for x in dict.fromkeys([f"{c['name']} too shallow" for c in r["passes"] if not c["ok"]] + low):
             shut.setdefault(x, []).append(clock(r["depart"]))
     out += [x + ("" if len(at) == len(rows) else f" (at {' and '.join(at)})") for x, at in shut.items()]
+    if not out and "gale" in keys:                # the warning itself is under Warnings (nws_advisories, ec_marine)
+        out.append("a gale warning")
     return ", ".join(out)
 
 
@@ -2946,7 +3032,11 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
     departure proposed has too little room under one. None it can recommend (each meets a must): of those
     arriving before sunset, where any does, the fastest with at most SLACK_KN of current at every critical
     pass, else the one with the least there, with a warning.
+    When none of them arrives before sunset (not with --night-ok): the departures at sunrise and at first
+    light too (daylight_starts; the user's rule, 2026-12-27).
     -> (depart, note, warning or None)."""
+    global DAYLIGHT_SOG
+    DAYLIGHT_SOG = 0.0
     rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
     _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
     now = now_utc()
@@ -3002,10 +3092,15 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
                         break
                     d += err
     rows = [r for r in tried.values() if r and r["depart"] >= rise]
+    early: list[datetime] = []
+    light = not night_ok and not any(possible(r) and r["arrive"] <= sset for r in rows)
+    if light:
+        early = early_starts(wps, day)
+        rows = daylight_starts(wps, rows, early, run, tried, sset, motor_below, motor_speed)
     if not rows:
         return None, None, None
     dark = not any(r["arrive"] <= sset for r in rows)
-    rec = rank_departures(rows, dark, night_ok)
+    rec = rank_departures(rows, dark, night_ok, light)
     warn = None
     if rec is None:                              # every departure meets a must factor: by the current, warned
         day_rows = [r for r in rows if night_ok or dark or r["arrive"] <= sset]
@@ -3016,17 +3111,103 @@ def propose_departure(wps, day: date, motor_below=None, motor_speed=None, night_
         warn = (f"No departure on {day:%a %d %b} can make the passage: leaving at {clock(rec['depart'])}, {'; '.join(fs)}."
                 + (" The Notes give the ways through." if any(not c["ok"] for c in rec["passes"]) else "")
                 + (" See Bridge Height for the room under it." if rec["bridges_low"] else ""))
-    elif (fs := [(k, d) for k, d in departure_factors(rec, dark, night_ok) if FACTOR[k][0] == "safety"]):
-        warn = (f"No departure on {day:%a %d %b} avoids every safety factor: the proposed {clock(rec['depart'])} "
-                "meets " + "; ".join(f"{FACTOR[k][2].lower()} ({d})" for k, d in fs) + ".")
+    else:
+        warn = safety_warning(rec, day, night_ok)
+    PROPOSED.clear()
+    PROPOSED.update(rec)
     ruled_out = bool(rec["bridges_low"]) or any(not c["ok"] for c in rec["passes"])
     parts = [f"{g['name']} at {clock(datetime.fromisoformat(g['t']))}, {g['miss']:.0f} min from slack"
              + (f" ({clock(datetime.fromisoformat(g['slack']))})" if g.get("slack") else "")
              + (f", {g['kn']:.1f} kn of current" if ruled_out and g["kn"] is not None else "")
              for g in rec["gates"] if g["miss"] is not None]
+    if rec["depart"] in early:
+        dusk = sset + timedelta(minutes=rec["twilight_min"])
+        parts.insert(0, ("at sunrise" if rec["depart"] >= rise else f"in first light, sunrise is at {clock(rise)}")
+                     + ", as no departure at a full hour after it arrives before sunset; arrives "
+                     + ("before sunset" if rec["arrive"] <= sset else
+                        f"{_dur(rec['after_sunset'])} after sunset, before the end of twilight ({clock(dusk)})"))
     note = f"Proposed departure {clock(rec['depart'])}: " + ("; ".join(parts) if parts else
                                                              proposed_why(rec, rows, sset, dark, night_ok)) + "."
     return rec["depart"], note, warn
+
+
+PROPOSED: dict = {}       # the row propose_departure chose, for proposal_holds
+
+
+def proposal_holds(legs: list[Leg], depart: datetime, day: date, night_ok: bool = False) -> bool:
+    """Whether the finished plan meets the same factors as the proposal it follows (PROPOSED). Its depth check
+    can find stretches with no room to tack, which it then motors: an arrival just inside the light may not be.
+    One in twilight never holds when the times moved, as its note gives the arrival."""
+    end = legs[-1].b
+    now = depart_row(depart, legs, depart, sun_times(end.lat, end.lon, day)[1])
+    was = {**PROPOSED, "bridges_low": []}
+    kinds = lambda r: {k for k, _ in departure_factors(r, False, night_ok)}
+    return kinds(now) == kinds(was) and not ("twilight" in kinds(now) and abs(now["minutes"] - was["minutes"]) >= 1)
+
+
+def safety_warning(r: dict, day: date, night_ok: bool = False) -> str | None:
+    """The warning for a proposed departure (its depart_row) that still meets safety factors; None when it meets none."""
+    fs = [(k, d) for k, d in departure_factors(r, False, night_ok) if FACTOR[k][0] == "safety"]
+    return f"{NO_SAFE_DEPARTURE.format(day=day)} the proposed {clock(r['depart'])} {factors_text(fs)}." if fs else None
+
+
+def final_warning(warn: str, legs: list[Leg], depart: datetime, day: date, night_ok: bool = False) -> str | None:
+    """The proposal's safety warning with the times of the finished plan, which can motor and narrow its lanes
+    where the comparison of departures did not; any other warning as it is."""
+    if not warn.startswith(NO_SAFE_DEPARTURE.format(day=day)):
+        return warn
+    end = legs[-1].b
+    return safety_warning(depart_row(depart, legs, depart, sun_times(end.lat, end.lon, day)[1]), day, night_ok)
+
+
+NO_SAFE_DEPARTURE = "No departure on {day:%a %d %b} avoids every safety factor:"
+
+
+def daylight_starts(wps, rows: list[dict], early: list[datetime], run, tried: dict, sset: datetime,
+                    motor_below=None, motor_speed=None) -> list[dict]:
+    """The rows to choose from when no departure at a full hour arrives before sunset: with them those at
+    sunrise and at first light (early) that arrive by the end of civil twilight, first light only when sunrise
+    does not arrive before sunset. When neither does under sail (motoring below AUTO_MOTOR_SOG), with the
+    least motoring that brings one of them in before sunset (sunset_motoring), or motoring wherever sailing is
+    slower: that threshold (DAYLIGHT_SOG) then holds for the whole plan, and every departure is timed again
+    with it, so they are compared alike. rows as they are when nothing arrives in the light."""
+    global DAYLIGHT_SOG
+
+    def take() -> list[dict]:
+        got = []
+        for d in early:
+            r = run(d)
+            if r and in_light(r):
+                got.append(r)
+                if r["arrive"] <= sset:
+                    break
+        return got
+    if got := take():
+        return rows + got
+    if MOTOR_SOG or boat_mod.current().power:       # the motoring asked for, or nothing but motoring
+        return rows
+    sog = 0.0
+    for d in early:
+        r = tried.get(d)
+        if not r or not possible(r):                # beyond the forecast, or ruled out whatever the speed
+            continue
+        m = sunset_motoring(wps, timed(wps, d, motor_below, motor_speed), d, motor_below, motor_speed)
+        if m and m.get("possible") is not False:
+            sog = m["sog"]
+            break
+        if m and (m["arrive"] - sset).total_seconds() / 60 <= r["twilight_min"]:
+            sog = SUNSET_SOG_MAX
+    if not sog:
+        return rows
+    kept, DAYLIGHT_SOG = dict(tried), sog
+    tried.clear()
+    again = [r for r in (run(r["depart"]) for r in rows) if r]
+    if got := take():
+        return again + got
+    DAYLIGHT_SOG = 0.0                              # to the minute it does not after all
+    tried.clear()
+    tried.update(kept)
+    return rows
 
 
 def gates_and_window(wps, legs, depart, window: bool, motor_below=None, motor_speed=None, depth: bool = True,
@@ -3325,17 +3506,24 @@ def make_plan(a: argparse.Namespace) -> None:
         progress.step(STEP_PROPOSE)
         water.prepare([(w.lat, w.lon) for w in wps])
         day = depart.astimezone(LOCAL_TZ).date()
-        wind_mod.DAYS = min(16, max(0, math.ceil((depart - now_utc()).total_seconds() / 86400)) + 6)
+        wind_mod.for_departure(depart)
         p_d, propose_note, propose_warn = propose_departure(wps, day, a.motor_below, a.motor_speed, a.night_ok)
         if p_d is not None:
             depart = p_d
             progress.tell(f"Best departure: {day_str(depart)}.")
     progress.step(STEP_TIME)
     started = now_utc()
-    # forecast days asked from Open-Meteo: to the departure and 6 days on (a long passage, the
-    # departure window, a night at anchor); up to 14 days count as one call per point, 16 as 1.14
-    wind_mod.DAYS = min(16, max(0, math.ceil((depart - started).total_seconds() / 86400)) + 6)
+    wind_mod.for_departure(depart)
     legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
+    if a.propose and propose_note and not a.no_depth and not proposal_holds(legs, depart, day, a.night_ok):
+        # proposed again with the stretches without room to tack that the depth check found (NO_ROOM), and timed again
+        p_d, propose_note, propose_warn = propose_departure(wps, day, a.motor_below, a.motor_speed, a.night_ok)
+        if p_d is not None:
+            if p_d != depart:
+                progress.tell(f"Best departure with the room to tack on the way: {day_str(p_d)}.")
+            depart = p_d
+            wind_mod.for_departure(depart)
+            legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
     if a.propose and propose_note and not a.no_depth:
         # the bridges and cables are known only now, from the depth check: a proposed departure with too
         # little room under one is proposed again with them weighed, and the passage timed again
@@ -3345,8 +3533,9 @@ def make_plan(a: argparse.Namespace) -> None:
             if p_d is not None and p_d != depart:
                 depart = p_d
                 progress.tell(f"Best departure with the bridges on the way: {day_str(depart)}.")
-                wind_mod.DAYS = min(16, max(0, math.ceil((depart - started).total_seconds() / 86400)) + 6)
+                wind_mod.for_departure(depart)
                 legs = plan(wps, depart, a.grid, not a.no_depth, a.motor_below, a.motor_speed)
+    propose_warn = propose_warn and final_warning(propose_warn, legs, depart, day, a.night_ok)
     set_trip(depart, legs[-1].end)
     progress.step(STEP_AROUND)
     # The steps below only read the timed legs and wait mostly on web services: run them at once.
@@ -3367,7 +3556,7 @@ def make_plan(a: argparse.Namespace) -> None:
         # the departure and destination marinas and those along the way
         f_mr = ex.submit(marinas_on_route, given, legs, a.marinas) if a.marinas > 0 else None
         # after sunset: how much motoring in light air would bring the boat in before it
-        f_sm = None if a.night_ok else ex.submit(sunset_motoring, wps, legs, depart, a.motor_below, a.motor_speed)
+        f_sm = None if a.night_ok or DAYLIGHT_SOG else ex.submit(sunset_motoring, wps, legs, depart, a.motor_below, a.motor_speed)
         # on the tack and gybe stretches: which side of the rhumb line has the better current
         f_cs = ex.submit(current_sides, legs, None if a.no_depth else a.grid)
         # Notices to Mariners on the track at passing time (on by default for now: the user watches how many come)
@@ -3447,7 +3636,7 @@ def make_plan(a: argparse.Namespace) -> None:
         print(text)
     else:
         progress.tell(text)
-    # when the forecasts used were fetched: the oldest answer, which a replan within 30 min reuses
+    # when the forecasts used were fetched: the oldest answer, which a replan soon after reuses
     retrieved = common.forecast_retrieved() or started
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, retrieved)
     data["marine_weather"] = marine

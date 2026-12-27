@@ -272,9 +272,9 @@ def map_winds(route: dict) -> list[dict]:
     for row, s in enumerate(_every(track, WIND_SPACING_NM)):
         for side in (-90, 90):
             pts.append((destination(s["lat"], s["lon"], (s["course"] + side) % 360, WIND_OFFSET_NM * M_PER_NM), s, row))
-    wind_mod.fetch([wind_mod._key(round(la / 0.02) * 0.02, round(lo / 0.02) * 0.02) for (la, lo), _, _ in pts])
+    wind_mod.fetch([wind_mod.grid(la, lo) for (la, lo), _, _ in pts])
     for (la, lo), s, row in pts:
-        w = wind_mod.wind_at(round(la / 0.02) * 0.02, round(lo / 0.02) * 0.02, _t(s["t"]))
+        w = wind_mod.wind_at(*wind_mod.grid(la, lo), _t(s["t"]))
         if w:
             winds.append({"lat": la, "lon": lo, "kn": round(w.speed_kn), "from": round(w.dir_from),
                           "gust": round(w.gust_kn) if w.gust_kn is not None else None,

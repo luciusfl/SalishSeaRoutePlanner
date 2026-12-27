@@ -142,7 +142,7 @@ def day_box(j: dict, n: int, next_depart: datetime | None = None) -> dict:
     end = legs[-1]["to"]
     sunset = sun_times(end["lat"], end["lon"], dep.date())[1].astimezone(LOCAL_TZ)   # the departure day's
     gap = (sunset - arr).total_seconds() / 3600
-    sun = f"Sunset {sunset:%H:%M} · " + (f"arrives {_hm(gap)} before it" if gap >= 0 else RED % f"arrives {_hm(-gap)} after it")
+    sun = f"Sunset {sunset:%H:%M} · " + ("arrives right at sunset" if 0 <= gap < 1 else f"arrives {_hm(gap)} before it" if gap >= 0 else RED % f"arrives {_hm(-gap)} after it")
     if (j.get("boat") or {}).get("type") != "powerboat":
         sun += f" · motors {motor:.1f} nm" if motor >= 0.1 else " · all under sail"
     box = {"title": f"Day {j.get('day') or n} · {dep:%a %d %b}",

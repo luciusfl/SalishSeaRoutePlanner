@@ -1211,7 +1211,7 @@ def assess(r: dict, arrive: datetime, hours: int = 12, park: dict | None = None)
     mooring buoys there (mooring_buoys.json), which lift each hour one step (with_buoy)."""
     from . import wind as wind_mod
     from .tides import tide_at
-    key = wind_mod._key(round(r["lat"] / 0.02) * 0.02, round(r["lon"] / 0.02) * 0.02)
+    key = wind_mod.grid(r["lat"], r["lon"])
     wind_mod.fetch([key])
     worst, rows = None, []
     t0 = arrive.replace(minute=0, second=0, microsecond=0)
@@ -1391,7 +1391,8 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
         arrive = t + timedelta(hours=off / speed_kn)
         return x, arrive, assess(r, arrive, hours, park_of.get(r["id"]))
 
-    with ThreadPoolExecutor(max_workers=2) as ex:     # each fetches wind: Open-Meteo limits bursts
+    _fetch_wind([r for _, _, _, r in found])
+    with ThreadPoolExecutor(max_workers=2) as ex:
         rated = list(ex.map(one, found))
     out = []
     for (i, off, t, r), arrive, a in rated:
@@ -1399,6 +1400,12 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
             continue
         out.append(_entry(r, off, t, arrive, a, park_of))
     return out
+
+
+def _fetch_wind(records: list[dict]) -> None:
+    """The wind at all these anchorages in as few requests as it takes, before each is rated (assess)."""
+    from . import wind as wind_mod
+    wind_mod.fetch([wind_mod.grid(r["lat"], r["lon"]) for r in records])
 
 
 def _records() -> tuple[list[dict], dict]:
@@ -1429,6 +1436,7 @@ def at_destination(lat: float, lon: float, arrive: datetime, hours: int = 12) ->
     a trip of several days (route.py --day, tools/multiday.py)."""
     records, park_of = _records()
     here = [r for r in records if distance_m(lat, lon, r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM]
+    _fetch_wind(here)
     order = {"great": 0, "good": 1, "acceptable": 2, "unknown": 3, "not advised": 4, "unusable": 5}
     out = [_entry(r, 0.0, arrive, arrive, assess(r, arrive, hours, park_of.get(r["id"])), park_of) for r in here]
     return sorted(out, key=lambda x: order.get(x["rating"], 9))

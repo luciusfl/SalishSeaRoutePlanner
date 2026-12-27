@@ -19,6 +19,7 @@ import zlib
 from dataclasses import dataclass
 from datetime import datetime
 
+from . import common
 from .common import (FORECAST_CACHE, utf8_console, distance_m, floor_hour, hours, local_str, now_utc,
                      parse_time, record_forecast_time, stale_used, UTC, M_PER_DEG_LAT, M_PER_NM, vec_dir)
 from .services import OPEN_METEO, WindUnavailable
@@ -29,9 +30,15 @@ MODEL_LABEL = {"ncep_hrrr_conus": "HRRR", "ncep_rrfs_conus": "RRFS", "gfs_global
 BATCH = 40  # points per request
 # Open-Meteo's allowance (datasources.md) is kept by common.http_bytes, counted in calls across runs
 # (services.OpenMeteo, which also handles a refusal); requests go one at a time.
-DAYS = 16                  # forecast days asked; route.py sets it from the departure (same for the whole run)
-# Every point's series is also kept KEEP_DAYS in a database in .cache/forecast/wind/ (local only), the newest of
-# each position; every save deletes the wind past its days, the background download shrinks the file weekly:
+DAYS = 16                  # forecast days asked; for_departure sets it (same for the whole run)
+# To spare the allowance (the user, 2026-12-27): every caller asks for points of one grid, as wide as the finest
+# models' (grid), and a point fetched by an earlier plan is taken from the store below while it is recent (REUSE_H).
+GRID_LAT, GRID_LON = 0.027, 0.04     # deg: 3 km either way at 48° N
+REUSE_H = 1.0                        # for_departure sets it: how old a kept series may be to be used as the forecast
+REUSE_SOON_H, REUSE_LATER_H = 1.0, 3.0     # departing within SOON_H, and later: the runs that reach further come every 6 h
+SOON_H = 18.0
+# Every point's series is kept KEEP_DAYS in a database in .cache/forecast/wind/ (local only), the newest of
+# each position, for later plans and for a server that is down; every save deletes the wind past its days, the background download shrinks the file weekly:
 # when Open-Meteo gives none (down, refusing, the allowance used up), each point takes the series kept
 # for the nearest point within NEAR_M, the newest such, and the plan warns that it is out of date.
 KEPT = FORECAST_CACHE / "wind"
@@ -60,15 +67,61 @@ def _key(lat: float, lon: float) -> tuple[float, float]:
     return round(lat, 3), round(lon, 3)
 
 
+def grid(lat: float, lon: float) -> tuple[float, float]:
+    """The point of the shared grid nearest to a position: route, map arrows and anchorages ask for these only."""
+    return _key(round(lat / GRID_LAT) * GRID_LAT, round(lon / GRID_LON) * GRID_LON)
+
+
+def for_departure(depart: datetime) -> None:
+    """Set what a plan asks: forecast days to the departure and 6 days on (a long passage, the departure
+    window, a night at anchor; up to 14 days count as one call per point, 16 as 1.14), and how old wind
+    fetched by an earlier plan may be."""
+    global DAYS, REUSE_H
+    ahead_h = (depart - now_utc()).total_seconds() / 3600
+    DAYS = min(16, max(0, math.ceil(ahead_h / 24)) + 6)
+    REUSE_H = REUSE_SOON_H if ahead_h <= SOON_H else REUSE_LATER_H
+
+
 def fetch(points: list[tuple[float, float]], days: int | None = None) -> None:
-    """Load hourly series for many points into the cache (one request per BATCH points, one at a time)."""
-    todo = [p for p in points if _key(*p) not in _cache]
+    """Load hourly series for many points into the cache: from the store what an earlier plan fetched in
+    the last REUSE_H, the rest from Open-Meteo (one request per BATCH points, one at a time)."""
+    todo = list({_key(*p): p for p in points if _key(*p) not in _cache}.values())     # each point once
+    if not todo:                                  # wind_at asks here for every step: the store is not opened then
+        return
     if OFF:                                       # no wind asked for: an empty series for every point
         for p in todo:
             _cache[_key(*p)] = {}
         return
+    todo = _reuse(todo, days or DAYS)
     for i in range(0, len(todo), BATCH):
         _fetch_chunk(todo[i:i + BATCH], days)
+
+
+def _wind_series(s: dict) -> dict[datetime, Wind]:
+    """A series as the store keeps it, as Wind by hour."""
+    return {(d := datetime.fromisoformat(t)): Wind(d, v[0], v[1], v[2], v[3]) for t, v in s.items()}
+
+
+def _reuse(todo: list[tuple[float, float]], days: int) -> list[tuple[float, float]]:
+    """Take from the store the points fetched in the last REUSE_H (with --fresh, since this run began) whose
+    series reaches far enough: a day short of what would be asked at most. Returns the points still to fetch."""
+    since = common._RUN_STARTED if common.FORECAST_FRESH else time.time() - REUSE_H * 3600
+    until = now_utc() + hours(24 * (days - 2))
+    left = []
+    try:
+        with _store() as con:
+            for p in todo:
+                row = con.execute("select fetched, series from wind where lat = ? and lon = ? and fetched >= ?",
+                                  (round(p[0], 4), round(p[1], 4), since)).fetchone()
+                s = _wind_series(json.loads(zlib.decompress(row[1]))) if row else {}
+                if s and max(s) >= until:
+                    _cache[_key(*p)] = s
+                    record_forecast_time(row[0])
+                else:
+                    left.append(p)
+    except (OSError, sqlite3.Error, zlib.error, ValueError):
+        return [p for p in todo if _key(*p) not in _cache]
+    return left
 
 
 def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> None:
@@ -86,6 +139,7 @@ def _fetch_chunk(chunk: list[tuple[float, float]], days: int | None = None) -> N
     except WindUnavailable as ex:
         _from_kept(chunk, ex)
         return
+    record_forecast_time(time.time())
     if isinstance(data, dict):
         data = [data]
     got = []
@@ -230,8 +284,7 @@ def _from_kept(chunk: list[tuple[float, float]], why: WindUnavailable) -> None:
             UNAVAILABLE = str(why)
             continue
         ft, s = hit
-        _cache[_key(*p)] = {datetime.fromisoformat(t): Wind(datetime.fromisoformat(t), v[0], v[1], v[2], v[3])
-                            for t, v in s.items()}
+        _cache[_key(*p)] = _wind_series(s)
         oldest = ft if oldest is None else min(oldest, ft)
         record_forecast_time(ft)
     if oldest is not None:

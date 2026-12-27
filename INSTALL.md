@@ -29,7 +29,7 @@ It installs Python and what the planner needs (it asks first; say yes), fetches 
 ## 5. The first plans take longer
 - After installing, the planner keeps downloading chart pictures in the background for a day or two. It steps aside whenever you ask for a plan. Until it's done, a plan through water it hasn't reached yet waits for its own charts.
 - The first plan in a new area also fetches that area's depths and tide predictions; later plans there reuse them.
-- Turning the computer off pauses the background download; your next plan starts it again where it stopped.
+- Turning the computer off pauses the background download; it goes on where it stopped when you next open the planner in Claude.
 
 ## Next
 See [README.md](README.md) to add your boat and make your first plan.

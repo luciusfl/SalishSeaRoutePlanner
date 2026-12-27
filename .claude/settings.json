@@ -2,5 +2,21 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
     "PYTHONUTF8": "1"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": ["run", "--directory", "${CLAUDE_PROJECT_DIR}", "-m", "tools.prime", "--resume"],
+            "async": true,
+            "timeout": 120
+          }
+        ]
+      }
+    ]
   }
 }

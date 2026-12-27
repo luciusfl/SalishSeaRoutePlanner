@@ -32,6 +32,7 @@ The numbered sections follow a plan from start to end: 1 in Routing, 2–5 in Ti
 | [design/AnchoragesAndMarinas.md](design/AnchoragesAndMarinas.md) | Anchorages for shelter, park buoys, marinas, the crawler |
 | [design/Caching.md](design/Caching.md) | Caches, chart updates, servers and request limits, data due when its server is down, priming |
 | [design/Performance.md](design/Performance.md) | What makes a plan fast on this computer |
+| [design/Security.md](design/Security.md) | What the planner may do on a computer, what it sends out, and the known risks |
 | [design/Limitations.md](design/Limitations.md) | Known limitations |
 | [design/Testing.md](design/Testing.md) | How to test, the checks of the single tools, what the samples do not cover, what is not tested yet, and the index of the results |
 | [design/tests/](design/tests/) | The test results, one file per topic above (tests/Routing.md …) |

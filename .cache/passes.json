@@ -156,6 +156,25 @@
    ]
   },
   {
+   "name": "Hood Canal Bridge",
+   "line": [
+    [
+     47.8558,
+     -122.627
+    ],
+    [
+     47.85904,
+     -122.623
+    ],
+    [
+     47.8622,
+     -122.619
+    ]
+   ],
+   "line_depth_ft": 20,
+   "line_source": "Set on the harbour chart (US5SEAJI, 2026-12-27): square through the middle of the 600 ft opening span (charted as a draw bridge, movable pontoons) and 500 yards out on either side, clear of the anchor cables' ends (Coast Pilot 8 ¶318); every leg checked by tools/depth.py."
+  },
+  {
    "name": "Port Washington Narrows",
    "gate": {
     "station": "PUG1510",

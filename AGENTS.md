@@ -22,6 +22,9 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 
 ## Working on the tools
 - The planner must work on Windows and on a Mac, without extra steps on either (the user, 2026-12-26): no path, font, program or command that only one of them has, unless the other has its own branch. A new package: `uv add NAME`, and it must be ready-made for both kinds of Mac (pyproject.toml, `required-environments`).
+- Sensitive data (the user, 2026-12-27): never put personal data, passwords, API keys or tokens in code, logs, documentation, commits, test data or requests to outside services; if you find some, stop and tell the user without repeating it.
+- Design.md and design/ also cover what the planner is permitted to do on a computer, and its known risks (design/Security.md).
+- Security (the user, 2026-12-27): ask only for the access each step needs. For a change that adds an outside service, a permission, a download or a command that runs by itself, list its weaknesses by severity, each with a fix. Say what was not verified, and never call the design "secure".
 - Reusable scripts are in tools/. Use them instead of writing new code, and improve them when they fall short. Put new reusable routines in tools/, one-off scripts in the session's scratch directory. Run from the project folder (`uv run -m tools.route --help`). Times without an offset are Pacific local time.
 - When a change alters behavior described here or in instructions/, update that text in the same change.
 - Before the first change to a tool in a session, read Design.md and every design file its table names for that tool (Limitations.md and Testing.md always, and the results files in design/tests/ of the same topics), and read them again after the conversation is summarized. Then search all of Design.md and design/ for every name and figure the change touches and update each place. Re-run the checks the design files list. Read datasources.md before changing anything that fetches data.
@@ -57,7 +60,7 @@ Every rule and exception: instructions/Planning.md.
 - Air draft: clearance at passage time = charted clearance + (reference high water − tide) − 6 ft must exceed the air draft (65 ft).
 - Anchorage depth: draft + anchorage margin (10 ft) at the day's lowest predicted low water.
 - Minus tides: report the actual depth on legs where the tide is more than 1.0 ft below datum; only such tides are shown in the notes and in red.
-- Warnings: route.py adds by itself the NWS advisories and warnings of every US marine zone the track crosses (while the boat is in it), the Environment Canada warnings and its own findings, and lists the forecast of each zone crossed (`--zone` adds one). `--warn` only for what it can't see. Never repeat a warning as a `--note`.
+- Warnings: route.py adds by itself the NWS advisories and warnings of every US marine zone the track crosses (while the boat is in it; a gale or storm warning on the whole day, up to the arrival), the Environment Canada warnings and its own findings, and lists the forecast of each zone crossed (`--zone` adds one). `--warn` only for what it can't see. Never repeat a warning as a `--note`.
 
 ## Report: the essentials
 Full text: instructions/Report.md.

@@ -274,7 +274,7 @@ def wind_limit():
         for speed in (None, 6.0):
             legs, st = run(2, speed=speed)
             first = next((s for s in st if s.sails == 1), None)
-            if first is None or not 47.768 < first.lat < 47.7705:
+            if first is None or not 47.774 < first.lat < 47.7775:     # the edge of the forecast point 47.763's square (wind.grid)
                 return "the spinnaker is not taken down at the gust"
             if any((s.mode, s.sails) != (("sail", 2) if s.t < first.t else ("gybe", 1)) for s in st):
                 out.append("not dead downwind with the spinnaker before, or not gybing without it to the end")
@@ -355,6 +355,7 @@ def departures():
         d = t0 + timedelta(hours=h)
         end = d + timedelta(hours=hours_)
         return {"depart": d, "arrive": end, "minutes": hours_ * 60, "after_sunset": max(0.0, (end - sset).total_seconds() / 60),
+                "twilight_min": 35.0,
                 "tws_max": tws, "gust": gust, "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": list(low),
                 "gale_warn": [], "planned": False, "motor_nm": 0}
     fast_gale, slow_calm, fast_low = row(0, 4, 36, 45), row(1, 5), row(2, 3, low=["A cable at 11:00 (-1.0 ft)"])
@@ -367,6 +368,11 @@ def departures():
         return f"reason given: {why}"
     if (why := route.proposed_why(slow_calm, [slow_calm, row(2, 5.5)], sset, False, False)) != "the fastest that arrives before sunset":
         return f"reason given: {why}"
+    windy_early, calm_late, gale_early = row(-1, 8.5, 23, 26), row(1, 8), row(-1, 8.2, 36, 45)   # 30 min, 2 h, 12 min after sunset
+    if route.rank_departures([windy_early, calm_late], True, light=True) is not windy_early:
+        return "gusts outweighed arriving by the end of twilight on a day too short"
+    if route.rank_departures([gale_early, calm_late], True, light=True) is not calm_late:
+        return "a gale did not outweigh arriving by the end of twilight"
     if route.rank_departures([fast_low], False) is not None:
         return "a departure that cannot pass a bridge was recommended"
 
@@ -385,7 +391,7 @@ def all_ruled_out():
     def row(d, ls, depart, sset, bridges=None):
         h = d.astimezone(LOCAL_TZ).hour
         m = took.get(h, 90)
-        return {"depart": d, "arrive": d + timedelta(minutes=m), "minutes": m, "after_sunset": 0.0, "tws_max": 10, "gust": 12,
+        return {"depart": d, "arrive": d + timedelta(minutes=m), "minutes": m, "after_sunset": 0.0, "twilight_min": 35.0, "tws_max": 10, "gust": 12,
                 "passes": [], "gates": [], "at_passes": gate(kns.get(h, 4.0)), "slack_miss": 0.0, "bridges_low": ["A cable (-1.0 ft)"],
                 "gale_warn": [], "planned": False, "motor_nm": 0}
     with _put(route, timed=lambda *a: [], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
@@ -394,6 +400,62 @@ def all_ruled_out():
         return f"{got.astimezone(LOCAL_TZ):%H:%M} proposed, not 09:00 (0.9 kn, faster than 10:00 with 0.2 kn)"
     if "another day" in warn:
         return warn
+
+
+@check("a day too short for full hours: sunrise and first light are tried, motored where that brings her in by the end of twilight, and proposed only then")
+def early_start():
+    from . import boat, route, wind
+    day = date(2026, 12, 30)
+    a = route.Waypoint(48.14, -123.40, "A")
+
+    def propose(nm):                             # due west, no wind, no current: 5 kn under sail, 6 under motor
+        wps = [a, route.Waypoint(48.14, -123.40 - nm / 60 / math.cos(math.radians(48.14)), "B")]
+        with _put(route, now_utc=lambda: datetime(2026, 12, 29, tzinfo=UTC), plan_currents=lambda q: [None] * len(q),
+                  critical_passes=lambda ls: [], official_gales=lambda ls: [], shallow_pass_check=lambda ls: [],
+                  narrow_pass_at=lambda *x: "", DAYLIGHT_SOG=0.0, _TIMED={}), _put(wind, OFF=True, _cache={}):
+            d, note, _ = route.propose_departure(wps, day)
+            win = route.departure_window(wps, route.timed(wps, d), d)
+            rec = next(r["depart"] for r in win["rows"] if r["recommended"]) if win else d
+            return f"{d.astimezone(LOCAL_TZ):%H:%M}", route.DAYLIGHT_SOG > 0, note, rec == d
+    # 8 h 26 min from sunrise (08:03) to sunset, twilight 34 min before and after
+    # in time from 09:00; at sunrise; in first light; in first light, in by twilight; motored from sunrise; motored
+    # from first light, in by twilight; too long for any of them
+    want = [(35, "09:00", False), (40, "08:04", False), (44, "07:28", False), (47, "07:28", False), (50, "08:04", True),
+            (54, "07:28", True), (62, "09:00", False)]
+    out, notes = [], []
+    for nm, _, _ in want:
+        at, motored, note, same = propose(nm)
+        if not same:
+            return f"{nm} nm: the window recommends another departure than the {at} proposed"
+        out.append((nm, at, motored))
+        notes.append(note)
+    return _differs(out, want) or next((n for n in notes[1:6] if "end of twilight" not in n and "before sunset;" not in n), None)
+
+
+@check("a Claude session opening starts the downloads again: a fill cut off first, else the background download; nothing before setup or after a stop on request")
+def session_start():
+    from . import prime
+
+    class Job:
+        def __init__(self, state, on=False):
+            self.st, self.on = {"state": state, "t": time.time()} if state else {}, on
+
+        def running(self):
+            return self.on
+
+        def state(self):
+            return self.st
+
+    def did(fill, back):
+        with _put(prime, FILL_JOB=fill, BACKGROUND_JOB=back, start_fill=lambda a: "fill", start_background=lambda: "download"):
+            return prime.resume_session()
+    done = Job("done")
+    got = [did(Job(None), Job(None)), did(Job("started"), Job(None)), did(Job("started", True), Job(None)),
+           did(done, Job(None)), did(done, Job(None, True)), did(done, Job("stopped"))]
+    if (bad := _differs(got, [None, "fill", None, "download", None, None])):
+        return bad
+    hooks = json.loads((common.PROJECT_DIR / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    return None if "--resume" in hooks[0]["hooks"][0]["args"] else "the project's Claude settings do not run --resume"
 
 
 @check("a June window lists every hourly departure that arrives before sunset (05:10 to 21:11)")
@@ -407,7 +469,7 @@ def long_day():
             self.start, self.end, self.steps, self.dist_nm = d, d + timedelta(hours=2), [], 12.0
 
     def row(d, ls, dep, sset, bridges=None):
-        return {"depart": d, "arrive": ls[-1].end, "minutes": 120, "after_sunset": 0.0, "wind": "10 kn", "tws_max": 10, "gust": 12,
+        return {"depart": d, "arrive": ls[-1].end, "minutes": 120, "after_sunset": 0.0, "twilight_min": 35.0, "wind": "10 kn", "tws_max": 10, "gust": 12,
                 "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": [], "gale_warn": [], "planned": d == depart,
                 "stalled": False, "motor_nm": 0}
     with _put(route, timed=lambda w, d, *a: [Leg(d)], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
@@ -483,6 +545,29 @@ def surveys():
             said.append(route.survey_warnings([leg]))
     if len(said[0]) != 1 or not said[0][0].startswith("Survey quality not stated") or said[1]:
         return f"without a grade: at 18 ft {said[0]}, at 30 ft {said[1]}"
+
+
+@check("the Hood Canal Bridge is passed at its opening span: the route goes through it, and a leg over the pontoons is warned of")
+def floating_bridge():
+    from types import SimpleNamespace as N
+    from . import depth, route
+
+    def crossed(*wps):
+        legs = []
+        for a, b in zip(wps, wps[1:]):
+            cs = [{**c, "lat": a.lat + c["frac"] * (b.lat - a.lat), "lon": a.lon + c["frac"] * (b.lon - a.lon)}
+                  for c in depth.check_leg(a.lat, a.lon, b.lat, b.lon).clearances]
+            legs.append(N(a=a, b=b, crossings=cs, steps=[N(lat=a.lat, lon=a.lon, t=datetime(2026, 12, 28, 21, tzinfo=UTC))]))
+        return route.bridge_table(legs)
+    wps = _find((47.7657, -122.7444, "South"), (47.9000, -122.6000, "North")).waypoints
+    rows = crossed(*wps)
+    if len(rows) != 1 or rows[0]["status"] == "NO PASSAGE" or "33 CFR 117.1045" not in (rows[0]["remark"] or ""):
+        return f"the route crosses at {[(r['name'], r['status'], r['lon']) for r in rows]}"
+    if abs(rows[0]["lon"] + 122.6230) > 0.0006:                          # about 45 m; the opening is 180 m wide
+        return f"crossed at {rows[0]['lon']:.4f}, not in the middle of the opening (-122.6230)"
+    over = crossed(N(lat=47.8580, lon=-122.6350, name="A"), N(lat=47.8680, lon=-122.6230, name="B"))
+    if len(over) != 1 or over[0]["status"] != "NO PASSAGE" or over[0]["remark"]:
+        return f"a leg over the pontoons: {[(r['name'], r['status'], r['remark']) for r in over]}"
 
 
 @check("a bridge or cable is crossed where the leg cuts it, not at the nearest point drawn on it")
@@ -692,6 +777,48 @@ def kept_wind():
         return out or _differs(before, None) or _differs(left, [47.0, 48.0, 48.05])
 
 
+@check("wind of an earlier plan is used again: recent, far enough ahead, and each point asked and looked up once; an old or short one, or --fresh, asks again")
+def reused_wind():
+    from . import wind
+    now, asked = common.now_utc(), []
+    hour = now.replace(minute=0, second=0, microsecond=0)
+
+    def answer(url, params):                      # 7 kn for as many days as asked, at every point
+        pts = params["latitude"].split(",")
+        asked.append(len(pts))
+        ts = [hour + timedelta(hours=h) for h in range(24 * params["forecast_days"])]
+        one = {"hourly": {"time": [f"{t:%Y-%m-%dT%H:%M}" for t in ts], **{f"{v}_gfs_global": [7.0] * len(ts) for v in
+                          ("wind_speed_10m", "wind_direction_10m", "wind_gusts_10m")}}}
+        return [one] * len(pts)
+
+    def run(depart_h, points, fresh=False):       # a plan of its own: what it asks
+        asked.clear()
+        with _put(wind, _cache={}, OFF=False, DAYS=16, REUSE_H=1.0), _put(common, FORECAST_FRESH=fresh, _RUN_STARTED=time.time() + 1), \
+                _put(wind.OPEN_METEO, forecast=answer):
+            wind.for_departure(now + timedelta(hours=depart_h))
+            wind.fetch([wind.grid(*p) for p in points])
+            opened = []
+            with _put(wind, _store=lambda: opened.append(1)):      # known points: no look into the store, at every step
+                wind.wind_at(*wind.grid(*points[0]), now)
+        return sum(asked) + 100 * len(opened)
+
+    def age(h):
+        with wind._store() as con:
+            con.execute("update wind set fetched = ?", (time.time() - h * 3600,))
+    a, near, b = (48.0, -123.0), (48.005, -123.005), (48.2, -123.0)
+    with tempfile.TemporaryDirectory() as d, _put(wind, KEPT=Path(d), _store_ready=None):
+        got = [run(30, [a, near, a, b])]          # two points of the grid
+        age(2)
+        got += [run(30, [a, b]), run(30, [a], fresh=True)]
+        age(2)
+        got += [run(6, [a])]                      # soon: 2 h is too old
+        age(3.5)
+        got += [run(30, [a])]
+        age(0.5)
+        got += [run(24 * 6, [a])]                 # six days off: the kept week is too short
+    return _differs(got, [2, 0, 1, 1, 1, 1])
+
+
 @check("wind against current: a warning where the seas are steep, the choppy stretches in one sentence of it and not in the notes; a note where it is only choppy")
 def wind_against_tide():
     from types import SimpleNamespace as NS
@@ -708,6 +835,63 @@ def wind_against_tide():
     return _differs([found((12, 1.2), (17, 2.0), (12, 3.1)), found((12, 1.2), (17, 2.0)), found((12, 1.2)), found((17, 2.0)), found((5, 2.0))],
                     [(1, 0, "against the current also T and T (current up to 3.1 kn)."), (1, 0, "against the current also T."),
                      (0, 1, ""), (1, 0, ""), (0, 0, "")])
+
+
+@check("a proposal is made again when the finished plan no longer fits it: past the end of twilight, or in it at another minute; not for a few minutes more by day or by night")
+def proposal_holds():
+    from . import route
+    day, t = date(2026, 12, 28), datetime(2026, 12, 28, 9, tzinfo=LOCAL_TZ)
+    row = {"tws_max": 10, "gust": 12, "passes": [], "slack_miss": 0.0, "gates": [], "bridges_low": [], "twilight_min": 35.0}
+    legs = [route.Leg.__new__(route.Leg)]
+    legs[0].b = route.Waypoint(48.117, -122.7512, "End")
+    late = lambda m: {**row, "after_sunset": max(0.0, m), "minutes": 480.0 + m}
+    out = []
+    for was, now in ((33, 38), (30, 33), (30, 30), (-60, -50), (300, 310)):
+        with _put(route, PROPOSED=late(was), depart_row=lambda *a: late(now)):
+            out.append(route.proposal_holds(legs, t, day))
+    return _differs(out, [False, False, True, True, True])
+
+
+@check("the warning on a proposed departure gives the finished plan's arrival, not the comparison's; none when the plan meets no factor")
+def final_warning():
+    from . import route
+    day, t = date(2026, 12, 28), lambda h, m=0: datetime(2026, 12, 28, h, m, tzinfo=LOCAL_TZ)
+    row = {"tws_max": 10, "gust": 12, "passes": [], "slack_miss": 0.0, "gates": [], "bridges_low": [], "twilight_min": 35.0}
+    legs = [route.Leg.__new__(route.Leg)]
+    legs[0].b = route.Waypoint(48.117, -122.7512, "End")
+    before = route.safety_warning({**row, "depart": t(9), "after_sunset": 530.0}, day)
+    out = []
+    for late, warn in ((481.0, before), (0.0, before), (481.0, "another")):
+        with _put(route, depart_row=lambda *a: {**row, "depart": t(9), "after_sunset": late}):
+            out.append(route.final_warning(warn, legs, t(9), day))
+    return _differs([out[0].split("(")[-1], out[1], out[2]], ["8 h 01 min after sunset).", None, "another"])
+
+
+@check("a gale warning of a zone crossed, over before the boat gets there or beginning after, is under Warnings and not in the Notes; one of the day before, or a small craft advisory then, is not")
+def gale_around():
+    from types import SimpleNamespace as NS
+    from . import route
+    t = lambda h: datetime(2026, 12, 28, h, tzinfo=LOCAL_TZ).astimezone(UTC)
+    legs = [NS(steps=[NS(t=t(16))], end=t(23))]
+    al = lambda event, a, z: {"event": event, "start": a, "end": z, "what": "gusts to 40 kt", "zones": ["PZZ134"]}
+
+    def warned(alert):
+        with _put(route, zone_spans=lambda ls: {"PZZ135": (t(16), t(20)), "PZZ134": (t(20), t(22))}, nws_alerts=lambda: [alert]):
+            w, _ = route.nws_advisories(legs)
+        return "none" if not w else "before" if "before you get there" in w[0] else "after" if "after you have passed" in w[0] else "met"
+    day = timedelta(days=1)
+    both = "For the Small Craft Advisory, southeast winds 15 to 25 kt. For the Gale Warning, southeast winds 20 to 30 kt with gusts to 40 kt."
+    if (bad := _differs([route._own_words(e, both) for e in ("Small Craft Advisory", "Gale Warning", "Storm Warning")],
+                        ["Southeast winds 15 to 25 kt.", "Southeast winds 20 to 30 kt with gusts to 40 kt.", both])):
+        return bad
+    got = [warned(al("Gale Warning", None, t(16))), warned(al("Gale Warning", None, t(21))), warned(al("Storm Warning", t(22), None)),
+           warned(al("Gale Warning", None, t(16) - day)), warned(al("Small Craft Advisory", None, t(16))), warned(al("Gale Watch", None, t(16)))]
+    if (bad := _differs(got, ["before", "met", "after", "none", "none", "none"])):
+        return bad
+    r = {"tws_max": 10, "gust": 12, "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": [], "after_sunset": 0.0, "twilight_min": 35.0,
+         "gale_warn": ["Gale Warning, Admiralty Inlet"], "depart": t(9)}
+    return _differs([route._met([r], False, False), route._met([{**r, "tws_max": 29, "gust": 45}], False, False)],
+                    ["a gale warning", "wind up to 29 kn, gusts up to 45 kn"])
 
 
 @check("steep seas on the chart: each warned stretch along the track with its bend, one label for stretches within 2 nm, none without a warning")

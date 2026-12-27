@@ -1075,8 +1075,9 @@ def low_crossings(grid, log=print):
     6 ft bridge margin (tides.BRIDGE_MARGIN_FT), the clearance route.py works out at mean lower low water,
     under the air draft (above the locks the lakes' level: clearance − 6 ft; a floating bridge: left open).
     Left open: a span that opens, or any crossing with a chart entry or pilot record within 300 m that
-    opens or floats (Hood Canal Bridge's draw span), and a pontoon bridge or cable with no clearance
-    charted; route.py's Bridge Height table and warnings deal with those. Closed whatever its clearance: a structure with no
+    opens, and a cable with no clearance charted; route.py's Bridge Height table and warnings deal with those.
+    A floating bridge (Hood Canal Bridge): its pontoons closed, as nothing passes under them; its opening span
+    open, and its fixed spans where the clearance less 3 ft is enough. Closed whatever its clearance: a structure with no
     way under it at all (bridges.json no_passage, matched by its chart name: the SR 520 floating bridge and
     its west approach, a gangway), and a fixed bridge or footbridge with no clearance on any scale and no
     pilot figure or opening span within 300 m (UNCHARTED_SHUT: roads and paths over creeks and lagoon
@@ -1103,7 +1104,10 @@ def low_crossings(grid, log=print):
         x0, y0, x1, y1 = f["bbox"]
         return x0 - pad * 1.5 <= lo <= x1 + pad * 1.5 and y0 - pad <= la <= y1 + pad
 
-    items = []                                     # (name, why closed, geometry)
+    floats = lambda r: r.get("reference") == "floating" or "pontoon" in (r.get("kind") or "")
+    afloat = [f for key, f, clr, cat in feats if key != "cable" and "pontoon" in cat and clr is None and f["kind"] in ("line", "polygon")]
+    fine = [f for f in afloat if f["scale"] == "enc_harbour"]
+    items, gaps = [], []                           # (name, why closed, geometry); the spans open through pontoons
     for key, f, clr, cat in feats:
         cy, cx = (f["bbox"][1] + f["bbox"][3]) / 2, (f["bbox"][0] + f["bbox"][2]) / 2
         name = f["raw"]["attributes"].get("OBJNAM")
@@ -1115,6 +1119,21 @@ def low_crossings(grid, log=print):
             items.append((shut["name"], f"no way under it: {shut['no_passage']}", _geojson(f), cy, cx))
             continue
         recs = [r for r in records if not r.get("no_passage") and any(near(f, la, lo) for la, lo in r["at"])] if key != "cable" else []
+        if any(g is f for g in afloat):            # pontoons, as the harbour chart draws them where it does
+            if f["scale"] == "enc_harbour" or not any(g["bbox"][0] <= f["bbox"][2] and g["bbox"][2] >= f["bbox"][0]
+                                                      and g["bbox"][1] <= f["bbox"][3] and g["bbox"][3] >= f["bbox"][1] for g in fine):
+                items.append((f"{name or 'a floating bridge'}, pontoons", "floating pontoons, no way under them", _geojson(f), cy, cx))
+            continue
+        if key != "cable" and f["scale"] == "enc_harbour" and f["kind"] == "polygon" and any(floats(r) for r in recs):
+            if _opens(cat):
+                gaps.append(_geojson(f))
+            elif clr is not None:                  # a fixed span of the floating bridge: the same at every tide
+                best = min([clr] + [r["closed_ft"] for r in recs if r.get("closed_ft") is not None]) - tides.SWELL_CHART_FT
+                if best > air:
+                    gaps.append(_geojson(f))
+                else:
+                    items.append((recs[0]["name"], f"{best:.0f} ft at every tide, under the air draft of {air:g} ft", _geojson(f), cy, cx))
+                continue
         if (clr is None and key != "cable" and f["kind"] in ("line", "polygon") and cat in UNCHARTED_SHUT
                 and not any(r.get("closed_ft") is not None or _opens(r.get("kind")) or r.get("reference") == "floating"
                             or "pontoon" in (r.get("kind") or "") for r in recs)
@@ -1156,7 +1175,10 @@ def low_crossings(grid, log=print):
         if not any(i[0] == label for i in items):
             log(f"{label}: {why}: closed")
         items.append((label, why, _geojson(f), cy, cx))
-    return _paint(grid, [i[2] for i in items], all_touched=True), items
+    mask = _paint(grid, [i[2] for i in items], all_touched=True)
+    if gaps:                                       # the cells of an open span stay open though a pontoon touches them
+        mask &= ~_paint(grid, gaps, all_touched=True)
+    return mask, items
 
 
 class NoRoute(LookupError):

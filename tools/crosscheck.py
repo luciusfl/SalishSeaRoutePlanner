@@ -185,7 +185,7 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
     for i, j in _runs(flags):
         part = [x for x in rows[i:j + 1] if x[1]]
         s0, s1 = part[0][0], part[-1][0]
-        model = "/".join(dict.fromkeys(s.wind_model for s, _ in part))
+        model = "/".join(dict.fromkeys(m for s, _ in part for m in s.wind_model.split("/")))
         label = model_label([s for s, _ in part])
         mg = [s.gust for s, _ in part]
         ng = [n[1] for _, n in part]
