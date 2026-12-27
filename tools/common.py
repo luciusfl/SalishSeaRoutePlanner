@@ -867,7 +867,7 @@ SOURCES = {
     "chs_stations.json": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region",
     "bluetopo_scheme.gpkg": "NOAA BlueTopo tile scheme (noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com)",
     "enc_clearances.json": "NOAA ENC Direct (gis.charttools.noaa.gov): bridges and overhead cables, all scales",
-    "enc_surveys.json": "NOAA ENC Direct (gis.charttools.noaa.gov): the waters graded poorly surveyed, harbour charts",
+    "enc_surveys.json": "NOAA ENC Direct (gis.charttools.noaa.gov): the waters graded poorly surveyed and those without a grade, harbour charts",
     "chs_clearances.json": "CHS ENC Maritime Chart Service (egisp.dfo-mpo.gc.ca): bridges, overhead cables and pipes of the Canadian charts",
     "enc_named_waters.json": "NOAA ENC Direct (gis.charttools.noaa.gov): named sea areas",
     "nws_zones.json": "NWS API (api.weather.gov/zones/marine): outlines of the US marine zones of the Salish Sea, thinned to 100 m",

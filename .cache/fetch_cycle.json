@@ -94,7 +94,7 @@
    "oldest": "2026-12-27T16:03:14+00:00",
    "newest": "2026-12-27T16:03:14+00:00",
    "refresh_days": 365,
-   "source": "NOAA ENC Direct (gis.charttools.noaa.gov): the waters graded poorly surveyed, harbour charts"
+   "source": "NOAA ENC Direct (gis.charttools.noaa.gov): the waters graded poorly surveyed and those without a grade, harbour charts"
   },
   "fonts/": {
    "oldest": "2026-12-25T02:04:02+00:00",
