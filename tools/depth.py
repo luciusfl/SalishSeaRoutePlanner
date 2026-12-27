@@ -510,45 +510,92 @@ def _in_salish_box(lat1, lon1, lat2, lon2) -> bool:
 
 # ---------------------------------------------------------------- how well the water was surveyed
 
-SURVEY_FILE = CACHE_DIR / "enc_surveys.json"         # in git: the poorly surveyed waters of the US harbour charts
+SURVEY_FILE = CACHE_DIR / "enc_surveys.json"         # in git: the poorly surveyed and the ungraded waters of the US harbour charts
 CHART_ERROR_FT = 4.0                                 # the chart's error in the boat's depth margin (design/Boat.md)
 GRADES = {4: "C", 5: "D", 6: "U"}                    # CATZOC, the ENC's zone of confidence (1 A1, 2 A2, 3 B: within CHART_ERROR_FT)
+UNGRADED = {"grade": 0, "from": "", "to": ""}        # US water without a grade on the harbour charts
+UNGRADED_CELL = (0.00075, 0.0005)                    # lon, lat: about 55 m
 _surveys: list[dict] | None = None
+_ungraded: tuple | None = None                       # (cells, west edge, north edge, cell size)
 
 
 def survey_error_ft(catzoc: int, depth_ft: float) -> float:
     """How far a charted depth may be off (S-57's zones of confidence, 95 %): C 2 m + 5 % of the depth. D is
-    "worse than C" and U not assessed, without a figure: taken as twice C."""
+    "worse than C" and U not assessed, without a figure: taken as twice C, as is water without a grade (0)."""
     e = 2 * FT_PER_M + 0.05 * depth_ft
     return e if catzoc == 4 else 2 * e
 
 
 def build_surveys() -> dict:
     """The waters graded C, D or U on the US harbour charts of the Salish Sea (Quality_of_Data_area: grade,
-    survey dates, outline thinned to about 20 m), written to SURVEY_FILE."""
+    survey dates, outline thinned to about 20 m), and the cells no graded area touches, written to SURVEY_FILE."""
     layers = cached_json("enc_layers/enc_harbour.json", f"{ENC}/enc_harbour/MapServer", {"f": "json"}, max_age_days=30)["layers"]
     lid = next(l["id"] for l in layers if l["name"].endswith("Quality_of_Data_area"))
-    feats = _region_features("enc_harbour", lid, "OBJECTID,CATZOC,SURSTA,SUREND", SALISH_BOX, where="CATZOC IN (4,5,6)",
+    feats = _region_features("enc_harbour", lid, "OBJECTID,CATZOC,SURSTA,SUREND", SALISH_BOX,
                              maxAllowableOffset=0.0002, geometryPrecision=5)
     if not feats:
         raise RuntimeError("no survey grades in the answer")
-    data = {"built": time.strftime("%Y-%m-%d"), "box": SALISH_BOX, "areas": [
+    feats = [f for f in feats if f["attributes"].get("CATZOC") in range(1, 7)]
+    data = {"built": time.strftime("%Y-%m-%d"), "box": SALISH_BOX, "ungraded": _ungraded_cells(feats), "areas": [
         {"grade": f["attributes"]["CATZOC"], "from": (f["attributes"].get("SURSTA") or "")[:4],
          "to": (f["attributes"].get("SUREND") or "")[:4], "rings": f["geometry"]["rings"]}
-        for f in feats if (f.get("geometry") or {}).get("rings")]}
+        for f in feats if f["attributes"]["CATZOC"] in GRADES and (f.get("geometry") or {}).get("rings")]}
     write_atomic(SURVEY_FILE, json.dumps(data, separators=(",", ":")))
     record_fetch(SURVEY_FILE, 365)
     return data
 
 
+def _ungraded_cells(feats: list[dict]) -> dict:
+    """The cells of SALISH_BOX that no graded area touches (land and Canadian water among them): one bit
+    a cell, compressed, as text."""
+    import base64
+    import zlib
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+    np, (dx, dy), b = _np(), UNGRADED_CELL, SALISH_BOX
+    rows, cols = round((b["ymax"] - b["ymin"]) / dy), round((b["xmax"] - b["xmin"]) / dx)
+    # ring by ring, even-odd: Esri's rings hold several outlines and their holes in no order
+    graded = np.zeros((rows, cols), bool)
+    at = from_origin(b["xmin"], b["ymax"], dx, dy)
+    for f in feats:
+        rings = [r for r in (f.get("geometry") or {}).get("rings") or [] if len(r) >= 4]
+        if not rings:
+            continue
+        xy = np.array([p for r in rings for p in r], dtype=float)
+        c0, c1 = (int(np.clip((x - b["xmin"]) / dx + k, 0, cols)) for x, k in ((xy[:, 0].min(), -1), (xy[:, 0].max(), 2)))
+        r0, r1 = (int(np.clip((b["ymax"] - y) / dy + k, 0, rows)) for y, k in ((xy[:, 1].max(), -1), (xy[:, 1].min(), 2)))
+        if r1 <= r0 or c1 <= c0:
+            continue
+        shape, here = (r1 - r0, c1 - c0), at * at.translation(c0, r0)
+        inside = np.zeros(shape, bool)
+        for r in rings:
+            inside ^= rasterize([{"type": "Polygon", "coordinates": [r]}], out_shape=shape, transform=here).astype(bool)
+        edge = rasterize([{"type": "MultiLineString", "coordinates": rings}], out_shape=shape, transform=here, all_touched=True)
+        graded[r0:r1, c0:c1] |= inside | edge.astype(bool)
+    return {"cell": [dx, dy], "rows": rows, "cols": cols,
+            "bits": base64.b64encode(zlib.compress(np.packbits(~graded).tobytes(), 9)).decode()}
+
+
+def _load_ungraded(data: dict) -> tuple | None:
+    import base64
+    import zlib
+    u, np = data.get("ungraded"), _np()
+    if not u:                                        # a file of before
+        return None
+    bits = np.frombuffer(zlib.decompress(base64.b64decode(u["bits"])), np.uint8)
+    cells = np.unpackbits(bits, count=u["rows"] * u["cols"]).reshape(u["rows"], u["cols"]).astype(bool)
+    return cells, data["box"]["xmin"], data["box"]["ymax"], u["cell"]
+
+
 def poor_surveys(points: list[tuple[float, float]]) -> list[dict | None]:
-    """For each point the area of SURVEY_FILE it lies in (the worst grade where charts overlap), else None.
+    """For each point the area of SURVEY_FILE it lies in (the worst grade where charts overlap), UNGRADED on
+    the US side where no graded area reaches, else None. Land is not told apart: points on water are asked.
     The file is fetched again by the background download when due; here only when it is not there."""
-    global _surveys
+    global _surveys, _ungraded
     np = _np()
     if _surveys is None:
         data = json.loads(SURVEY_FILE.read_text(encoding="utf-8")) if SURVEY_FILE.exists() else build_surveys()
-        _surveys = data["areas"]
+        _surveys, _ungraded = data["areas"], _load_ungraded(data)
         for a in _surveys:
             xy = np.array([p for ring in a["rings"] for p in ring], dtype=float)
             a["bbox"] = (*xy.min(axis=0), *xy.max(axis=0))
@@ -562,6 +609,14 @@ def poor_surveys(points: list[tuple[float, float]]) -> list[dict | None]:
             for i in near[points_in_rings(la[near], lo[near], a["rings"])]:
                 if out[i] is None or a["grade"] > out[i]["grade"]:
                     out[i] = a
+    if _ungraded and len(points):
+        from .ecmarine import canadian
+        cells, west, north, (dx, dy) = _ungraded
+        r, c = np.floor((north - la) / dy).astype(int), np.floor((lo - west) / dx).astype(int)
+        ok = (r >= 0) & (r < cells.shape[0]) & (c >= 0) & (c < cells.shape[1])
+        for i in np.flatnonzero(ok)[cells[r[ok], c[ok]]]:
+            if out[i] is None and not canadian(la[i], lo[i]):
+                out[i] = UNGRADED
     return out
 
 

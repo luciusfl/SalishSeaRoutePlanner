@@ -1946,10 +1946,11 @@ KEEL_MIN_FT = 4.0      # less water than this under the keel anywhere on the rou
 def survey_warnings(legs) -> list[str]:
     """Where the route crosses shallow water the US chart grades poorly surveyed (the user, 2026-12-26; zone of
     confidence C, D or not assessed: depth.poor_surveys): where the charted depth less that grade's error leaves
-    less than the minimum depth does with the 4 ft of a good survey. One warning per stretch of legs in a row."""
+    less than the minimum depth does with the 4 ft of a good survey. A milder one where the chart gives no grade
+    (the user, 2026-12-27). One warning per stretch of legs in a row, the graded and the ungraded apart."""
     b = boat_mod.current()
     keep = b.min_depth_ft - depth_mod.CHART_ERROR_FT
-    hits = []                                        # (leg number, depth charted ft, area, point)
+    hits, bare = [], []                              # graded, without a grade: (leg number, depth charted ft, area, point)
     pts, of = [], []
     for i, l in enumerate(legs):
         if l.depth:                                  # not with --no-depth
@@ -1965,9 +1966,9 @@ def survey_warnings(legs) -> list[str]:
         return []
     for (i, p, a), d in zip(poor, depths):
         if d is not None and d - depth_mod.survey_error_ft(a["grade"], d) < keep:
-            hits.append((i, d, a, p))
-    out, run = [], []
-    for h in hits + [(len(legs) + 9, 0, None, None)]:
+            (hits if a["grade"] else bare).append((i, d, a, p))
+    out, run, end = [], [], (len(legs) + 9, 0, None, None)
+    for h in hits + [end]:
         if run and h[0] > run[-1][0] + 1:
             first, last = legs[run[0][0]], legs[run[-1][0]]
             worst = max(run, key=lambda x: (x[2]["grade"], -x[1]))
@@ -1979,6 +1980,15 @@ def survey_warnings(legs) -> list[str]:
             out.append(f"Poorly surveyed shallow water, {first.a.name or 'start'} → {last.b.name or 'end'}: "
                        f"{f'surveyed {when}' if when else 'no survey date'}, {how} (grade {depth_mod.GRADES[worst[2]['grade']]}, "
                        f"[here]({position_link(*worst[3], 'Poorly surveyed')})).")
+            run = []
+        run.append(h)
+    run = []
+    for h in bare + [end]:
+        if run and h[0] > run[-1][0] + 1:
+            first, last = legs[run[0][0]], legs[run[-1][0]]
+            least = min(run, key=lambda x: x[1])
+            out.append(f"Survey quality not stated on the chart for shallow water, {first.a.name or 'start'} → {last.b.name or 'end'}: "
+                       f"allow extra depth ([here]({position_link(*least[3], 'Survey quality not stated')})).")
             run = []
         run.append(h)
     return out

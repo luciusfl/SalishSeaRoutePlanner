@@ -459,7 +459,7 @@ def minimum_depth():
         return f"cells {list(cls)} (want {want}), hazards {list(haz)}"
 
 
-@check("poorly surveyed shallow water is named: Skagit Bay is grade C on the chart, off Shilshole is not; 18 ft warns, 30 ft does not")
+@check("poorly surveyed shallow water is named: Skagit Bay is grade C on the chart, off Shilshole is not; 18 ft warns, 30 ft does not; water without a grade (Case Inlet) gets the milder warning, Canadian water none")
 def surveys():
     from types import SimpleNamespace as N
     from . import depth, pathfinder, route
@@ -473,6 +473,16 @@ def surveys():
             said.append(route.survey_warnings([leg]))
     if len(said[0]) != 1 or "off by 7 ft and shoals 0.3 nm out of place (grade C" not in said[0][0] or said[1]:
         return f"at 18 ft {said[0]}, at 30 ft {said[1]}"
+    case, discovery, budd, georgia = depth.poor_surveys([(47.33, -122.80), (48.05, -122.88), (47.10, -122.91), (49.05, -123.40)])
+    if case is not depth.UNGRADED or discovery is not depth.UNGRADED or budd or georgia:
+        return f"without a grade: Case Inlet {case}, Discovery Bay {discovery} (want both), Budd Inlet {budd}, Strait of Georgia {georgia} (want none)"
+    leg = N(a=N(lat=47.33, lon=-122.80, name="A"), b=N(lat=47.331, lon=-122.80, name="B"), depth={"status": "PASS"}, steps=[])
+    said = []
+    for charted in (18.0, 30.0):
+        with _put(pathfinder, charted_depths_ft=lambda pts, d=charted: [d] * len(pts)):
+            said.append(route.survey_warnings([leg]))
+    if len(said[0]) != 1 or not said[0][0].startswith("Survey quality not stated") or said[1]:
+        return f"without a grade: at 18 ft {said[0]}, at 30 ft {said[1]}"
 
 
 @check("a bridge or cable is crossed where the leg cuts it, not at the nearest point drawn on it")
