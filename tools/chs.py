@@ -711,6 +711,18 @@ NONNA_DIR = CACHE_DIR / "enc" / "nonna"   # local only, like the chart answers
 NONNA_MAX_AGE_DAYS = 180         # surveys are added a few times a year
 NONNA_EMPTY_DAYS = 7             # a square the service answered without a grid: asked again after a week
 _nonna_mem: dict[tuple[int, int], tuple | None] = {}
+NONNA_READ = {"any": False}      # whether this run read a NONNA depth (nonna_depths): the plan then carries NONNA_NOTICE
+# The notice clause 7 of the CHS NONNA licence asks for on a product made from the data, word for word;
+# only the maker's name is ours: the planner's, never the user's.
+NONNA_NOTICE = (
+    "This product was made by the Salish Sea Route Planner and contains intellectual property of the Canadian "
+    "Hydrographic Service (CHS) of the Department of Fisheries and Oceans. This product does not meet the requirements "
+    "of the Navigation Safety Regulations, 2020 under the Canada Shipping Act, 2001. Charts and publications issued by "
+    "or on the authority of CHS must be used to meet the requirements of those regulations. The copyright in the data "
+    "are and remain the property of His Majesty the King in Right of Canada and shall not be sold, licensed, leased, "
+    "assigned or given to a third party. The incorporation of CHS data in this product does not constitute an "
+    "endorsement or an approval of this product by the Canadian Hydrographic Service, the Department of Fisheries and "
+    "Oceans or His Majesty the King in Right of Canada.")
 _nonna_locks: dict[tuple[int, int], threading.Lock] = {}
 _nonna_lock = threading.Lock()
 
@@ -886,6 +898,7 @@ def nonna_depths(pts: list[tuple[float, float]], radius_m: float = 0) -> list[fl
                 best = v if best is None else max(best, v)
         if best is not None:
             out[k] = -best
+            NONNA_READ["any"] = True
     return out
 
 

@@ -447,6 +447,11 @@ def write_pdf(page: str, pdf_file: str | Path) -> Path:
     out = keep_headings(flow(body, aw, accent[1] if accent else INK), aw)
     while out and isinstance(out[-1], Spacer):     # a gap after the last line would start an empty page when the page is full
         out.pop()
+    for i in range(len(out) - 1, 0, -1):           # nor may one before a page break (the map after a full page 1)
+        if isinstance(out[i], PageBreak):
+            while i and isinstance(out[i - 1], Spacer):
+                i -= 1
+                del out[i]
     doc.build(out)
     write_atomic(pdf_file, buf.getvalue())
     return Path(pdf_file).resolve()

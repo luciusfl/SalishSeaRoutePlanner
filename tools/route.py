@@ -1266,6 +1266,17 @@ def pass_warnings(gates: list[dict] | None, legs) -> list[str]:
     return out
 
 
+def uses_nonna(legs) -> bool:
+    """Whether the plan rests on NONNA, the CHS depth grid, and so carries its licence's notice
+    (chs.NONNA_NOTICE): a depth of it was read in this run, or the track goes through a pass whose
+    record in .cache/passes.json names it as a source of its depth."""
+    from . import chs
+    if chs.NONNA_READ["any"]:
+        return True
+    return any(s.in_pass == p["name"] or _near_area(s.lat, s.lon, p.get("areas") or [], PASS_NEAR_M)
+               for p in pass_records() if "NONNA" in p.get("source", "") for l in legs for s in l.steps)
+
+
 _pass_tides: dict = {}        # (pass, day) -> [(time, tide ft)] every 10 min: shared by the plan and its departure window
 
 
@@ -3632,6 +3643,10 @@ def make_plan(a: argparse.Namespace) -> None:
     ntm = f_nm.result() if f_nm else None
     text = report(wps, legs, depart, a.night_ok, warns, notes, anchor, marine, bridges, gates, win, mar,
                   show_legs=a.legs, assum=assum if a.assumptions else None, ntm=ntm, prompt=a.prompt)
+    nonna = uses_nonna(legs)
+    if nonna:                                  # the notice the licence of the CHS depth grid asks for
+        from .chs import NONNA_NOTICE
+        text += "\n\n" + NONNA_NOTICE
     if a.pdf or a.map or a.verbose:            # in the log; with no file asked for, the text is the plan
         print(text)
     else:
@@ -3650,6 +3665,7 @@ def make_plan(a: argparse.Namespace) -> None:
     data["pass_boxes"] = pass_boxes(legs, gates)   # on the map: when each pass can be taken that day
     if ntm and (ntm["lines"] or ntm["failed"]):
         data["notices"] = ntm
+    data["nonna"] = nonna                       # the page and the PDF then carry chs.NONNA_NOTICE
     data["window"] = window_json(win)
     if bridges is not None:
         data["bridges"] = bridges_json(bridges)

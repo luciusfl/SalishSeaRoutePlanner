@@ -638,6 +638,9 @@ def pdf_whole():
                 f = pdf.write_pdf(f"<html><body><h2 style='margin-top:{gap}px'>T</h2>" + "<p class='note'>line</p>" * n + "</body></html>", Path(d) / "full.pdf")
                 if not all(p.extract_text().strip() for p in PdfReader(f).pages):
                     return f"an empty page after {n} lines"
+                f = pdf.write_pdf(f"<html><body><h2 style='margin-top:{gap}px'>T</h2>" + "<p class='note'>line</p>" * n + f"<figure>{img}</figure></body></html>", Path(d) / "map.pdf")
+                if not all(p.extract_text().strip() or len(p.images) for p in PdfReader(f).pages):
+                    return f"an empty page between {n} lines and the map"
 
 
 @check("secure connections work where Python finds no root certificates (python.org's Python on a Mac)")
@@ -922,6 +925,29 @@ def summary_warning():
     zone = "NWS Gale Watch, East Entrance U.S. Waters Strait of Juan de Fuca (PZZ132), Sun 10:00 to Mon 13:00: south winds 15 to 25 kt."
     got = multiday.warnings({"warnings": [zone + " For the Gale Watch, southeast winds.", "Gusts of 25 kn or more. Reef."]})
     return _differs([re.sub("<[^>]+>", "", g) for g in got], [zone, "Gusts of 25 kn or more."])
+
+
+@check("a plan that uses NONNA, the CHS depth grid, carries its licence's notice: a depth read, or a pass whose depth rests on it; no other plan does")
+def nonna_notice():
+    from types import SimpleNamespace as NS
+    import numpy as np
+    from . import chs, map as map_mod, route
+    leg = lambda name="": [NS(steps=[NS(lat=47.75, lon=-122.45, in_pass=name)])]
+    key, was, mem = chs.nonna_square_of(49.0, -123.6), dict(chs.NONNA_READ), dict(chs._nonna_mem)
+    try:
+        chs.NONNA_READ["any"] = False
+        got = [route.uses_nonna(leg()), route.uses_nonna(leg("Deception Pass")), route.uses_nonna(leg("Whiterock Passage"))]
+        x0, y1 = key[0] * chs.NONNA_SQUARE_M, (key[1] + 1) * chs.NONNA_SQUARE_M
+        for elev in (np.nan, -8.0):                    # no value there, then 8 m
+            chs._nonna_set(key, np.full((214, 214), elev, np.float32), (chs.NONNA_SQUARE_M / 214, 0, x0, 0, -chs.NONNA_SQUARE_M / 214, y1))
+            chs.nonna_depths([(49.0, -123.6)])
+            got.append(route.uses_nonna(leg()))
+    finally:
+        chs.NONNA_READ.update(was)
+        chs._nonna_mem.clear()
+        chs._nonna_mem.update(mem)
+    page = [chs.NONNA_NOTICE in map_mod.nonna_html(r) for r in ({"nonna": True}, {"nonna": False}, {})]
+    return _differs((got, page), ([False, False, True, False, True], [True, False, False]))
 
 
 @check("a plan's files compared with their usual sizes: BIGGER over a quarter and 100 KB larger, a file the run did not write left out")

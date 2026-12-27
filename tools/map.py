@@ -791,6 +791,13 @@ def _cover(img, box) -> float:
     return (land - 2 * track) / max(n, 1)
 
 
+def nonna_html(route: dict) -> str:
+    """The notice the licence of the CHS depth grid (NONNA) asks for, last in the header, on a plan that
+    uses it (route.uses_nonna, kept in the track as "nonna"); else ""."""
+    from .chs import NONNA_NOTICE
+    return f'<section class="notes"><p class="src" style="font-size:13px">{_e(NONNA_NOTICE)}</p></section>' if route.get("nonna") else ""
+
+
 def chart_label() -> str:
     """The charts' source, units and caution, as the interactive map and every chart picture show it
     in the bottom right corner (the user, 2026-12-24: no "Chart:" before it)."""
@@ -1413,6 +1420,7 @@ a{{color:inherit}}
 {marine_html}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
 {ntm_html}
+{nonna_html(route)}
 </header>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}
