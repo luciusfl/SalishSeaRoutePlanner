@@ -53,6 +53,7 @@ def model_label(steps) -> str:
 
 SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 _nws: dict[tuple[float, float], dict[datetime, tuple]] = {}
+STEEP: list[dict] = []       # the stretches of the last wind_against_current warnings, for the chart: {from, to (ISO), text}
 NWS_SHARE_M = 2000           # hourly positions this close share one NWS point forecast
 
 
@@ -236,6 +237,7 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
                  f" ({model}, which the ETA uses, has {_rng([s.tws for s in part], ' kn')})")
         return f"{wind} ({' and '.join(srcs)}){other}"
     warns, notes, also = [], [], []            # also: (times, strongest current) of the choppy stretches
+    STEEP.clear()
     steep_cur = 0.0                            # the strongest current of the stretches warned of
     strong = [against(s, n, SEA_WIND_KN, SEA_CUR_KN) for s, n in zip(steps, nws)]
     for i, j in _runs([h is not None for h in strong]):
@@ -247,6 +249,7 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
                      f"{text(part, strong[i:j + 1])} over "
                      f"{_rng([s.cur_speed for s in part], ' kn', 1)} toward {_dirs(s.cur_set for s in part)}: "
                      f"steep, short seas, worse than the wind alone suggests.")
+        STEEP.append({"from": part[0].t.isoformat(), "to": part[-1].t.isoformat(), "text": warns[-1]})
     mild = [None if f else against(s, n, SEA_WIND_NOTE, SEA_CUR_NOTE) for s, n, f in zip(steps, nws, strong)]
     for i, j in _runs([h is not None for h in mild]):
         part = steps[i:j + 1]

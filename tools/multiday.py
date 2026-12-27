@@ -124,7 +124,7 @@ def warnings(j: dict) -> list[str]:
     for w in j.get("warnings") or []:
         w = str(w.get("text") if isinstance(w, dict) else w)
         first = w.strip()
-        for m in re.finditer(r"(?<=[.!?”])\s+(?=[A-Z“])", first):   # the first sentence end outside a quote
+        for m in re.finditer(r"(?<=[.!?”])(?<!\bU\.S\.)\s+(?=[A-Z“])", first):   # the first sentence end outside a quote, not "U.S." in a zone's name
             if first.count("“", 0, m.start()) == first.count("”", 0, m.start()):
                 first = first[:m.start()]
                 break
@@ -251,7 +251,11 @@ def build(day_json: list[Path], pdf: Path | None = None, map_dir: Path | None = 
             starts.append(p)
             p += len(PdfReader(f).pages)
         with tempfile.TemporaryDirectory() as tmp:
-            summ = write_pdf(page(days, plans, title, notes, "pdf", day_html, starts), Path(tmp) / "summary.pdf")
+            summary = lambda: write_pdf(page(days, plans, title, notes, "pdf", day_html, starts), Path(tmp) / "summary.pdf")
+            summ = summary()
+            if (more := len(PdfReader(summ).pages) - 1):      # a long summary: the days start that much later
+                starts = [s + more for s in starts]
+                summ = summary()
             w = PdfWriter()
             for f in [summ] + pdfs:
                 for pg in PdfReader(f).pages:

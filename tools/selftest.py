@@ -506,7 +506,7 @@ def pass_wording():
     return None if "within 50 m" in s and "grid minimum" not in s else s
 
 
-@check("the PDF has every word and link of its page, whole times, long tables, and cells and pictures taller than a page")
+@check("the PDF has every word and link of its page, whole times, long tables, cells and pictures taller than a page, and no empty page at the end")
 def pdf_whole():
     import base64
     from PIL import Image
@@ -538,6 +538,11 @@ def pdf_whole():
             text = "\n".join(p.extract_text() for p in PdfReader(f).pages)
             if name == "plan" and (n := len(re.findall(r"1\d:25–1\d:39", text))) != 60:
                 return f"{60 - n} of 60 times broken over two lines"
+        for gap in range(0, 28, 3):            # a page just full, to within 3 px, must not start an empty one
+            for n in range(38, 41):
+                f = pdf.write_pdf(f"<html><body><h2 style='margin-top:{gap}px'>T</h2>" + "<p class='note'>line</p>" * n + "</body></html>", Path(d) / "full.pdf")
+                if not all(p.extract_text().strip() for p in PdfReader(f).pages):
+                    return f"an empty page after {n} lines"
 
 
 @check("secure connections work where Python finds no root certificates (python.org's Python on a Mac)")
@@ -693,6 +698,36 @@ def wind_against_tide():
     return _differs([found((12, 1.2), (17, 2.0), (12, 3.1)), found((12, 1.2), (17, 2.0)), found((12, 1.2)), found((17, 2.0)), found((5, 2.0))],
                     [(1, 0, "against the current also T and T (current up to 3.1 kn)."), (1, 0, "against the current also T."),
                      (0, 1, ""), (1, 0, ""), (0, 0, "")])
+
+
+@check("steep seas on the chart: each warned stretch along the track with its bend, one label for stretches within 2 nm, none without a warning")
+def steep_on_chart():
+    from . import map as map_mod
+    t0 = datetime(2026, 6, 1, 18, tzinfo=UTC)
+    at = lambda i: (t0 + timedelta(minutes=i)).isoformat()
+    legs = [{"from": {"lat": 48.0, "lon": -123.0}, "course": 0,     # 5 nm north, then 5 nm east, a step each 0.1 nm and minute
+             "steps": [{"t": at(i), "lat": 48.0 + (i + 0.5) / 600, "lon": -123.0, "dist_nm": 0.1} for i in range(50)]},
+            {"from": {"lat": 48.0 + 5 / 60, "lon": -123.0}, "course": 90,
+             "steps": [{"t": at(50 + i), "lat": 48.0 + 5 / 60, "lon": -123.0 + (i + 0.5) / 400, "dist_nm": 0.1} for i in range(50)]}]
+    w = lambda a, b: {"from": at(a), "to": at(b), "text": f"W{a}. Choppy against the current also T."}
+    def got(*seas):
+        r = {"legs": legs, "steep_seas": list(seas)}
+        out, labels = map_mod.sea_stretches(r, map_mod._track(r))
+        return [len(s["pts"]) for s in out], [x["tip"] for x in labels]
+    corner = [48.0 + 5 / 60, -123.0]
+    r = {"legs": legs, "steep_seas": [w(45, 54)]}
+    if corner not in map_mod.sea_stretches(r, map_mod._track(r))[0][0]["pts"]:
+        return "the bend is cut off"
+    return _differs([got(w(0, 9), w(20, 24), w(80, 89)), got(w(45, 54)), got()],
+                    [([10, 5, 10], ["W0. W20.", "W80."]), ([11], ["W45."]), ([], [])])
+
+
+@check("a warning on a trip's summary page: its first sentence, not cut at the U.S. of a marine zone's name")
+def summary_warning():
+    from . import multiday
+    zone = "NWS Gale Watch, East Entrance U.S. Waters Strait of Juan de Fuca (PZZ132), Sun 10:00 to Mon 13:00: south winds 15 to 25 kt."
+    got = multiday.warnings({"warnings": [zone + " For the Gale Watch, southeast winds.", "Gusts of 25 kn or more. Reef."]})
+    return _differs([re.sub("<[^>]+>", "", g) for g in got], [zone, "Gusts of 25 kn or more."])
 
 
 @check("a plan's files compared with their usual sizes: BIGGER over a quarter and 100 KB larger, a file the run did not write left out")

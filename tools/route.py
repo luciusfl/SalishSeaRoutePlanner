@@ -3441,6 +3441,7 @@ def make_plan(a: argparse.Namespace) -> None:
     retrieved = common.forecast_retrieved() or started
     data = track_json(legs, depart, a.night_ok, warns, notes, anchor, retrieved)
     data["marine_weather"] = marine
+    data["steep_seas"] = list(crosscheck.STEEP) if f_cc else []   # marked on the chart
     data["prompt"] = a.prompt                   # the request the plan was made for, in the header
     data["day"] = a.day                         # the day of a trip of several days, after the title
     data["show_legs"] = a.legs                  # the Leg Details table on the map page and PDF too

@@ -444,7 +444,10 @@ def write_pdf(page: str, pdf_file: str | Path) -> Path:
     buf = BytesIO()
     doc = BaseDocTemplate(buf, pagesize=letter, title="".join(title.kids) if title else "", author="", lang="en")
     doc.addPageTemplates(PageTemplate(frames=[Frame(MARGIN_X, MARGIN_Y, aw, letter[1] - 2 * MARGIN_Y, 0, 0, 0, 0)]))
-    doc.build(keep_headings(flow(body, aw, accent[1] if accent else INK), aw))
+    out = keep_headings(flow(body, aw, accent[1] if accent else INK), aw)
+    while out and isinstance(out[-1], Spacer):     # a gap after the last line would start an empty page when the page is full
+        out.pop()
+    doc.build(out)
     write_atomic(pdf_file, buf.getvalue())
     return Path(pdf_file).resolve()
 

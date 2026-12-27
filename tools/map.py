@@ -80,6 +80,9 @@ ZZ_AMP_PX = 4                # tacking/gybing stretches: a zig-zag this far eith
 ZZ_HALF_PX = 6               # ...turning every this many px along it
 ZZ_LABEL_GAP_NM = 2.0        # ...and labelled "tacking"/"gybing" once within this distance
 PASS_BOX = "#a3330b"         # the box at a pass that can be taken only part of the day: dark orange red, apart from the track
+SEA = "#e06c00"              # a stretch of wind against current with steep seas: orange, apart from the red hour marks
+SEA_TEXT = "Wind/current"    # its label: the cause; no time, the hour marks show it (the user, 2026-12-26)
+SEA_LABEL_GAP_NM = 2.0       # stretches this close together share one label
 CUR = "#00695c"              # tidal current arrows: dark teal, apart from the blue track (6.6:1 on white)
 
 
@@ -280,6 +283,36 @@ def map_winds(route: dict) -> list[dict]:
     return winds
 
 
+def sea_stretches(route: dict, track: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(stretches, labels) of the wind against current warnings (route.py's steep_seas): each stretch's points
+    along the track, with the bends in it, and its warning; one label for stretches within SEA_LABEL_GAP_NM of
+    each other, at the middle of the longest."""
+    out, groups = [], []
+    for w in route.get("steep_seas") or []:
+        t0, t1 = _t(w["from"]), _t(w["to"])
+        part = [s for s in track if t0 <= _t(s["t"]) <= t1]
+        if not part:
+            continue
+        pts, last = [], part[0]["leg"]
+        for s in part:
+            if s["leg"] != last:               # the bend between two legs
+                a = route["legs"][s["leg"]]["from"]
+                pts.append([a["lat"], a["lon"]])
+                last = s["leg"]
+            pts.append([s["lat"], s["lon"]])
+        out.append({"pts": pts, "tip": w["text"].partition(" Choppy against")[0]})
+        s = {"start": part[0]["cum"], "end": part[-1]["cum"], "mid": part[len(part) // 2], "tip": out[-1]["tip"]}
+        if groups and s["start"] - groups[-1][-1]["end"] < SEA_LABEL_GAP_NM:
+            groups[-1].append(s)
+        else:
+            groups.append([s])
+    labels = []
+    for g in groups:
+        mid = max(g, key=lambda s: s["end"] - s["start"])["mid"]
+        labels.append({"lat": mid["lat"], "lon": mid["lon"], "text": SEA_TEXT, "tip": " ".join(s["tip"] for s in g)})
+    return out, labels
+
+
 def map_data(route: dict) -> dict:
     track = _track(route)
     legs = route["legs"]
@@ -379,6 +412,7 @@ def map_data(route: dict) -> dict:
             else:
                 last = t
     from .marinas import label_bearings          # the directions toward land, most land first
+    seas, sea_labels = sea_stretches(route, track)
     return {
         "waypoints": [{"lat": w["lat"], "lon": w["lon"], "name": w.get("name") or f"WP{i + 1}", "time": clock(_t(t)),
                        "label": shown[i], **({"bearings": label_bearings(w["lat"], w["lon"])} if shown[i] else {})}
@@ -386,6 +420,7 @@ def map_data(route: dict) -> dict:
         "route": [[w["lat"], w["lon"]] for w in wps],
         "track": track_pts, "zz": zz, "currents": currents, "winds": winds,
         "zz_labels": [{**z, "bearings": label_bearings(z["lat"], z["lon"])} for z in zz_labels],
+        "seas": seas, "sea_labels": [{**z, "bearings": label_bearings(z["lat"], z["lon"])} for z in sea_labels],
         "ticks": ticks, "box": box, "anchors": anchors,
         # the destination marina's VHF channel, in a small white box placed toward the land
         "vhf_label": _vhf_label(route, len(wps)),
@@ -584,6 +619,9 @@ def _chart_image(bbox_merc: tuple[float, float, float, float], w: int, h: int):
     return Image.open(io.BytesIO(png)).convert("RGB") if png else None
 
 
+SIGN_ROOM = " " * 5          # the room for the warning sign before its label's text
+
+
 def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) -> None:
     """Draw the plan onto a chart picture: xy(lat, lon) -> (x, y) in px. full=False (the overview)
     draws only the track and the start and end. Items outside the picture are left out, so a
@@ -637,6 +675,10 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
     small, wp_font = _font(15), _font(15, bold=False)
     track = _zz_track([xy(*p) for p in data["track"]], {z["i"] for z in data.get("zz", [])})
     d.line(track, fill="white", width=9, joint="curve")
+    # steep seas: an orange edge either side, over the halo (a zig-zag's halo would cut notches into it)
+    for color, wide in ((SEA, 17), ("white", 11)):
+        for z in data.get("seas", []):
+            d.line([xy(*p) for p in z["pts"]], fill=color, width=wide, joint="curve")
     d.line(track, fill=TRACK, width=4, joint="curve")
     wps = data["waypoints"]
     if not full:
@@ -667,6 +709,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
     # the pass boxes first (the largest, they need the most room), then the waypoint labels, then one
     # "tacking" / "gybing" per stretch, placed the same way; the boxes may go farther out to reach land
     items = [(b, "\n".join(b["lines"]), PASS_BOX, (1.2, 1.8, 2.6, 3.6, 5)) for b in data.get("pass_boxes", [])] + \
+            [(z, SIGN_ROOM + z["text"], SEA, (1, 1.6, 2.4)) for z in data.get("sea_labels", [])] + \
             [(w, f"{w['name']} · {w['time']}", TRACK, (1, 1.6, 2.4)) for w in wps if w.get("label", True)] + \
             [(z, z["text"], TRACK, (1, 1.6, 2.4)) for z in data.get("zz_labels", [])]
     for w, text, edge, ks in items:
@@ -688,6 +731,12 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             cx, cy, anchor, _, _ = max(tries, key=lambda p: p[4])   # the most land, the least track; ties: land first
             d.line([(x, y), (cx, cy)], fill=edge, width=2)
             boxes.append(label(cx, cy, text, wp_font, "#101418", edge, anchor=anchor))
+            if edge == SEA:                        # the warning sign, drawn: Arial has none
+                l, t, _, b = boxes[-1]
+                mid = (t + b) / 2
+                d.polygon([(l + 5, mid + 6), (l + 12, mid - 7), (l + 19, mid + 6)], fill=SEA)
+                d.line([(l + 12, mid - 3), (l + 12, mid + 1)], fill="white", width=2)
+                d.line([(l + 12, mid + 3), (l + 12, mid + 4)], fill="white", width=2)
     if (v := data.get("vhf_label")):
         x, y = xy(v["lat"], v["lon"])
         if inside(x, y):
@@ -1089,6 +1138,10 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
     legend = (("" if power else f"<span>{zz_svg} tacking or gybing</span> ") + f"<span>Arrows (kn, at passing time):</span> "
               f"<span>{arrow_svg(CUR)} tidal current</span> <span>{arrow_svg('#111111')} wind</span> "
               f"<span>{tick_svg} full hours ({_e(depart.astimezone(LOCAL_TZ).strftime('%Z'))})</span>")
+    if data["seas"]:
+        sea_svg = sym('<polyline points="2,7 28,7" stroke="%s" stroke-width="11"/><polyline points="2,7 28,7" stroke="#fff" '
+                      'stroke-width="6"/><polyline points="2,7 28,7" stroke="%s" stroke-width="2.6"/>' % (SEA, TRACK))
+        legend += f" <span>{sea_svg} wind against current: steep, short seas</span>"
     models = sorted({m for l in legs for m in l["summary"]["wind_model"].split("/") if m},
                     key=lambda m: ["HRRR", "RRFS", "GFS"].index(m) if m in ("HRRR", "RRFS", "GFS") else 9)
 
@@ -1307,11 +1360,13 @@ h1{{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-stretch:
 .vec span{{position:absolute;left:7px;top:3px;font:700 12px/1 Archivo,system-ui,sans-serif;white-space:nowrap;
   background:rgba(255,255,255,.88);padding:2px 3px;border-radius:3px}}
 .vec.cur span{{color:var(--cur)}}.vec.wind span{{color:#111;left:9px;top:-8px}}
+.tip{{width:260px;white-space:normal}}
 .leaflet-tooltip.tick{{background:#fff;border:0;box-shadow:none;padding:0 3px;font:700 12px Archivo,system-ui,sans-serif;color:#b52a0b}}
 .wpl{{position:absolute;left:0;top:0;white-space:nowrap;background:#fff;color:#101418;border:2px solid var(--route);border-radius:3px;padding:1px 5px;font:400 12px Archivo,system-ui,sans-serif}}
 .lead{{position:absolute;left:0;top:0;overflow:visible}}.lead line{{stroke:var(--route);stroke-width:1.5}}
 .pbox{{position:absolute;left:0;top:0;white-space:nowrap;background:#fff;color:#101418;border:2px solid {PASS_BOX};border-radius:3px;padding:2px 6px;font:400 12px/1.35 Archivo,system-ui,sans-serif}}.pbox b{{font-weight:700}}
 .lead.p line{{stroke:{PASS_BOX}}}
+.wpl.sea{{border-color:{SEA}}}.wpl.sea svg{{vertical-align:-1px;margin-right:4px}}.lead.s line{{stroke:{SEA}}}
 
 .static{{margin:0;padding:12px 0}}.static figcaption{{padding:0 max(4vw,16px)}}.static img{{display:block;width:95%;height:auto;margin:0 auto}}
 .static figcaption{{color:var(--soft);font-size:13px;margin-top:6px}}
@@ -1418,7 +1473,7 @@ map.setMaxBounds(L.latLngBounds([[b[0], b[1]], [b[2], b[3]]]).pad(0.2));
 for (const t of D.tiles) L.imageOverlay(t.url, t.bounds, {{interactive: false}}).addTo(map);
 map.attributionControl.setPrefix('').addAttribution('{_e(chart_label())}');
 
-const halo = (pts, o) => [L.polyline(pts, {{color: '#fff', weight: o.weight + 4, opacity: 0.9, dashArray: o.dashArray}}),
+const halo = (pts, o) => [L.polyline(pts, {{color: '#fff', weight: o.weight + 4, opacity: 0.9, dashArray: o.dashArray, interactive: false}}),
                          L.polyline(pts, o)];
 // the track along the rhumb line; where the boat tacks or gybes a small zig-zag, the same size on screen
 // at every zoom (drawn again after each zoom)
@@ -1439,8 +1494,13 @@ function trackPts() {{
   }}
   return out;
 }}
-const trackLines = halo(D.track, {{color: '{TRACK}', weight: 3}});
-const track = L.layerGroup(trackLines).addTo(map);
+const trackLines = halo(D.track, {{color: '{TRACK}', weight: 3, interactive: false}});
+trackLines[0].addTo(map);
+// wind against current with steep seas: an orange edge either side of the track, over its halo (a zig-zag's
+// halo would cut notches into it); its warning on a tap
+for (const [color, weight] of [['{SEA}', 16], ['#fff', 10]])
+  (D.seas || []).forEach(z => L.polyline(z.pts, {{color, weight, lineCap: 'butt', opacity: 1}}).bindTooltip(`<div class="tip">${{esc(z.tip)}}</div>`, {{sticky: true}}).addTo(map));
+trackLines[1].addTo(map);
 const redraw = () => {{ const pts = trackPts(); trackLines.forEach(l => l.setLatLngs(pts)); }};
 map.on('zoomend', redraw); redraw();
 
@@ -1498,13 +1558,17 @@ if (D.vhf_label) {{
 // chart land under it (the chart's own tan pixels, read from the chart images), clear of the track, the
 // arrows, the anchorage circles, the hour marks and the labels placed before it, inside the map.
 const labels = [];
-function addLabel(lat, lon, inner, cls, lead, ks, bearings) {{
-  const m = L.marker([lat, lon], {{keyboard: false, interactive: false, icon: L.divIcon({{className: '', iconSize: [0, 0],
+function addLabel(lat, lon, inner, cls, lead, ks, bearings, tip) {{
+  const m = L.marker([lat, lon], {{keyboard: false, interactive: !!tip, icon: L.divIcon({{className: '', iconSize: [0, 0],
     html: `<svg class="lead${{lead}}" width="1" height="1"><line x1="0" y1="0" x2="0" y2="0"/></svg><span class="${{cls}}">${{inner}}</span>`}})}}).addTo(map);
+  if (tip) m.bindTooltip(`<div class="tip">${{esc(tip)}}</div>`);
   labels.push({{lat, lon, m, ks, pref: ((bearings || [45])[0])}});
 }}
 (D.pass_boxes || []).forEach(b => addLabel(b.lat, b.lon, `<b>${{esc(b.lines[0])}}</b><br>${{b.lines.slice(1).map(esc).join('<br>')}}`,
   'pbox', ' p', [1.2, 1.8, 2.6, 3.6, 5], b.bearings));
+(D.sea_labels || []).forEach(z => addLabel(z.lat, z.lon,
+  `<svg width="13" height="12" viewBox="0 0 13 12"><path d="M0 12L6.5 0L13 12Z" fill="{SEA}"/><path d="M6.5 4V8M6.5 9.5V11" stroke="#fff" stroke-width="1.6"/></svg>${{esc(z.text)}}`,
+  'wpl sea', ' s', [1, 1.6, 2.4], z.bearings, z.tip));
 D.waypoints.forEach(w => {{ if (w.label !== false) addLabel(w.lat, w.lon, `${{esc(w.name)}} · ${{esc(w.time)}}`, 'wpl', '', [1, 1.6, 2.4, 3.4], w.bearings); }});
 (D.zz_labels || []).forEach(z => addLabel(z.lat, z.lon, esc(z.text), 'wpl', '', [1, 1.6, 2.4], z.bearings));
 
