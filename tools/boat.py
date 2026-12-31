@@ -44,6 +44,7 @@ CLI:  uv run -m tools.boat                  the active boat, why it is active, a
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import sys
@@ -177,6 +178,21 @@ SAIL_ONLY = ("sail_configuration", "polar_filename", "polar_sheet_name", "avg_sp
 TEXT_FIELDS = {"vessel_name", "model", "boat_type", "polar_filename", "polar_sheet_name", "fuel_type"}
 FUEL_TYPES = ("diesel", "gasoline")
 OLD_NAMES = {"fixed_speed_kn": "avg_speed_under_sail_no_polar"}   # boat files written before the rename
+ABOVE_ZERO = {"length_ft", "draft_ft", "air_draft_ft", "motor_speed_kn", "avg_speed_under_sail_no_polar", "beat_angle_deg",
+              "sail_configuration"}                               # 0 cannot be; no number of the file can be less
+# The most the boats this planner is for could have, cruising boats: more is a slip (65 typed as 650). A value in
+# metres is too small rather than too large, and looks like a smaller boat's: not found here.
+MOST_SAILING_KN = 20                   # no such sailboat is faster, under sail or motor (the user, 2026-12-31)
+MOST_POWER_KN = 60
+MOST_WIND_KN = 60                      # in a speed table, or a most wind for its sails
+MOST = {"length_ft": 120, "draft_ft": 15, "air_draft_ft": 160, "depth_margin_ft": 30, "anchorage_margin_ft": 30, "pass_margin_ft": 30,
+        "motor_speed_kn": MOST_SAILING_KN, "avg_speed_under_sail_no_polar": MOST_SAILING_KN, "light_air_kn": 15}
+
+
+def most_speed(power: bool) -> float:
+    return MOST_POWER_KN if power else MOST_SAILING_KN
+
+
 RETIRED = {"polar_speed_factor"}   # settings no longer used (the planner's own speed losses replaced it, 2026-12-18): ignored
 
 
@@ -190,24 +206,50 @@ SAILS_HEAD = re.compile(r"^#+\s*sail configuration\s+(\d+)\s*$", re.I)
 SAILS_SETTINGS = ("downwind_safety_angle_deg", "max_true_wind_kn", "max_gust_kn", "sail_configuration_above")
 
 
-def _number(where: str, text: str) -> float:
+def number(where: str, text: str) -> float:
+    """The number a table's cell holds; "nan" and "inf" are none: they would pass any comparison unnoticed."""
     try:
-        return float(text.replace("°", "").replace("kn", "").strip())
+        x = float(text.replace("°", "").replace("kn", "").strip())
     except ValueError:
-        raise ValueError(f"{where}: {text!r} is not a number") from None
+        x = math.nan
+    if not math.isfinite(x):
+        raise ValueError(f"{where}: {text!r} is not a number")
+    return x
+
+
+def realistic(where: str, x: float, most: float) -> float:
+    if x > most:
+        raise ValueError(f"{where}: {x:g} is not realistic ({most:g} at most)")
+    return x
+
+
+def positive(where: str, what: str, values: list[float], most: float) -> list[float]:
+    for x in values:
+        realistic(where, x, most)
+        if x <= 0:
+            raise ValueError(f"{where}: {what} must be more than 0, not {x:g}")
+    return values
+
+
+def angle(where: str, x: float, below: float) -> float:
+    """An angle to the true wind; a beat angle of 90° or more would never bring her upwind."""
+    if not (0 < x < below or x == below == 180):
+        raise ValueError(f"{where}: the angle must be more than 0° and " + ("at most 180°" if below == 180 else f"less than {below:g}°")
+                         + f", not {x:g}°")
+    return x
 
 
 def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, Sails]:
     """The sail configurations of a boat file by number: each section from its heading to the next heading."""
     out: dict[int, Sails] = {}
-    now, table = None, False
+    now, table, seen = None, False, set()
     for line in lines:
         if line.startswith("#"):
             m = SAILS_HEAD.match(line)
             if not m and re.match(r"#+\s*sail\s*config(?!urations\s*$)", line, re.I):
                 raise ValueError(f'{file}: the heading "{line.strip("# ").strip()}" must be "Sail Configuration" and a '
                                  "number, nothing else")
-            now, table = (Sails(int(m[1])) if m else None), False
+            now, table, seen = (Sails(int(m[1])) if m else None), False, set()
             if now:
                 if now.number in out:
                     raise ValueError(f"{file}: {now.name} is there twice")
@@ -223,25 +265,31 @@ def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, 
         key, where = head.lower(), f"{file}, {now.name}, {head}"
         if set(head) <= set("-: ") or key == "setting":
             continue
+        row = number(where, head) if table and key not in ("beat angle", "beat speed", "true wind angle") and any(cells) else key
+        if row in seen and any(cells):                    # 90 and 90.0° are the same row
+            raise ValueError(f"{where} is there twice")
+        if any(cells):
+            seen.add(row)
         if key == "true wind angle":
-            now.tws, table = [_number(where, c) for c in cells], True
+            now.tws, table = positive(where, "a wind speed", [number(where, c) for c in cells], MOST_WIND_KN), True
             if now.tws != sorted(set(now.tws)):
                 raise ValueError(f"{file}, {now.name}: the wind speeds must grow from left to right")
         elif not table:
             if key not in SAILS_SETTINGS:
                 raise ValueError(f"{file}, {now.name}: unknown setting {head!r}; known: {', '.join(SAILS_SETTINGS)}")
             if cells and cells[0]:
-                setattr(now, key, _number(where, cells[0]))
+                x = number(where, cells[0])
+                setattr(now, key, x if key == "downwind_safety_angle_deg" else positive(where, "it", [x], MOST_WIND_KN)[0])
         elif any(cells):
-            vals = [_number(where, c) for c in cells]
+            vals = [number(where, c) for c in cells]
             if len(vals) != len(now.tws):
                 raise ValueError(f"{where}: {len(vals)} values for {len(now.tws)} wind speeds")
             if key == "beat angle":
-                now.beat_angles = vals
+                now.beat_angles = [angle(where, x, 90) for x in vals]
             elif key == "beat speed":
-                now.beat_speeds = vals
+                now.beat_speeds = positive(where, "the speed", vals, MOST_SAILING_KN)
             else:
-                now.rows.append((_number(where, head), vals))
+                now.rows.append((angle(where, row, 180), positive(where, "the speed", vals, MOST_SAILING_KN)))
     for s in out.values():
         if not (s.beat_angles or s.beat_speeds or s.rows):        # not filled in yet
             s.tws = []
@@ -263,7 +311,7 @@ def read_sails(lines: list[str], file: str, default_safety: float) -> dict[int, 
         if s.sail_configuration_above is None:
             raise ValueError(f"{file}, {s.name}: with a most wind (max_true_wind_kn, max_gust_kn) it needs "
                              "sail_configuration_above, the sails for more wind")
-        above = out.get(int(s.sail_configuration_above))
+        above = out.get(s.sail_configuration_above)
         if above is None or not above.tws or limited(above):
             raise ValueError(f"{file}, {s.name}: sail_configuration_above must be a sail configuration that is filled in "
                              f"and has no most wind of its own, not {s.sail_configuration_above:g}")
@@ -282,10 +330,22 @@ def _use_sails(b: Boat, number: float) -> Boat:
                    polar_sheet_name="", polar_missing="")
 
 
+def _settings_table(lines: list[str]) -> int | None:
+    """The line where the boat's own settings table begins: not one of a sail configuration."""
+    sails = False
+    for i, l in enumerate(lines):
+        if l.startswith("#"):
+            sails = bool(SAILS_HEAD.match(l))
+        elif not sails and l.lstrip().startswith("|") and _cells(l)[0].lower() == "setting":
+            return i
+    return None
+
+
 def read(path: Path) -> Boat:
+    """The boat of a file. What can't be read, or can't be (a draft of 0 or less, a sailboat at 25 kn, a setting twice), is refused with
+    the setting named (ValueError): a wrong number would pass every depth and bridge check unnoticed."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    head = next((i for i, l in enumerate(lines) if l.lstrip().startswith("|")
-                 and _cells(l)[0].lower() == "setting"), None)
+    head = _settings_table(lines)
     if head is None:
         raise ValueError(f"{path.name}: no settings table (a table whose first column is headed \"Setting\")")
     end = head + 1
@@ -301,9 +361,9 @@ def read(path: Path) -> Boat:
         k, v = c[0], (c[1] if len(c) > 1 else "")
         k = OLD_NAMES.get(k, k)
         if k == "max_true_wind_angle_deg":               # written before 2026-12-26: the angle from the bow
-            k, v = "downwind_safety_angle_deg", f"{180 - _number(f'{path.name}: {k}', v):g}" if v else ""
+            k, v = "downwind_safety_angle_deg", f"{180 - number(f'{path.name}: {k}', v):g}" if v else ""
         if k == "min_depth_ft":                          # written before 2026-12-26: the depth itself, not the margin
-            old_min = _number(f"{path.name}: {k}", v) if v else None
+            old_min = number(f"{path.name}: {k}", v) if v else None
             continue
         if k in RETIRED:
             continue
@@ -311,15 +371,22 @@ def read(path: Path) -> Boat:
             raise ValueError(f"{path.name}: unknown setting {k!r}; known: {', '.join(sorted(known))}")
         if v == "":
             continue
+        if k in vals:
+            raise ValueError(f"{path.name}: {k} is there twice")
         if k in TEXT_FIELDS:
             vals[k] = v
         else:
             try:
                 vals[k] = float(v)
             except ValueError:
-                raise ValueError(f"{path.name}: {k} must be a number, not {v!r}") from None
+                vals[k] = math.nan
+            if not math.isfinite(vals[k]):
+                raise ValueError(f"{path.name}: {k} must be a number, not {v!r}")
     if old_min is not None and "depth_margin_ft" not in vals:
         vals["depth_margin_ft"] = old_min - vals.get("draft_ft", Boat.draft_ft)
+        if vals["depth_margin_ft"] < 0:
+            raise ValueError(f"{path.name}: min_depth_ft {old_min:g} is less than the draft; give depth_margin_ft, the water "
+                             "under the keel, in its place")
     if vals.get("fuel_type"):
         vals["fuel_type"] = vals["fuel_type"].lower()
         if vals["fuel_type"] not in FUEL_TYPES:
@@ -336,6 +403,18 @@ def read(path: Path) -> Boat:
             vals.pop(k, None)
         vals.update(constant=True, avg_speed_under_sail_no_polar=vals["motor_speed_kn"], light_air_kn=0.0,
                     beat_angle_deg=0.0, downwind_safety_angle_deg=0.0)
+    power = vals.get("boat_type") == "powerboat"
+    for k, x in vals.items():
+        if k in TEXT_FIELDS or k == "constant":
+            continue
+        if not power or k not in SAIL_ONLY:
+            if x < 0 or x == 0 and k in ABOVE_ZERO:
+                raise ValueError(f"{path.name}: {k} must " + ("be more than 0" if k in ABOVE_ZERO else "not be negative") + f", not {x:g}")
+            realistic(f"{path.name}: {k}", x, MOST_POWER_KN if power and k == "motor_speed_kn" else MOST.get(k, math.inf))
+            if k == "beat_angle_deg":
+                angle(f"{path.name}: {k}", x, 90)
+    if vals.get("boat_type") == "powerboat":
+        pass                                             # no sails to look for
     elif vals.get("sail_configuration"):
         pass                                             # below, once the boat is there
     elif vals.get("polar_filename"):
@@ -352,11 +431,11 @@ def read(path: Path) -> Boat:
     if not 0 <= vals.get("downwind_safety_angle_deg", 0) < 90:
         raise ValueError(f"{path.name}: downwind_safety_angle_deg must be from 0 to less than 90")
     notes = "\n".join(lines[:head] + lines[end:]).strip()
-    number = vals.pop("sail_configuration", None)
+    chosen_sails = vals.pop("sail_configuration", None)
     b = Boat(file=path, notes=notes, **vals)
     if not b.power:
         b = replace(b, sail_configurations=read_sails(lines, path.name, b.downwind_safety_angle_deg))
-    return _use_sails(b, number) if number else b
+    return _use_sails(b, chosen_sails) if chosen_sails else b
 
 
 def boat_files() -> list[Path]:
@@ -393,8 +472,8 @@ def at_speed(b: Boat, kn: float) -> Boat:
     no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angle upwind without a speed
     table and the angle off dead downwind (and the most wind) of her sail configuration;
     a powerboat cruises at kn."""
-    if not kn > 0:
-        raise SystemExit("The speed must be more than 0 knots")
+    if not 0 < kn <= most_speed(b.power):
+        raise SystemExit(f"The speed must be more than 0 and at most {most_speed(b.power):g} knots, not {kn:g}")
     return replace(b, polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
                    avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
 
@@ -418,12 +497,20 @@ def choose(name: str | None = None) -> tuple[Path, str]:
 def chosen(name: str | None = None) -> Boat:
     """The boat of a run (name: its --boat). Read once where a command starts and passed on from there, so two
     boats can be planned in one run and nothing changes the boat another part of the planner works with."""
-    return read(choose(name)[0])
+    return _read_or_stop(choose(name)[0])
+
+
+def _read_or_stop(path: Path) -> Boat:
+    """For a command: what is wrong with the file in one line, not a traceback."""
+    try:
+        return read(path)
+    except ValueError as ex:
+        raise SystemExit(str(ex)) from None
 
 
 def use(name: str) -> Boat:
     """Make a boat the active one: write its name to boat.txt."""
-    b = read(find(name))
+    b = _read_or_stop(find(name))
     CHOICE_FILE.write_text(b.file.stem + "\n", encoding="utf-8")
     return b
 
@@ -451,7 +538,7 @@ def main() -> None:
             print(("* " if f.resolve() == active else "  ") + f.stem)
         return
     path, why = choose(a.boat)
-    b = read(path)
+    b = _read_or_stop(path)
     print(f"Active boat: {b.file.relative_to(PROJECT_DIR) if b.file.is_relative_to(PROJECT_DIR) else b.file}"
           f"  (chosen by {why})")
     print(b.summary())

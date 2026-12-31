@@ -25,12 +25,26 @@ class Settings:
         return self.motor_speed or self.boat.motor_speed_kn
 
 
+def _check(a, power: bool) -> None:
+    """A number on the command line that can't be, or that no boat makes, stops the plan: "nan" compares as neither
+    more nor less, so it would pass unnoticed."""
+    fastest = boat_mod.most_speed(power)
+    for option, x, least, most in (("--speed", a.speed, 0.1, fastest),
+                                   ("--motor-speed", a.motor_speed, 0.1, fastest),
+                                   ("--motor-below", a.motor_below, 0, boat_mod.MOST_WIND_KN),
+                                   ("--motor-sog", a.motor_sog, 0, fastest),
+                                   ("--time-overhead", a.time_overhead, 0, 200)):
+        if x is not None and not least <= x <= most:
+            raise SystemExit(f"{option} must be from {least:g} to {most:g}, not {x:g}")
+
+
 def from_args(a) -> Settings:
     """The settings of a plan from route.py's command line (argparse's Namespace)."""
     b = boat_mod.chosen(a.boat)
+    _check(a, b.power)
     if a.sails is not None:
         b = boat_mod.with_sails(b, a.sails)
-    s = Settings(b, a.motor_below, a.motor_speed, max(0.0, a.motor_sog), a.night_ok, max(0.0, a.time_overhead) / 100)
+    s = Settings(b, a.motor_below, a.motor_speed, a.motor_sog, a.night_ok, a.time_overhead / 100)
     speed = a.speed
     if b.power:                          # one speed all the way: no threshold for motoring
         speed = a.speed if a.speed is not None else a.motor_speed

@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 from bisect import bisect_right
 from functools import lru_cache
+from pathlib import Path
 
 from . import boat as boat_mod
 from .common import utf8_console
@@ -59,6 +60,8 @@ class Polar:
         lo, hi = self.tws[0], self.tws[-1]
         if tws < lo:
             return self.speed(twa, lo) * max(tws, 0) / lo
+        if lo == hi:                           # a table for one wind speed
+            return self._column(0, twa)
         t = min(tws, hi)
         j = max(1, bisect_right(self.tws, t)) if t < hi else len(self.tws) - 1
         j = min(j, len(self.tws) - 1)
@@ -99,19 +102,44 @@ def _read(path: str, sheet: str, max_twa: float) -> Polar:
     ws = wb[sheet] if sheet else wb.worksheets[0]
     rows = [r for r in ws.iter_rows(values_only=True)]
     wb.close()
+    return from_rows(rows, max_twa, Path(path).name)
+
+
+def from_rows(rows: list[tuple], max_twa: float, file: str) -> Polar:
+    """The polar in a spreadsheet's rows, held to the rules of a boat file's own speed table (boat.read_sails): what is
+    missing or can't be is refused (ValueError)."""
     label = lambda r: str(r[0]).strip() if r and r[0] is not None else ""
-    head = next(r for r in rows if label(r).startswith("TWA / TWS"))
+
+    def find(name: str) -> int:
+        i = next((i for i, r in enumerate(rows) if label(r).startswith(name)), None)
+        if i is None:
+            raise ValueError(f'{file}: no row "{name}"')
+        return i
+
+    def numbers(r: tuple, most: float = boat_mod.MOST_SAILING_KN) -> list[float]:
+        where = f"{file}, {label(r)}"
+        vals = [boat_mod.number(where, "" if v is None else str(v)) for v in r[1:1 + n]]
+        if len(vals) != n:
+            raise ValueError(f"{where}: {len(vals)} values for {n} wind speeds")
+        return boat_mod.positive(where, "each value", vals, most)
+
+    head = rows[find("TWA / TWS")]
     tws = [float(v) for v in head[1:] if isinstance(v, (int, float))]
     n = len(tws)
-    beat_a = next(r for r in rows if label(r) == "Beat angle (TWA)")
-    beat_s = next(r for r in rows if label(r) == "Beat speed")
-    start = next(i for i, r in enumerate(rows) if label(r).startswith("Boat speed (kt) by true wind angle"))
+    if not tws or tws != sorted(set(tws)) or tws[0] <= 0 or tws[-1] > boat_mod.MOST_WIND_KN:
+        raise ValueError(f"{file}: the wind speeds must be more than 0, at most {boat_mod.MOST_WIND_KN} kn, and grow from left to right")
+    beat_a, beat_s = rows[find("Beat angle (TWA)")], rows[find("Beat speed")]
+    start = find("Boat speed (kt) by true wind angle")
     table = []
     for r in rows[start + 1:]:
-        if not isinstance(r[0], (int, float)):
+        if not r or not isinstance(r[0], (int, float)):
             break
-        table.append((float(r[0]), [float(v) for v in r[1:1 + n]]))
-    return Polar(tws, [float(v) for v in beat_a[1:1 + n]], [float(v) for v in beat_s[1:1 + n]], table, max_twa)
+        if r[0] in [a for a, _ in table]:
+            raise ValueError(f"{file}, {label(r)}: is there twice")
+        table.append((boat_mod.angle(f"{file}, {label(r)}", float(r[0]), 180), numbers(r)))
+    if not table:
+        raise ValueError(f"{file}: no speeds by true wind angle")
+    return Polar(tws, [boat_mod.angle(f"{file}, Beat angle", x, 90) for x in numbers(beat_a, 180)], numbers(beat_s), table, max_twa)
 
 
 def main() -> None:

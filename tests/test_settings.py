@@ -42,9 +42,18 @@ def test_every_option_arrives():
     assert s.time_overhead == pytest.approx(0.1)
 
 
-def test_less_than_nothing_is_nothing():
-    s = settings.from_args(args(motor_sog=-1.0, time_overhead=-10.0))
-    assert (s.motor_sog, s.time_overhead) == (0.0, 0.0)
+@pytest.mark.parametrize("option, most", [("speed", 20), ("motor_speed", 20), ("motor_below", 60), ("motor_sog", 20), ("time_overhead", 200)])
+def test_a_number_no_plan_can_have(option, most):
+    for x in (-1.0, float("nan"), float("inf"), most + 1.0):
+        with pytest.raises(SystemExit, match="--" + option.replace("_", "-")):
+            settings.from_args(args(**{option: x}))
+    settings.from_args(args(**{option: float(most)}))
+
+
+def test_a_powerboat_may_be_faster(powerboat):
+    assert settings.from_args(args(boat=powerboat, speed=25.0)).motor_speed_kn == 25
+    with pytest.raises(SystemExit, match="--speed must be from 0.1 to 60"):
+        settings.from_args(args(boat=powerboat, speed=61.0))
 
 
 @pytest.mark.parametrize("given, kn", [({}, 12), ({"motor_speed": 9.0}, 9), ({"speed": 7.0}, 7), ({"speed": 7.0, "motor_speed": 9.0}, 7)])
