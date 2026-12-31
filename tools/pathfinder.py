@@ -101,7 +101,7 @@ BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
-GRID_PAINT = 3             # raise when a tile painted before is still good enough for a plan: it falls due, and is used until painted again
+GRID_PAINT = 4             # raise when a tile painted before is still good enough for a plan: it falls due, and is used until painted again
 GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as long as the CHS answers (chs.OBJ_MAX_AGE_DAYS)
 
 
@@ -317,6 +317,78 @@ def _paint_hazards(grid: Grid, coords: list, area_haz: list, hm: float):
     return haz
 
 
+def _whole(grid, shapes):
+    """The cells these polygons hold whole (seen at 10 x 10 points of each, 7.5 m apart)."""
+    import numpy as np
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+    out = np.zeros((grid.nrow, grid.ncol), dtype=bool)
+    if not shapes:
+        return out
+    k, step = 10, 128                            # some rows at a time: a whole tile at once takes much memory
+    for r0 in range(0, grid.nrow, step):
+        nr = min(step, grid.nrow - r0)
+        fine = rasterize(((g, 1) for g in shapes), out_shape=(nr * k, grid.ncol * k), fill=0, dtype="uint8",
+                         transform=from_origin(grid.west, grid.north - r0 * grid.dlat, grid.dlon / k, grid.dlat / k))
+        out[r0:r0 + nr] = fine.reshape(nr, k, grid.ncol, k).all(axis=(1, 3))
+    return out
+
+
+def _lay_scale(grid, d: dict, areas, charts, dangers=(), land=None, cover=None):
+    """One chart scale laid over the coarser ones already in d ("base", "shoal", "band"), US and Canadian alike.
+    areas: [(polygon, least, most depth)]; dangers: [(polygon or line, depth or None)] that count among them;
+    charts: the polygons this scale charts; land, cover: the cells land touches and those whose centre the scale's
+    charts cover (None: no land, everywhere). Within the scale the shallowest area touching the cell decides. The
+    scale replaces the coarser ones where it charts the whole cell and an area holds the cell's centre; where a chart
+    ends within the cell, or its areas only touch it, the stricter of this scale and the coarser counts (the rest of
+    the cell may be a shoal only the coarser one shows). Returns the cells whose centre the scale charts."""
+    import numpy as np
+    base, shoal, band = d["base"], d["shoal"], d["band"]
+    nowhere = np.zeros(base.shape, dtype=bool)
+    land, cover = nowhere if land is None else land, ~nowhere if cover is None else cover
+    lim = [(g, *(safewater.cm(v) for v in safewater.limits(least, most))) for g, least, most in areas]
+    sc_band = _min_paint(grid, [(g, b) for g, b, _ in lim], True)
+    sc_shoal = _min_paint(grid, [(g, m) for g, _, m in lim] + [(g, safewater.cm(safewater.danger_limit(v))) for g, v in dangers], True)
+    full = cover & (land | _paint(grid, [g for g, _, _ in areas], False))
+    part = full & ~land & (base == WATER)
+    part &= ~_whole(grid, charts) if part.any() else False
+    base[full] = np.where(land[full], LAND, WATER)
+    over = full & ~part
+    shoal[over], band[over] = sc_shoal[over], sc_band[over]
+    # only touched (its centre in none of the areas, a gap between them); land stays land
+    touch = ~full & (cover | (base == WATER)) & (base != LAND) & ((sc_shoal != NO_LIMIT) | (sc_band != NO_LIMIT))
+    new = touch & (base == NODATA)
+    base[new] = WATER
+    shoal[new], band[new] = sc_shoal[new], sc_band[new]
+    both = (touch & ~new) | part
+    shoal[both] = np.minimum(shoal[both], sc_shoal[both])
+    band[both] = np.minimum(band[both], sc_band[both])
+    return full
+
+
+def _no_depths(grid) -> dict:
+    """A grid no chart has been laid on."""
+    import numpy as np
+    shape = (grid.nrow, grid.ncol)
+    return {"base": np.zeros(shape, dtype=np.uint8), "shoal": np.full(shape, NO_LIMIT, dtype=np.int16),
+            "band": np.full(shape, NO_LIMIT, dtype=np.int16)}
+
+
+def _chs_depths(grid, areas: list[dict]) -> dict:
+    """The Canadian charts' depth areas (chs.depth_objects) laid coarse to fine; an obstruction or wreck
+    area counts whatever the scale of its chart."""
+    import numpy as np
+    d = _no_depths(grid)
+    plain = [a for a in areas if not a.get("hazard_area")]
+    for sc in sorted({a["scale"] for a in plain}, reverse=True):          # coarse (large number) first
+        layer = [(g, a["d1"], a["d2"]) for a in plain if a["scale"] == sc for g in _polygons(a)]
+        _lay_scale(grid, d, layer, [g for g, _, _ in layer])              # no coverage given: what its areas hold
+    risks = [(g, safewater.cm(safewater.danger_limit(a["depth"]))) for a in areas if a.get("hazard_area")
+             for g in _polygons(a) + _lines(a)]
+    np.minimum(d["shoal"], _min_paint(grid, risks, True), out=d["shoal"])
+    return d
+
+
 def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
     """The depths that decide each cell's class (see WATER, SHOAL_CM ...), for any minimum depth:
     {"base", "shoal", "band", "haz"} and the number of point hazards ("n"). Each cell takes them
@@ -338,45 +410,21 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
     for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
         polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
     shape = (grid.nrow, grid.ncol)
-    base = np.zeros(shape, dtype=np.uint8)
-    shoal = np.full(shape, NO_LIMIT, dtype=np.int16)
-    band = np.full(shape, NO_LIMIT, dtype=np.int16)
+    d = _no_depths(grid)
+    base, shoal, band = d["base"], d["shoal"], d["band"]
     noaa_full = np.zeros(shape, dtype=bool)       # cells whose centre a NOAA chart's area or land holds
     for svc in SCALES:
-        cov = _paint(grid, [g for f in polys[(svc, "Coverage_area")]
-                            if "no coverage" not in str(f["attributes"].get("CATCOV", ""))
-                            for g in _polygons(f)], False)
+        charts = [g for f in polys[(svc, "Coverage_area")]
+                  if "no coverage" not in str(f["attributes"].get("CATCOV", "")) for g in _polygons(f)]
+        cov = _paint(grid, charts, False)
         if not cov.any():
             continue
-        dsh, dbd, inside = [], [], []
-        for f in polys[(svc, "Depth_Area")] + polys[(svc, "Dredged_Area")]:
-            d1, d2 = f["attributes"].get("DRVAL1"), f["attributes"].get("DRVAL2")
-            band_cm, shoal_cm = (safewater.cm(v) for v in safewater.limits(d1, d2))
-            for g in _polygons(f):
-                dbd.append((g, band_cm))
-                dsh.append((g, shoal_cm))
-                inside.append(g)
-        for f in polys.get((svc, "Obstruction_area"), []) + polys.get((svc, "Wreck_area"), []):
-            v = f["attributes"].get("VALSOU")
-            for g in _polygons(f):
-                dsh.append((g, safewater.cm(safewater.danger_limit(v))))   # shoal under a minimum deeper than v
+        areas = [(g, f["attributes"].get("DRVAL1"), f["attributes"].get("DRVAL2"))
+                 for f in polys[(svc, "Depth_Area")] + polys[(svc, "Dredged_Area")] for g in _polygons(f)]
+        dangers = [(g, f["attributes"].get("VALSOU")) for x in ("Obstruction_area", "Wreck_area")
+                   for f in polys.get((svc, x), []) for g in _polygons(f)]
         land = _paint(grid, [g for f in polys[(svc, "Land_Area")] for g in _polygons(f)], True)
-        sc_shoal, sc_band = _min_paint(grid, dsh, True), _min_paint(grid, dbd, True)
-        centre = _paint(grid, inside, False)
-        full = cov & (land | centre)              # the scale charts the cell: its values replace the coarser
-        base[full] = np.where(land[full], LAND, WATER)
-        noaa_full |= full
-        shoal[full], band[full] = sc_shoal[full], sc_band[full]
-        # a cell only touched by this scale's areas (its centre in none of them, a gap between them):
-        # the stricter of this scale and the coarser one; this scale's where no coarser one charts it;
-        # land stays land
-        touch = cov & ~full & (base != LAND) & ((sc_shoal != NO_LIMIT) | (sc_band != NO_LIMIT))
-        new = touch & (base == NODATA)
-        base[new] = WATER
-        shoal[new], band[new] = sc_shoal[new], sc_band[new]
-        both = touch & ~new
-        shoal[both] = np.minimum(shoal[both], sc_shoal[both])
-        band[both] = np.minimum(band[both], sc_band[both])
+        noaa_full |= _lay_scale(grid, d, areas, charts, dangers, land, cov)
 
     # Where no NOAA chart covers (base still NODATA), the Canadian charts (chs.py): their depth areas
     # coarse to fine, their land, and their soundings, rocks, wrecks and obstructions as hazards.
@@ -395,21 +443,22 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
                     # asked for the box widened by the hazard radius: a rock just outside still blocks cells inside
                     south_c, east_c = north_c - nr_ * grid.dlat, west_c + nc_ * grid.dlon
                     objs = chs.depth_objects(south_c - pad, west_c - padx, north_c + pad, east_c + padx)
-                    charted, csh, cbd, chz = chs.paint_depth_limits(north_c, west_c, grid.dlat, grid.dlon, nr_, nc_, objs)
+                    ca_d = _chs_depths(Grid(grid.r0 + r0, grid.c0 + c0, nr_, nc_, grid.cell_m), objs[0])
                 except Exception as ex:          # CHS service down: Canadian water stays blocked
                     grid.partial = f"Canadian charts not available ({str(ex)[:80]})"
-                    charted, csh, cbd, chz, objs = np.zeros((nr_, nc_), dtype=bool), None, None, [], ([], [])
-                sub_base = np.where(charted & (ccl[r0:r1, c0:c1] != chs.LAND), WATER, LAND).astype(np.uint8)
+                    ca_d, objs = None, ([], [])
                 m = ca[r0:r1, c0:c1]
-                base[r0:r1, c0:c1][m] = sub_base[m]
-                if csh is not None:
-                    shoal[r0:r1, c0:c1][m] = safewater.cms(csh)[m]
-                    band[r0:r1, c0:c1][m] = safewater.cms(cbd)[m]
+                if ca_d is None:
+                    base[r0:r1, c0:c1][m] = LAND
+                else:                            # water no depth area covers is closed, as land is
+                    ca_d["base"][(ca_d["base"] != WATER) | (ccl[r0:r1, c0:c1] == chs.LAND)] = LAND
+                    for k, whole in (("base", base), ("shoal", shoal), ("band", band)):
+                        whole[r0:r1, c0:c1][m] = ca_d[k][m]
 
                 def ours(x, y):  # where no NOAA chart holds the cell (gaps between its areas too): there NOAA rules
                     r, c = grid.cell(y, x)
                     return not grid.inside(r, c) or not noaa_full[r, c]
-                coords += [(h["x"], h["y"], safewater.danger_cm(h["depth"])) for h in chz if ours(h["x"], h["y"])]
+                coords += [(h["x"], h["y"], safewater.danger_cm(h["depth"])) for h in objs[1] if ours(h["x"], h["y"])]
                 area_haz += [(g, v) for g, v in _chs_hazard_areas(objs[0])
                              if any(ours(p[0], p[1]) for p in (g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]))]
 

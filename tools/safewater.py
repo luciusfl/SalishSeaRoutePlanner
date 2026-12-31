@@ -1,5 +1,5 @@
 """Is this water deep enough? The one rule, for US and Canadian charts alike, for a leg (depth.chart_check,
-chs.leg_check) and for the path finder's grid (pathfinder.chart_depths, chs.paint_depth_limits).
+chs.leg_check) and for the path finder's grid (pathfinder.chart_depths).
 
 Only numbers in and out: no charts, files or boat. Depths in m below the chart's datum, None where the
 chart gives none; the minimum depth is the boat's as a chart writes it (common.charted_m).
@@ -56,14 +56,6 @@ def cm(depth: float) -> int:
     if math.isinf(depth):
         return NO_LIMIT if depth > 0 else ALWAYS
     return int(max(-32000, min(32000, round(depth * 100))))
-
-
-def cms(depths):
-    """cm for a numpy array."""
-    import numpy as np
-    out = np.clip(np.round(np.clip(depths, -1000, 1000) * 100), -32000, 32000).astype(np.int16)
-    out[depths == np.inf], out[depths == -np.inf] = NO_LIMIT, ALWAYS
-    return out
 
 
 def danger_cm(depth: float | None) -> int:

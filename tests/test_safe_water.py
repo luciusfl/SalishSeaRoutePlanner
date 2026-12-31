@@ -50,10 +50,7 @@ def test_a_danger_area_among_the_depth_areas():
             assert (sw.class_of(sw.limits(20, 500)[0], sw.danger_limit(d), m / 10) == sw.SHOAL) == sw.danger_blocks(d, m / 10)
 
 
-def test_a_grid_of_limits_is_kept_as_one_limit_is():
-    many = np.array([-np.inf, -900.0, -2.0, 0.0, 5.1, 5.11, 319.99, 400.0, 11000.0, np.inf])
-    assert sw.cms(many).tolist() == [sw.cm(float(v)) for v in many]
-    assert sw.cms(many)[0] == sw.ALWAYS and sw.cms(many)[-1] == sw.NO_LIMIT
+def test_no_real_depth_reads_as_always_or_never():
     assert sw.cm(11000.0) < sw.NO_LIMIT and sw.cm(-900.0) > sw.ALWAYS
 
 

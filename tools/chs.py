@@ -550,52 +550,6 @@ def depth_objects(south: float, west: float, north: float, east: float) -> tuple
     return areas, hz
 
 
-def paint_depth_limits(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int,
-                       objects=None):
-    """The depths that decide each cell's class, for any minimum depth, from the Canadian charts:
-    (charted, shoal_m, band_m, hazards). charted: a depth area covers the cell; the cell is shoal
-    for a minimum depth of shoal_m or more, a band for one over band_m (else open), taking the most
-    detailed chart's depth areas there (coarse to fine; within one chart the shallowest area touching
-    the cell decides); an obstruction or wreck area without a known depth makes it shoal at any
-    minimum depth, one with a depth d from d on. Inf where no limit applies. hazards: those of
-    depth_objects."""
-    import numpy as np
-    from PIL import Image, ImageDraw
-    south, east = north - nrow * dlat, west + ncol * dlon
-    areas, hz = objects if objects is not None else depth_objects(south, west, north, east)
-    to_px = lambda lo, la: ((lo - west) / dlon, (north - la) / dlat)
-    charted = np.zeros((nrow, ncol), dtype=bool)
-    shoal = np.full((nrow, ncol), np.inf)
-    band = np.full((nrow, ncol), np.inf)
-
-    def mask(geoms):
-        im = Image.new("1", (ncol, nrow), 0)
-        d = ImageDraw.Draw(im)
-        for g in geoms:
-            _draw(d, g, to_px)
-        return np.array(im, dtype=bool)
-
-    plain = [a for a in areas if not a.get("hazard_area")]
-    for sc in sorted({a["scale"] for a in plain}, reverse=True):          # coarse (large number) first
-        layer = [a for a in plain if a["scale"] == sc]
-        sc_any = np.zeros((nrow, ncol), dtype=bool)
-        sc_shoal = np.full((nrow, ncol), np.inf)
-        sc_band = np.full((nrow, ncol), np.inf)
-        for a in layer:
-            m = mask([a["geometry"]])
-            sc_any |= m
-            least, deep = safewater.limits(a["d1"], a["d2"])
-            sc_band[m] = np.minimum(sc_band[m], least)
-            sc_shoal[m] = np.minimum(sc_shoal[m], deep)
-        charted |= sc_any
-        shoal[sc_any], band[sc_any] = sc_shoal[sc_any], sc_band[sc_any]
-    for a in areas:
-        if a.get("hazard_area"):
-            m = mask([a["geometry"]]) & charted
-            shoal[m] = np.minimum(shoal[m], safewater.danger_limit(a["depth"]))
-    return charted, shoal, band, hz
-
-
 def _area_edges(a: dict):
     """(box (s, w, n, e), x1, y1, x2, y2 arrays of every ring edge) of a depth area, made once."""
     e = a.get("_edges")
