@@ -71,6 +71,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | anchorages.py | AnchoragesAndMarinas, Bridges, Passes, Report, Caching, Testing |
 | marinas.py, crawler.py | AnchoragesAndMarinas, Caching, Testing |
 | boat.py, polar.py | Boat, Timing, Testing |
+| covered.py, profiles.py | Testing, Performance |
 | settings.py | Boat, Timing, Departure, Testing |
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |
