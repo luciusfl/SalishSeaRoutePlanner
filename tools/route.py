@@ -229,8 +229,8 @@ def sail(cfg: Settings, polar, tws: float, twd: float, course: float):
     b = cfg.boat
     if b.power:                                  # straight along the course at her cruising speed
         return "motor", twa, 1.0, b.motor_speed_kn, b.motor_speed_kn
-    if cfg.motor_below is not None and cfg.motor_speed and tws < cfg.motor_below:
-        ms = motor_kn(b, cfg.motor_speed, tws, twa)
+    if cfg.motor_below is not None and tws < cfg.motor_below:
+        ms = motor_kn(b, cfg.motor_speed_kn, tws, twa)
         return "motor", twa, 1.0, ms, ms
     max_twa = polar.max_twa
     beat = polar.beat_angle(tws)
@@ -3372,7 +3372,7 @@ def main() -> None:
     ap.add_argument("--title", help="map title (default: first to last waypoint)")
     ap.add_argument("--grid", choices=["ncei", "bluetopo", "both"], default="ncei")
     ap.add_argument("--no-depth", action="store_true", help="skip depth, tide and clearance checks")
-    ap.add_argument("--motor-below", type=float, help="motor when TWS is below this (kn)")
+    ap.add_argument("--motor-below", type=float, help="motor when TWS is below this (kn), at --motor-speed or the boat file's motor speed")
     ap.add_argument("--motor-speed", type=float, help="motoring speed (kn); a powerboat: her speed for this plan")
     ap.add_argument("--motor-sog", type=float, default=0.0, metavar="KN",
                     help="motor where the speed made good toward the mark under sail, current and tacks included, would fall below KN (without it: 2 kn when the passage would otherwise arrive after sunset)")

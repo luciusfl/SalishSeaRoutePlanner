@@ -154,6 +154,16 @@ def test_a_departure_is_timed_once_for_the_same_settings(sea, the_boat, monkeypa
     assert next(n) == 1
 
 
+def test_motoring_in_light_wind_needs_no_speed_given(sea, the_boat):
+    """--motor-below alone: at the boat file's motor speed (10 kn of wind here)."""
+    b = replace(the_boat, motor_speed_kn=8.0)
+    mode = lambda cfg: route.sail(cfg, polar.load(b), 10.0, 270.0, 0.0)[0]
+    assert [mode(Settings(b, motor_below=w)) for w in (12.0, 10.0)] == ["motor", mode(Settings(b))]
+    assert mode(Settings(b)) != "motor"
+    assert minutes(Settings(b, motor_below=12.0)) == minutes(Settings(b, motor_below=12.0, motor_speed=8.0))
+    assert minutes(Settings(b, motor_below=12.0, motor_speed=4.0)) > minutes(Settings(b, motor_below=12.0))
+
+
 # ---------------------------------------------------------------- the depth of each boat
 
 @pytest.fixture

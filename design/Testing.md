@@ -33,7 +33,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
 - `--grid bluetopo` / `--grid both` within a full route (BlueTopo was tested in depth.py only).
-- `--motor-below` / `--motor-speed` on their own (`--motor-sog` and the headwind rule were tested on Shilshole → Echo Bay, 19–21 Dec 2026, see [tests/Timing.md](tests/Timing.md)).
+- `--motor-below` / `--motor-speed` on a real passage (a made-up one: test_settings.py; `--motor-sog` and the headwind rule were tested on Shilshole → Echo Bay, 19–21 Dec 2026, see [tests/Timing.md](tests/Timing.md)).
 - The interactive map page on a long route (only its static picture was checked).
 - The map page on a phone-width screen.
 - The PDF in real email apps and on a phone (only checked as a file); the PDF, and everything else, on a Mac or Linux (only Windows so far).
@@ -42,7 +42,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 752 in 6 to 10 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 753 in 6 to 10 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
 - test_safe_water.py: the one rule for safe water at every depth a chart can write; and the same made-up chart, each kind of danger as a point, area or line, given to the leg check and to the path finder's grid, US and Canadian: the four must agree.
 - test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
