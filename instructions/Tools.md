@@ -37,6 +37,7 @@ Changing a tool: the rule in AGENTS.md ("Working on the tools": read Design.md, 
 | tools/retry.py | Every retry: in a plan once at most, then the plan goes on; in the background download a server is waited for, 2 s doubling to an hour, then hourly. |
 | tools/jobs.py | Jobs run as their own process at idle priority (the fill and the background download): `Job(name, title, module)`, `low_priority()`, `Job.status()`; files in .cache/busy/. |
 | tools/profiles.py | Runs a plan under the sampling profiler, keeps its time and the sizes of its files and compares them with its earlier runs: `uv run -m tools.profiles --run sample-<name> [--out prof.json] -- tools.route ...`. Where the time of a kept profile goes: `uv run -m tools.profiles prof.json [--label NAME --log]`. The logs are .cache/run_times.md and .cache/file_sizes.json (local only). |
+| tests/ | The test cases of the rules (depth, bridges, passes, departure, tides, anchorages, path search), without network: `uv run --group test pytest [tests/test_depth.py] [-k WORD]`. |
 | tools/selftest.py | The automatic check, under the profiler: known answers and servers failing: `uv run -m tools.selftest [NAME ...]`, `--list`. |
 | tools/common.py | Shared code: the hand-written records (`records("passes")`), files written whole (`atomic_file`), units, geometry (`distance_m`, `merc`/`unmerc`, `points_in_rings` …), HTTP with each server's limits (`http_bytes`, `forecast_bytes`), caching, `clock`, `position_link()` for DeepZoom links. `PLANNER_SLOWDOWN=F` makes every server F times slower (slow mode). |
 

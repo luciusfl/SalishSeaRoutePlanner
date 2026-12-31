@@ -22,6 +22,9 @@ dev = [
     "py-spy",       # the sampling profiler of the test runs
     "pyflakes",     # reads the code for mistakes
 ]
+test = [
+    "pytest>=9.2.0",   # the test cases of tests/ (uv run --group test pytest); not fetched for sailing
+]
 
 [tool.uv]
 package = false     # run from this folder, never installed as a package
@@ -31,3 +34,8 @@ required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q -p no:cacheprovider"

@@ -1,0 +1,15 @@
+# Test results: how much of the code the tests run
+
+Part of [Testing](../Testing.md): the coverage of the test cases, the automatic check and the sample plans, in the order they were measured. Record a new result here, at the end. Coverage says a line was run, not that its answer was checked; the broken rules below test the second.
+
+**First measurement**, 2026-12-30 (coverage.py, not a package of the project; statements of tools/, the automatic check's own included): the 274 test cases alone 16 %, with the automatic check 57 %, with three plans (La Conner, Sidney → Bedwell, Oak day 3) 67 %. The other sample plans, the trip summaries and the profiler were not part of it, so multiday, profiles and marinas are run more than these figures say.
+- By file: pdf and water 95, notices 91, gates 89, ecmarine 88, tides, wind and progress 87, route 86, boat and polar 81, currents 80, map 79, crosscheck and services 78, pathfinder 72, common 69, depth 67, magvar 56, chs 54, encupdates 51, retry 49, anchorages 43, stationmap 42, multiday and profiles 36, jobs 27, marinas 26, prime 15; crawler, lineeditor and refresh 0.
+- Do the test cases notice a mistake: 28 safety rules were broken one at a time in a copy (a limit moved, a comparison turned round, a margin dropped); the cases failed on all 28.
+
+Not run or not checked, by what a mistake would mean on the water:
+1. Reading the charts: `pathfinder.chart_depths`, `_min_paint`, `noaa_polygons`, `_paint_hazards`; `chs._parse_tile_depth`, `_paint`, `_nonna_square`, `_clearance_feature`, `build_clearances`; `depth._ncei_fetch`, `_bluetopo_fetch`, `_ungraded_cells`, `build_hazards`. They were not run, or only in part, as the charts and grids of known water are kept already painted; new water runs them.
+2. The pass line editor's check (`lineeditor.check`, `apply`), which writes the lines plans rely on; `route.keel_warnings` (22 of 30 statements run) and `route.pass_options` (7 of 66).
+3. Data grown old: `encupdates.parse_catalog`, `common.is_fresh`, `_refresh_family`, `prune_answers`, refresh, prime; `magvar.build`.
+4. Servers slow or refusing: `common.http_bytes` (57 of 92), `retry_after`, `_window_wait`, `retry.wait`.
+5. The answers of code run only by plans: `currents.nearest_element`, `station_series`, `notices._nearest`, `route.bridge_lines`, `map.map_data`.
+6. Marinas and anchorages as records are built (`marinas.site_facts`, `make_record`, `anchorages.build`), the crawler, the jobs.
