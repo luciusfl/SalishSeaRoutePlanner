@@ -453,6 +453,12 @@ SALISH_BOX = {"xmin": -125.0, "ymin": 46.9, "xmax": -122.0, "ymax": 49.1, "spati
 _clearances: dict[tuple[str, str], list[dict]] | None = None
 
 
+def charted_clearance(key: str, a: dict) -> float | None:
+    """The clearance (m) a chart gives a crossing (its layer key and attributes): under a cable the safe
+    one, which keeps off its voltage, where charted."""
+    return a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+
+
 def build_clearances() -> dict:
     """Every bridge (line and area) and overhead cable on the US charts of the Salish Sea, all
     scales, with geometry; written to .cache/enc_clearances.json."""
@@ -1002,13 +1008,13 @@ def chart_check(lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M
                     r.fail(f"{what}{name} within {buffer_m:.0f} m, depth {_ft(v) if v is not None else 'unknown'} ({scale} chart)")
         for key in CLEARANCES:
             for a in q.get((svc, key), []):
-                clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+                clr = charted_clearance(key, a)
                 r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
                                      "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
                                      "datum_code": a.get("VERDAT"), "chart": scale, "frac": a.get("_frac")})
     for key in CLEARANCES:                     # the Canadian charts' (above HHWLT)
         for a in q.get(("chs", key), []):
-            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            clr = charted_clearance(key, a)
             r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
                                  "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
                                  "clearance_m": clr, "datum_code": a.get("VERDAT"), "chart": "CHS", "frac": a.get("_frac")})
@@ -1386,7 +1392,7 @@ def bridges_overview() -> list[dict]:
     for (svc, key), feats in clearance_features().items():
         for f in feats:
             a = f["raw"]["attributes"]
-            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            clr = charted_clearance(key, a)
             name = a.get("OBJNAM")
             bb = f["bbox"]
             lat, lon = (bb[1] + bb[3]) / 2, (bb[0] + bb[2]) / 2

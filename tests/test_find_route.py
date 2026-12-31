@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from tools import anchorages, common, depth
+from tools import anchorages, chs, common, depth
 from tools import pathfinder as pf
 from tools.pathfinder import LAND, OPEN, SHOAL, Point
 
@@ -302,6 +302,32 @@ def test_the_nearest_land_gives_the_name():
     assert pf._land_name(47.6, -122.5, [land("Far", 0.9), land("Near", 0.3)]) == "Near"
     assert pf._land_name(47.6, -122.5, [land("Island", 0.30, 9.0), land("Point", 0.35, 0.1)]) == "Point"     # as good as equal: the smaller
     assert pf._land_name(47.6, -122.5, [land("Too far", 1.1)]) == ""
+
+
+def test_in_canadian_waters_the_canadian_charts_name_it(monkeypatch):
+    monkeypatch.setattr(chs, "land_name_near", lambda la, lo, m: "Helen Point")
+    waters = [("Active Pass", 48.8, -123.4, 48.9, -123.2)]
+    monkeypatch.setattr(pf, "_water_name", lambda la, lo, w: w[0][0] if w else "")
+    assert pf._place_name(48.86, -123.35, [], waters) == "Off Helen Point"
+    assert pf._place_name(47.60, -122.45, [], waters) == "In Active Pass" and pf._place_name(47.60, -122.45, [], []) == ""
+
+    def down(*a):
+        raise RuntimeError("down")
+    monkeypatch.setattr(chs, "land_name_near", down)
+    assert pf._place_name(48.86, -123.35, [], waters) == "In Active Pass"
+
+
+@pytest.mark.parametrize("attributes, cable, bridge", [({"VERCLR": 30.0}, 30.0, 30.0), ({"VERCLR": 30.0, "VERCCL": 25.0}, 25.0, 30.0), ({}, None, None)])
+def test_under_a_cable_the_safe_clearance_counts(attributes, cable, bridge):
+    assert (depth.charted_clearance("cable", attributes), depth.charted_clearance("bridge_line", attributes)) == (cable, bridge)
+
+
+def test_the_first_box_reaches_beyond_the_points():
+    near, far = [Point(47.6, -122.5), Point(47.61, -122.5)], [Point(47.0, -122.5), Point(48.0, -122.5)]
+    assert pf._first_margin(near) == pf.MARGIN_NM and pf._first_margin(far) == pytest.approx(60 * pf.MARGIN_FRAC)
+    e = pf._box_around(near, 3, pf.CELL_M).envelope()
+    assert e["ymin"] == pytest.approx(47.55, abs=0.002) and e["ymax"] == pytest.approx(47.66, abs=0.002)
+    assert e["xmin"] == pytest.approx(-122.574, abs=0.002) and e["xmax"] == pytest.approx(-122.426, abs=0.002)
 
 
 def test_the_lands_of_the_box(monkeypatch):

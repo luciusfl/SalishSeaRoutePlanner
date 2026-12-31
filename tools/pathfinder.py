@@ -1166,7 +1166,7 @@ def low_crossings(grid, air: float, log=print):
             if x1 < env["xmin"] or x0 > env["xmax"] or y1 < env["ymin"] or y0 > env["ymax"]:
                 continue
             a = f["raw"]["attributes"]
-            clr = a.get("VERCLR") if key != "cable" else (a.get("VERCCL") or a.get("VERCLR"))
+            clr = depth.charted_clearance(key, a)
             f["scale"] = scale                       # "chs": a Canadian chart's, above HHWLT
             feats.append((key, f, None if clr is None else clr * FT_PER_M, a.get("CATBRG") or ""))
     records = bridge_records()
@@ -1437,187 +1437,284 @@ def _no_route(p: Point, crossings, other: Point | None = None):
     raise NoRoute(f"{where} lies in water cut off{side} by a bridge the boat can't pass under: {what}.")
 
 
-def find_route(boat: boat_mod.Boat, points: list[Point], cell_m: float = CELL_M, check: bool = True, log=print) -> Result:
-    """Waypoints from the first point through the others to the last, in water at least the
-    boat's minimum depth, each leg checked with depth.check_leg."""
-    import numpy as np
-    from .anchorages import named_waters
-    from .depth import check_leg as check_for
-    check_leg = lambda *coords: check_for(*coords, boat)
-    min_m = boat.min_depth_ft / FT_PER_M
+@dataclass
+class _Water:
+    """The grid of one search box: where the boat can go, and the crossings and stored lines in it."""
+    grid: Grid
+    cls: object                  # each cell's class (window)
+    dist: object                 # cells to the nearest closed one (clearance); 0: closed
+    band: object                 # the depth area spans the minimum depth
+    low: object                  # under a crossing too low for the boat
+    low_items: list              # those crossings (low_crossings)
+    on: dict                     # the cells of the stored lines (open_lines)
+    line: object                 # 0, 1: on a stored line, 2: opened only by it (astar's line rule)
+
+
+@dataclass
+class _Way:
+    """The path found and the waypoints chosen on it."""
+    grid: Grid
+    path: list                   # cells
+    via_idx: list[int]           # where on the path the given points are
+    keep: list[int]              # the path's indices that are waypoints
+    lines: dict                  # index a stored line starts at -> (index it ends at, pass name, its points, each leg's status)
+
+    def at(self, i: int):
+        """The position of the waypoint at index i of the path: on a stored line the line's own."""
+        if i in self.lines:
+            return self.lines[i][2][0]
+        for j0, _, pts, _ in self.lines.values():
+            if i == j0:
+                return pts[-1]
+        return self.grid.latlon(*self.path[i])
+
+    def on_line(self, i: int) -> bool:
+        return i in self.lines or any(i == x[0] for x in self.lines.values())
+
+    def legs(self) -> list[tuple[int, int]]:
+        return list(zip(self.keep, self.keep[1:]))
+
+
+def _box_around(points: list[Point], margin_nm: float, cell_m: float) -> Grid:
+    lats, lons = [p.lat for p in points], [p.lon for p in points]
+    dlat = margin_nm / 60
+    dlon = dlat / math.cos(math.radians(sum(lats) / len(lats)))
+    return Grid.around(min(lats) - dlat, min(lons) - dlon, max(lats) + dlat, max(lons) + dlon, cell_m)
+
+
+def _first_margin(points: list[Point]) -> float:
+    """How far the first box reaches beyond the points (nm)."""
     lats, lons = [p.lat for p in points], [p.lon for p in points]
     span_nm = max((max(lats) - min(lats)) * 60, (max(lons) - min(lons)) * 60 * math.cos(math.radians(sum(lats) / len(lats))))
-    margin = max(MARGIN_NM, MARGIN_FRAC * span_nm)
-    for attempt in range(2):
-        dlat = margin / 60
-        dlon = dlat / math.cos(math.radians(sum(lats) / len(lats)))
-        grid = Grid.around(min(lats) - dlat, min(lons) - dlon, max(lats) + dlat, max(lons) + dlon, cell_m)
+    return max(MARGIN_NM, MARGIN_FRAC * span_nm)
+
+
+def _water_for(boat: boat_mod.Boat, grid: Grid, log) -> _Water:
+    """Where in the box this boat can go: deep enough, away from hazards, under no crossing too low for
+    her, and along the stored lines through the passes."""
+    import numpy as np
+    cls, hazard = window(grid, boat.min_depth_ft / FT_PER_M, boat.pass_depth_ft / FT_PER_M, log)
+    low, low_items = low_crossings(grid, boat.air_draft_ft, log)
+    blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard | low
+    dist = clearance(blocked)
+    shut = dist == 0
+    on = open_lines(grid, dist, boat.pass_depth_ft)
+    dist[low] = 0                              # a stored line does not open a bridge too low for the boat
+    line = np.zeros(dist.shape, dtype=np.uint8)
+    for c in on:
+        line[c] = 2 if shut[c] else 1
+    return _Water(grid, cls, dist, cls == BAND, low, low_items, on, line)
+
+
+def _into_water(w: _Water, points: list[Point], min_ft: float) -> tuple[list, dict[int, str]]:
+    """Each point's cell, or the nearest deep enough water within 2 nm: (cells, {point moved: the note on it})."""
+    moved, cells = {}, []
+    for k, p in enumerate(points):
+        r, c = w.grid.cell(p.lat, p.lon)
+        at = nearest_water(w.dist, r, c, int(2 * M_PER_NM / w.grid.cell_m))
+        if at is None:
+            raise LookupError(f"{p.name or p.lat}: no water of {min_ft:.0f} ft within 2 nm on the charts")
+        if at != (r, c):
+            la, lo = w.grid.latlon(*at)
+            moved[k] = (f"{p.name or f'point {k + 1}'} is in water shallower than {min_ft:.0f} ft MLLW "
+                        f"(or on land); the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away in deep "
+                        f"enough water. Use the marked channel for the rest.")
+        cells.append(at)
+    return cells, moved
+
+
+def _moved_from_behind_a_bridge(w: _Water, points: list[Point], cells: list, log) -> None:
+    """Raises NoRoute where a point was moved out of water that a closed bridge cuts off."""
+    for k, p in enumerate(points):
+        given = w.grid.cell(p.lat, p.lon)
+        if not w.low_items or cells[k] == given or not w.grid.inside(*given):
+            continue
+        try:
+            cut = _behind_bridge_fine(p, w.grid.latlon(*cells[k]), w.low_items)
+        except Exception as ex:                  # the chart server down: the 75 m grid's answer stands
+            log(f"{p.name}: whether a closed bridge cuts it off could not be checked "
+                f"({str(ex)[:80]}); check on the chart")
+            cut = None
+        if cut:
+            _no_route(p, cut)
+
+
+def _joined_only_under_a_bridge(w: _Water, points: list[Point]) -> None:
+    """Raises NoRoute where two points are joined only under a bridge closed for the boat."""
+    given = [w.grid.cell(p.lat, p.lon) for p in points]
+    pairs = [(a, b) for a, b in zip(given, given[1:]) if w.grid.inside(*a) and w.grid.inside(*b)]
+    cut = _bridge_cut(w.grid, w.cls, w.low, w.low_items, pairs)
+    if cut and cut[1]:
+        k = given.index(pairs[cut[0]][0])
+        _no_route(points[k + 1] if k + 1 < len(points) else points[k], cut[1], points[k])
+
+
+def _out_of_pockets(w: _Water, points: list[Point], cells: list, moved: dict[int, str], min_ft: float) -> bool:
+    """Moves the points that lie in water closed off from the rest to the nearest water joined to it
+    (reconnect), in cells and moved. True if any was."""
+    moves = reconnect(w.dist, cells, [w.grid.cell(p.lat, p.lon) for p in points], int(2 * M_PER_NM / w.grid.cell_m))
+    for k, at in moves.items():
+        p = points[k]
+        la, lo = w.grid.latlon(*at)
+        moved.pop(k, None)
+        moved[k] = (f"{p.name or f'point {k + 1}'} lies in water closed off from the rest of the route by "
+                    f"depths under {min_ft:.0f} ft MLLW (a shallow entrance, bar or dredged "
+                    f"channel){' or a bridge too low for the boat' if w.low.any() else ''}; the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away, in the "
+                    f"nearest deep enough water connected to the rest. Use the marked channel for the rest, "
+                    f"at a tide that gives the depth needed.")
+        cells[k] = at
+    return bool(moves)
+
+
+def _find_path(boat: boat_mod.Boat, points: list[Point], cell_m: float, log) -> tuple[_Water, list, list, list[str]]:
+    """The way by water through the points, in a box around them and then one twice as wide:
+    (water, path, the points' cells, the notes on points moved). LookupError where there is none."""
+    margin = _first_margin(points)
+    min_ft = boat.min_depth_ft
+    for last in (False, True):
+        grid = _box_around(points, margin, cell_m)
         log(f"chart grid {grid.nrow} x {grid.ncol} cells of {cell_m:g} m, margin {margin:.1f} nm ...")
-        cls, hazard = window(grid, min_m, boat.pass_depth_ft / FT_PER_M, log)
-        low, low_items = low_crossings(grid, boat.air_draft_ft, log)
-        blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard | low
-        dist = clearance(blocked)
-        band = cls == BAND
-        shut = dist == 0
-        on = open_lines(grid, dist, boat.pass_depth_ft)
-        dist[low] = 0                              # a stored line does not open a bridge too low for the boat
-        line = np.zeros(dist.shape, dtype=np.uint8)   # 1: on a line, 2: opened only by it (astar's line rule)
-        for c in on:
-            line[c] = 2 if shut[c] else 1
-        moved, cells = [], []
-        for k, p in enumerate(points):
-            r, c = grid.cell(p.lat, p.lon)
-            w = nearest_water(dist, r, c, int(2 * M_PER_NM / cell_m))
-            if w is None:
-                raise LookupError(f"{p.name or p.lat}: no water of {min_m * FT_PER_M:.0f} ft within 2 nm on the charts")
-            if w != (r, c):
-                la, lo = grid.latlon(*w)
-                moved.append(f"{p.name or f'point {k + 1}'} is in water shallower than {min_m * FT_PER_M:.0f} ft MLLW "
-                             f"(or on land); the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away in deep "
-                             f"enough water. Use the marked channel for the rest.")
-            cells.append(w)
-        given = [grid.cell(p.lat, p.lon) for p in points]
-        moved_k = [k for k in range(len(points)) if cells[k] != given[k] and grid.inside(*given[k])]
-        if low_items and moved_k and attempt == 0:  # moved out of water a closed bridge cuts off?
-            for k in moved_k:
-                try:
-                    cut = _behind_bridge_fine(points[k], grid.latlon(*cells[k]), low_items)
-                except Exception as ex:          # the chart server down: the 75 m grid's answer stands
-                    log(f"{points[k].name}: whether a closed bridge cuts it off could not be checked "
-                        f"({str(ex)[:80]}); check on the chart")
-                    cut = None
-                if cut:
-                    _no_route(points[k], cut)
-        lab, _ = water_labels(dist)
-        path = _search(dist, band, cells, line) if same_water(lab, cells) else None
-        if path is None and attempt == 1 and low.any():   # joined only under a bridge closed for the boat?
-            pairs = [(a, b) for a, b in zip(given, given[1:]) if grid.inside(*a) and grid.inside(*b)]
-            cut = _bridge_cut(grid, cls, low, low_items, pairs)
-            if cut and cut[1]:
-                a, b = pairs[cut[0]]
-                k = given.index(a)
-                _no_route(points[k + 1] if k + 1 < len(points) else points[k], cut[1], points[k])
-        if path is None and attempt == 1:          # a pocket: only once the larger box has no way round either
-            moves = reconnect(dist, cells, [grid.cell(p.lat, p.lon) for p in points], int(2 * M_PER_NM / cell_m))
-            if moves:
-                for k, w in moves.items():
-                    p = points[k]
-                    la, lo = grid.latlon(*w)
-                    moved = [x for x in moved if not x.startswith(f"{p.name or f'point {k + 1}'} is in water")]
-                    moved.append(f"{p.name or f'point {k + 1}'} lies in water closed off from the rest of the route by "
-                                 f"depths under {min_m * FT_PER_M:.0f} ft MLLW (a shallow entrance, bar or dredged "
-                                 f"channel){' or a bridge too low for the boat' if low.any() else ''}; the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away, in the "
-                                 f"nearest deep enough water connected to the rest. Use the marked channel for the rest, "
-                                 f"at a tide that gives the depth needed.")
-                    cells[k] = w
-                path = _search(dist, band, cells, line) if same_water(lab, cells) else None
+        w = _water_for(boat, grid, log)
+        cells, moved = _into_water(w, points, min_ft)
+        if not last:
+            _moved_from_behind_a_bridge(w, points, cells, log)
+        lab, _ = water_labels(w.dist)
+        look = lambda: _search(w.dist, w.band, cells, w.line) if same_water(lab, cells) else None
+        path = look()
+        if path is None and last:                # only once the larger box has no way round either
+            if w.low.any():
+                _joined_only_under_a_bridge(w, points)
+            if _out_of_pockets(w, points, cells, moved, min_ft):
+                path = look()
         if path is not None:
-            break
+            return w, path, cells, list(moved.values())
         margin *= 2
         log("no path in that box; trying a larger one")
-    if path is None:
-        raise LookupError("no route by water found (outside the charts, or blocked by shallows)")
+    raise LookupError("no route by water found (outside the charts, or blocked by shallows)")
 
-    via_idx = []
-    pos = 0
+
+def _choose_waypoints(w: _Water, path: list, cells: list, log) -> _Way:
+    """As few waypoints as the water allows between the given points (straighten); along a stored pass
+    line its own, not the cells': those legs were checked when it was written."""
+    via_idx, pos = [], 0
     for c in cells:
         pos = path.index(c, pos)
         via_idx.append(pos)
     keep = []
     for a, b in zip(via_idx, via_idx[1:]):
-        k = straighten(path[a:b + 1], dist, band)
+        k = straighten(path[a:b + 1], w.dist, w.band)
         keep += [a + x for x in k][(1 if keep else 0):]
-    # along a stored pass line: its own waypoints, not the cells'; those legs were checked when it was written
     lines = {}
-    for i0, j0, name, pts in _line_runs(path, on, line):
+    for i0, j0, name, pts in _line_runs(path, w.on, w.line):
         keep = sorted(set(x for x in keep if not i0 < x < j0) | {i0, j0})
-        lines[i0] = (j0, name, pts, ["stored line"] * (len(pts) - 1))   # each leg's status
+        lines[i0] = (j0, name, pts, ["stored line"] * (len(pts) - 1))
         log(f"{name}: the stored line from passes.json, {len(pts)} waypoints")
+    return _Way(w.grid, path, via_idx, keep, lines)
 
-    def ll(i):
-        if i in lines:
-            return lines[i][2][0]
-        for j0, _, pts, _ in lines.values():
-            if i == j0:
-                return pts[-1]
-        return grid.latlon(*path[i])
 
+def _check_and_split(way: _Way, check_leg, log) -> dict:
+    """Checks every leg not on a stored line; one that fails or can't be decided is split at the middle of
+    its stretch of the path (way.keep grows), at most SPLIT_ROUNDS times. {leg: its check}."""
+    from . import depth as depth_mod
+    e = way.grid.envelope()                     # chart for the leg checks: the same box, fetched once
+    depth_mod.use_area(e["ymin"], e["xmin"], e["ymax"], e["xmax"])
     legs = {}
-    if check:
-        from . import depth as depth_mod
-        e = grid.envelope()                     # chart for the leg checks: the same box, fetched once
-        depth_mod.use_area(e["ymin"], e["xmin"], e["ymax"], e["xmax"])
-        for rnd in range(SPLIT_ROUNDS + 1):
-            todo = [(i, j) for i, j in zip(keep, keep[1:]) if (i, j) not in legs and lines.get(i, (None,))[0] != j]
-            with ThreadPoolExecutor(max_workers=4) as ex:
-                res = list(ex.map(lambda ij: check_leg(*ll(ij[0]), *ll(ij[1])), todo))
-            legs.update(zip(todo, res))
-            bad = [(i, j) for i, j in zip(keep, keep[1:]) if (i, j) in legs
-                   and legs[(i, j)].status in ("FAIL", "UNDECIDED") and j - i > 1]
-            log(f"check round {rnd + 1}: {len(keep) - 1} legs, {len(bad)} to split")
-            if not bad or rnd == SPLIT_ROUNDS:
-                break
-            for i, j in bad:
-                keep.append((i + j) // 2)
-            keep = sorted(set(keep))
+    for rnd in range(SPLIT_ROUNDS + 1):
+        todo = [(i, j) for i, j in way.legs() if (i, j) not in legs and way.lines.get(i, (None,))[0] != j]
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            res = list(ex.map(lambda ij: check_leg(*way.at(ij[0]), *way.at(ij[1])), todo))
+        legs.update(zip(todo, res))
+        bad = [(i, j) for i, j in way.legs() if (i, j) in legs
+               and legs[(i, j)].status in ("FAIL", "UNDECIDED") and j - i > 1]
+        log(f"check round {rnd + 1}: {len(way.keep) - 1} legs, {len(bad)} to split")
+        if not bad or rnd == SPLIT_ROUNDS:
+            break
+        way.keep = sorted(set(way.keep) | {(i + j) // 2 for i, j in bad})
+    return legs
 
-    waters = named_waters()
-    lands = land_names(grid)
-    wps, status = [], []                           # status: the check of the leg from each waypoint
-    loose = set()                                  # waypoints of a stored line, not given: may be skipped
-    given = {p.name for p in points if p.name}
-    for n, i in enumerate(keep):
-        la, lo = ll(i)
-        if i in via_idx:
-            p = points[via_idx.index(i)]
-            shifted = (grid.cell(p.lat, p.lon) != path[i])
-            name = (f"Off {p.name}" if shifted and p.name else p.name) or f"WP{n + 1}"
+
+def _place_name(la: float, lo: float, lands: list, waters: list) -> str:
+    """A waypoint's name: "Off" the land near it, else "In" the water it lies in, else ""."""
+    from . import chs
+    land = _land_name(la, lo, lands)
+    if not land and chs.REGION[0] <= la < chs.REGION[2] and chs.REGION[1] <= lo < chs.REGION[3]:
+        try:                                       # in Canadian waters: the Canadian chart's names
+            land = chs.land_name_near(la, lo, NAME_NM * M_PER_NM)
+        except Exception:
+            land = ""
+    w = _water_name(la, lo, waters)
+    return f"Off {land}" if land else (f"In {w}" if w else "")
+
+
+def _named_waypoints(way: _Way, points: list[Point], legs: dict, lands: list, waters: list) -> tuple[list[Point], list, set]:
+    """(the waypoints with their names, the check of the leg from each, the indices of those of a stored
+    line that were not given: _skip_line_points may leave them out)."""
+    wps, status, loose = [], [], set()
+    for n, i in enumerate(way.keep):
+        la, lo = way.at(i)
+        if i in way.via_idx:
+            p = points[way.via_idx.index(i)]
+            shifted = (way.grid.cell(p.lat, p.lon) != way.path[i])
+            name = f"Off {p.name}" if shifted and p.name else p.name
             if not shifted:
                 la, lo = p.lat, p.lon
         else:
-            land = _land_name(la, lo, lands)
-            if not land:                           # in Canadian waters: the Canadian chart's names
-                from . import chs
-                if chs.REGION[0] <= la < chs.REGION[2] and chs.REGION[1] <= lo < chs.REGION[3]:
-                    try:
-                        land = chs.land_name_near(la, lo, NAME_NM * M_PER_NM)
-                    except Exception:
-                        land = ""
-            w = _water_name(la, lo, waters)
-            name = f"Off {land}" if land else (f"In {w}" if w else f"WP{n + 1}")
-        on_line = i in lines or any(i == x[0] for x in lines.values())
-        if on_line and i not in via_idx:
+            name = _place_name(la, lo, lands, waters)
+        on_line = way.on_line(i)
+        if on_line and i not in way.via_idx:
             loose.add(len(wps))
-        wps.append(Point(round(la, 5 if on_line else 4), round(lo, 5 if on_line else 4), name))
-        status.append(legs.get((i, keep[n + 1])) if n + 1 < len(keep) else None)
-        if i in lines:                             # the stored line's own waypoints, in the direction sailed
-            j0, pname, pts, segs = lines[i]
+        wps.append(Point(round(la, 5 if on_line else 4), round(lo, 5 if on_line else 4), name or f"WP{n + 1}"))
+        status.append(legs.get((i, way.keep[n + 1])) if n + 1 < len(way.keep) else None)
+        if i in way.lines:                         # the stored line's own waypoints, in the direction sailed
+            _, pname, pts, segs = way.lines[i]
             status[-1] = segs[0]
             for (la, lo), r in zip(pts[1:-1], segs[1:]):
                 loose.add(len(wps))
                 wps.append(Point(la, lo, pname))
                 status.append(r)
-    if check and loose:
-        wps, status = _skip_line_points(wps, status, loose, check_leg)
+    return wps, status, loose
+
+
+def _number_names(wps: list[Point], given: set[str]) -> None:
+    """"Off Humphrey Head", "Off Humphrey Head 2"; the given points keep their names."""
     seen = {}
-    for k, w in enumerate(wps):                    # "Off Humphrey Head", "Off Humphrey Head 2"
+    for w in wps:
         if w.name in given:
-            continue                               # the given points keep their names
+            continue
         seen[w.name] = seen.get(w.name, 0) + 1
         if seen[w.name] > 1:
             w.name = f"{w.name} {seen[w.name]}"
+
+
+def _result(wps: list[Point], status: list, moved: list[str]) -> Result:
+    """The route handed over: its legs with their checks, and a note on each leg that does not pass."""
     out = Result(wps, moved=moved)
     out.path_nm = sum(distance_m(a.lat, a.lon, b.lat, b.lon) for a, b in zip(wps, wps[1:])) / M_PER_NM
     for r, a, b in zip(status, wps, wps[1:]):
+        leg = {"from": a.name, "to": b.name, "nm": round(distance_m(a.lat, a.lon, b.lat, b.lon) / M_PER_NM, 2)}
         if r == "stored line":
-            out.legs.append({"from": a.name, "to": b.name, "nm": round(distance_m(a.lat, a.lon, b.lat, b.lon) / M_PER_NM, 2),
-                             "status": "stored line", "reasons": ["the pass's line in .cache/passes.json"]})
+            out.legs.append({**leg, "status": "stored line", "reasons": ["the pass's line in .cache/passes.json"]})
             continue
-        out.legs.append({"from": a.name, "to": b.name, "nm": round(distance_m(a.lat, a.lon, b.lat, b.lon) / M_PER_NM, 2),
-                         "status": r.status if r else "not checked", "reasons": r.reasons if r else []})
+        out.legs.append({**leg, "status": r.status if r else "not checked", "reasons": r.reasons if r else []})
         if r and r.status != "PASS":
             out.notes.append(f"{a.name} → {b.name}: depth check {r.status}: {'; '.join(r.reasons)}")
     return out
+
+
+def find_route(boat: boat_mod.Boat, points: list[Point], cell_m: float = CELL_M, check: bool = True, log=print) -> Result:
+    """Waypoints from the first point through the others to the last, in water at least the
+    boat's minimum depth, each leg checked with depth.check_leg."""
+    from .anchorages import named_waters
+    from .depth import check_leg as check_for
+    check_leg = lambda *coords: check_for(*coords, boat)
+    water, path, cells, moved = _find_path(boat, points, cell_m, log)
+    way = _choose_waypoints(water, path, cells, log)
+    legs = _check_and_split(way, check_leg, log) if check else {}
+    wps, status, loose = _named_waypoints(way, points, legs, land_names(water.grid), named_waters())
+    if check and loose:
+        wps, status = _skip_line_points(wps, status, loose, check_leg)
+    _number_names(wps, {p.name for p in points if p.name})
+    return _result(wps, status, moved)
 
 
 # ================================================================ CLI
