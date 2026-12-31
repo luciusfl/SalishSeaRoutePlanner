@@ -340,9 +340,13 @@ def made_good_kn(s) -> float:
     return s.dist_nm / h if h > 0 else s.sog
 
 
-def missed_sunset(end: datetime, lat: float, lon: float) -> datetime | None:
-    """The sunset an arrival at `end` (at lat, lon) comes after: the arrival day's, or the evening before's
-    for an arrival after midnight before dawn; None when it arrives in daylight."""
+def missed_sunset(depart: datetime, end: datetime, lat: float, lon: float) -> datetime | None:
+    """The sunset an arrival at `end` (at lat, lon) comes after: the first since the departure, also when she sails
+    through the night into the next daylight; for a departure after sunset, the arrival day's, or the evening
+    before's for an arrival before dawn. None when it arrives in daylight."""
+    _, first = sun_times(lat, lon, depart.astimezone(LOCAL_TZ).date())
+    if depart < first:
+        return first if end > first else None
     day = end.astimezone(LOCAL_TZ).date()
     srise, sset = sun_times(lat, lon, day)
     if end < srise:
@@ -358,7 +362,7 @@ def time_legs(cfg: Settings, legs: list[Leg], depart: datetime, current_fn=None)
     if cfg.motor_sog or cfg.night_ok or not legs or cfg.boat.power:
         return
     end = legs[-1].end
-    if missed_sunset(end, legs[-1].b.lat, legs[-1].b.lon) is None:
+    if missed_sunset(depart, end, legs[-1].b.lat, legs[-1].b.lon) is None:
         return
     simulate(cfg, legs, depart, current_fn, motor_sog=auto_sog(cfg))
     if legs[-1].end >= end:                       # motoring gains nothing: under sail, as it was
@@ -832,14 +836,14 @@ SUNSET_SOG_STEP = 0.1      # the threshold found to within this
 
 
 def sunset_motoring(cfg: Settings, wps, legs, depart) -> dict | None:
-    """When the passage arrives after sunset (at the destination, on the arrival day), the least motoring
+    """When the passage arrives after sunset (at the destination; missed_sunset), the least motoring
     in light air that brings it in before sunset: the lowest --motor-sog threshold (to 0.1 kn, bisection,
     each try timed again on the same waypoints) whose ETA is at or before sunset. {sog, hours, nm, kn,
     arrive, sunset}, or {possible: False, arrive, sunset} when even motoring wherever sailing is slower
     than motoring arrives after it; None when the plan already arrives before sunset, and for a powerboat."""
     if cfg.boat.power:
         return None
-    sset = missed_sunset(legs[-1].end, wps[-1].lat, wps[-1].lon)
+    sset = missed_sunset(depart, legs[-1].end, wps[-1].lat, wps[-1].lon)
     if sset is None:
         return None
 
@@ -905,7 +909,7 @@ def auto_motor_note(cfg: Settings, legs) -> list[str]:
     if not auto_motored(cfg, legs):
         return []
     f = run_figures(cfg, legs)["slow"]
-    late = missed_sunset(legs[-1].end, legs[-1].b.lat, legs[-1].b.lon)
+    late = missed_sunset(legs[0].start, legs[-1].end, legs[-1].b.lat, legs[-1].b.lon)
     why = "to arrive before sunset" if late is None else "to arrive earlier (still after sunset)"
     return [f"Motoring assumed {why}: {f['nm']:.1f} nm ({_dur(f['h'] * 60)}, {f['where']}) at {f['kn']}, wherever "
             + ("sailing is slower." if auto_sog(cfg) >= SUNSET_SOG_MAX else

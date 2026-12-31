@@ -65,3 +65,18 @@ def test_a_gale_weighs_more_than_dark_or_slack():
 def test_equally_safe_the_fastest():
     fast = row(1, minutes=250)
     assert route.rank_departures([row(0), fast, row(2)], False) is fast
+
+
+# ---------------------------------------------------------------- arriving after sunset
+
+@pytest.mark.parametrize("depart, arrive, evening", [
+    ("01-01 09:00", "01-01 15:00", None), ("01-01 09:00", "01-01 18:00", 1), ("01-01 09:00", "01-02 03:00", 1),
+    ("01-01 09:00", "01-02 12:28", 1),                          # the whole night, into the next day's light
+    ("01-01 09:00", "01-03 12:00", 1), ("01-01 05:00", "01-01 12:00", None),
+    ("01-01 20:00", "01-02 03:00", 1), ("01-01 20:00", "01-02 12:00", None), ("01-01 20:00", "01-02 18:00", 2)])
+def test_which_sunset_was_missed(depart, arrive, evening):
+    """The first after the departure (the user's rule: by itself she motors when she would arrive after sunset): Shilshole ->
+    Olympia took 27 h of light air and foul current and counted as arriving in daylight. Sunset here about 16:30."""
+    at = lambda s: datetime.strptime("2027-" + s, "%Y-%m-%d %H:%M").replace(tzinfo=route.LOCAL_TZ)
+    got = route.missed_sunset(at(depart), at(arrive), 47.06, -122.90)
+    assert (got and (got.astimezone(route.LOCAL_TZ).day, got.astimezone(route.LOCAL_TZ).hour)) == (evening and (evening, 16))
