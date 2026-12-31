@@ -100,6 +100,7 @@ BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
+GRID_CHS_VERSION = 2       # raise when only the painting of Canadian water changes: those tiles fall due, the others stay
 GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as long as the CHS answers (chs.OBJ_MAX_AGE_DAYS)
 
 
@@ -258,6 +259,17 @@ def _noaa_hazards(s: float, w: float, n: float, e: float):
     return area_haz, coords
 
 
+def _chs_hazard_areas(areas: list[dict]) -> list[tuple]:
+    """The obstruction and wreck areas and lines among chs.depth_objects' areas, as _noaa_hazards' areas."""
+    out = []
+    for a in areas:
+        if a.get("hazard_area"):
+            g, v = a["geometry"], ALWAYS if a["depth"] is None else _cm(a["depth"])
+            shapes = _polygons(a) if g.get("rings") else [{"type": "LineString", "coordinates": p} for p in g["paths"] if len(p) > 1]
+            out += [(s, v) for s in shapes]
+    return out
+
+
 def _paint_hazards(grid: Grid, coords: list, area_haz: list, hm: float):
     """The least depth (cm) of the hazards within hm of each cell (NO_LIMIT where none)."""
     import numpy as np
@@ -385,7 +397,7 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
                     charted, csh, cbd, chz = chs.paint_depth_limits(north_c, west_c, grid.dlat, grid.dlon, nr_, nc_, objs)
                 except Exception as ex:          # CHS service down: Canadian water stays blocked
                     grid.partial = f"Canadian charts not available ({str(ex)[:80]})"
-                    charted, csh, cbd, chz = np.zeros((nr_, nc_), dtype=bool), None, None, []
+                    charted, csh, cbd, chz, objs = np.zeros((nr_, nc_), dtype=bool), None, None, [], ([], [])
                 sub_base = np.where(charted & (ccl[r0:r1, c0:c1] != chs.LAND), WATER, LAND).astype(np.uint8)
                 m = ca[r0:r1, c0:c1]
                 base[r0:r1, c0:c1][m] = sub_base[m]
@@ -393,11 +405,13 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
                     to_cm = lambda a: np.where(np.isfinite(a), np.clip(np.round(a * 100), -32000, 32000), NO_LIMIT).astype(np.int16)
                     shoal[r0:r1, c0:c1][m] = to_cm(csh)[m]
                     band[r0:r1, c0:c1][m] = to_cm(cbd)[m]
-                for h in chz:    # where no NOAA chart holds the cell (gaps between its areas too): there NOAA rules
-                    r = int((grid.north - h["y"]) / grid.dlat)
-                    c = int((h["x"] - grid.west) / grid.dlon)
-                    if not (0 <= r < grid.nrow and 0 <= c < grid.ncol) or not noaa_full[r, c]:
-                        coords.append((h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])))
+
+                def ours(x, y):  # where no NOAA chart holds the cell (gaps between its areas too): there NOAA rules
+                    r, c = grid.cell(y, x)
+                    return not grid.inside(r, c) or not noaa_full[r, c]
+                coords += [(h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])) for h in chz if ours(h["x"], h["y"])]
+                area_haz += [(g, v) for g, v in _chs_hazard_areas(objs[0])
+                             if any(ours(p[0], p[1]) for p in (g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]))]
 
     haz = _paint_hazards(grid, coords, area_haz, hm)
     n_haz = len(coords)
@@ -436,7 +450,7 @@ DEPTH_KEYS = ("base", "shoal", "band", "haz")
 def tile_due(ti: int, tj: int, cell_m: float = CELL_M) -> bool:
     """True if the tile is not painted, or painted before a change of its charts (encupdates.fresh,
     one day later than the answers it was painted from; a tile with Canadian chart cells after
-    GRID_CHS_DAYS)."""
+    GRID_CHS_DAYS, or painted by an older GRID_CHS_VERSION)."""
     return tile_due_since(ti, tj, cell_m) is not None
 
 
@@ -451,6 +465,7 @@ def tile_due_since(ti: int, tj: int, cell_m: float = CELL_M) -> tuple[float, flo
         mt = path.stat().st_mtime
         with np.load(path) as z:
             canadian = "canadian" in z.files and bool(z["canadian"])
+            chs_version = int(z["chs_version"]) if "chs_version" in z.files else 1
     except (OSError, ValueError):
         return time.time(), time.time(), GRID_MAX_AGE_DAYS
     _, _, nr, nc = lattice(cell_m)
@@ -460,6 +475,8 @@ def tile_due_since(ti: int, tj: int, cell_m: float = CELL_M) -> tuple[float, flo
         return mt, since, encupdates.MAX_DAYS
     if canadian and time.time() - mt >= GRID_CHS_DAYS * 86400:
         return mt, mt + GRID_CHS_DAYS * 86400, GRID_CHS_DAYS
+    if canadian and chs_version < GRID_CHS_VERSION:
+        return mt, time.time(), GRID_CHS_DAYS
     return None
 
 
@@ -515,7 +532,8 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
     if common.STALE_USED > stale_before:         # painted from answers out of date: painted again next time
         log(f"chart tile {ti},{tj}: painted from chart answers kept past their refresh; tile not kept")
         return {k: d[k] for k in DEPTH_KEYS}
-    common.save_npz(path, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))))
+    common.save_npz(path, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))),
+                    chs_version=np.array(GRID_CHS_VERSION))
     return {k: d[k] for k in DEPTH_KEYS}
 
 
@@ -592,10 +610,11 @@ def channel_hazards(grid: Grid, hm: float):
     area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
     if n > chs.REGION[0] and s < chs.REGION[2] and e > chs.REGION[1] and w < chs.REGION[3]:
         try:
-            _, hz = chs.depth_objects(s - pad, w - padx, n + pad, e + padx)
+            areas, hz = chs.depth_objects(s - pad, w - padx, n + pad, e + padx)
         except Exception:                        # the CHS server down: not to be kept as if there were none
-            hz, whole = [], False
+            areas, hz, whole = [], [], False
         coords += [(h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])) for h in hz]
+        area_haz += _chs_hazard_areas(areas)
     return _paint_hazards(grid, coords, area_haz, hm), whole
 
 

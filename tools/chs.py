@@ -290,12 +290,16 @@ def _objects_box(box, layer: int, px: int, depth: int = 0) -> list[dict]:
     """identify for a box, kept like tile_objects. The service now and then drops the connection
     on a large answer (a hazard layer in the Gulf Islands): the box is then asked in quarters, at
     the same display scale."""
-    from .common import stored_json
+    from . import common
     from .services import CHS_CHART
     s, w, n, e = box
-    CHS_CHART.check()
+    url, params = f"{MCS}/identify", _identify_params(box, layer, px)
+    if CHS_CHART.down:                           # the server failed in this run: only what is kept, not asked again
+        mt = common.answer_fetched(OBJ_CACHE, OBJ_MAX_AGE_DAYS, common.answer_key(url, params))
+        if mt is None or not (common.PLAN or time.time() - mt < OBJ_MAX_AGE_DAYS * 86400):
+            CHS_CHART.check()
     try:
-        d = stored_json(f"{MCS}/identify", _identify_params(box, layer, px), OBJ_CACHE, OBJ_MAX_AGE_DAYS)
+        d = common.stored_json(url, params, OBJ_CACHE, OBJ_MAX_AGE_DAYS)
     except RuntimeError as ex:
         if depth >= 2:
             # even a box a sixteenth the size fails: the service is down (or refuses this computer),
@@ -444,7 +448,7 @@ def _tile_depth_objects(k: tuple[int, int]) -> list[tuple]:
         return _read_tile_depth(k)
 
 
-TILE_PREPARED_VERSION = 1      # raise when _parse_tile_depth's output changes: the kept forms are made again
+TILE_PREPARED_VERSION = 2      # raise when _parse_tile_depth's output changes: the kept forms are made again
 
 
 def _tile_answer_times(k: tuple[int, int]) -> list[float] | None:
@@ -503,10 +507,11 @@ def _parse_tile_depth(k: tuple[int, int]) -> list[tuple]:
                 d1 = (-2.0 if t == "DEPARE" else 0.0) if d1 is None else d1
                 d2 = _num(a.get("DRVAL2"))
                 out.append((key, "area", {"d1": d1, "d2": d1 if d2 is None else d2, "scale": _scale(x), "geometry": g}))
-            elif t in ("OBSTRN", "WRECKS") and g.get("rings"):
+            elif t in ("OBSTRN", "WRECKS") and (g.get("rings") or g.get("paths")):      # a foul area; a boom or snag as a line
                 v = _num(a.get("VALSOU"))
                 out.append((key, "area", {"d1": -2.0 if v is None else v, "d2": -2.0 if v is None else v, "scale": 0,
-                                          "geometry": g, "hazard_area": True}))
+                                          "geometry": g, "hazard_area": True, "depth": v, "name": a.get("OBJNAM") or a.get("INFORM") or "",
+                                          "kind": "wreck" if t == "WRECKS" else "obstruction"}))
             elif t == "SOUNDG":
                 pts = g.get("points") or ([[g["x"], g["y"], g.get("z")]] if "x" in g else [])
                 hz = []
@@ -525,8 +530,8 @@ def depth_objects(south: float, west: float, north: float, east: float) -> tuple
     """(depth and dredged areas, hazards) of the tiles covering the box, each object once: depth
     areas with "d1", "d2" (m above chart datum; a depth area without DRVAL1 dries, -2 m), "scale"
     and the Esri geometry; hazards as {"x", "y", "kind", "depth"} (depth None when unknown), from
-    soundings, rocks, wrecks and obstructions (points; obstruction and wreck areas count as
-    depth areas without a known safe depth). Each tile is read once per run (_tile_depth_objects)."""
+    soundings, rocks, wrecks and obstructions (points). Obstruction and wreck areas and lines (a boom)
+    are among the areas, with "hazard_area", their "kind", "name" and "depth" (None when unknown). Each tile is read once per run (_tile_depth_objects)."""
     from concurrent.futures import ThreadPoolExecutor
     keys = tiles_for_box(south, west, north, east)
     with ThreadPoolExecutor(max_workers=3) as ex:
@@ -642,6 +647,18 @@ def _in_area(lat, lon, edges) -> "object":
             xi = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
         inside[i:i + step] = (np.count_nonzero(crosses & (px < xi), axis=1) % 2) == 1
     return inside
+
+
+def hazards_near(objects, lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, buffer_m: float) -> list[dict]:
+    """The hazards of depth_objects' answer under min_m, or of unknown depth, within buffer_m of a leg:
+    points, and the obstruction and wreck areas and lines it crosses, lies in or comes near."""
+    from .common import off_line_m
+    from .depth import _near, _prep
+    areas, points = objects
+    shallow = lambda h: h["depth"] is None or h["depth"] < min_m
+    out = [h for h in points if shallow(h) and off_line_m(h["y"], h["x"], [(lat1, lon1), (lat2, lon2)]) <= buffer_m]
+    shapes = [_prep({"attributes": a, "geometry": a["geometry"]}) for a in areas if a.get("hazard_area") and shallow(a)]
+    return out + _near(shapes, lat1, lon1, lat2, lon2, buffer_m)
 
 
 def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=None) -> list[tuple[int, float, float]]:
@@ -906,7 +923,8 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     """Depth check of a leg on the Canadian charts, as depth.chart_check does on the NOAA charts:
     every 25 m along the leg the most detailed chart's depth area (FAIL in one under min_m or on
     land, UNDECIDED in a band that spans it), and soundings, rocks, wrecks and obstructions
-    under min_m (or of unknown depth) within buffer_m (FAIL). An UNDECIDED leg is decided with
+    under min_m (or of unknown depth) within buffer_m (FAIL). A leg that runs off the Canadian charts
+    is UNDECIDED: the rest of it was not checked. An UNDECIDED leg is decided with
     NONNA: its shallowest value within 25 m of the undecided stretches, else it stays UNDECIDED.
     Returns {"status", "reasons", "min_m", "nonna_min_m", "covered"}; covered False when no
     Canadian chart covers the leg."""
@@ -932,6 +950,7 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
         res["reasons"].append("crosses land (Canadian chart)")
     shoal = [d for (k, d, d2), c in zip(dc, cl) if k == D_SHOAL]
     nodep = sum(1 for (k, _, _), c in zip(dc, cl) if k == D_NONE and c == WATER)
+    nochart = sum(1 for (k, _, _), c in zip(dc, cl) if k == D_NONE and c not in (WATER, LAND))
     band = [i for i, (k, _, _) in enumerate(dc) if k == D_BAND]
     d1s = [d for k, d, _ in dc if k != D_NONE]
     res["min_m"] = min(d1s) if d1s else None
@@ -942,19 +961,12 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
         res["status"] = "FAIL"
         res["reasons"].append(f"no charted depth area for {nodep * D / (n - 1):.0f} m (Canadian chart: land or drying)")
     # hazards within buffer_m of the leg
-    _, hz = objs
-    if hz:
-        from .common import off_line_m
-        for h in hz:
-            if h["depth"] is not None and h["depth"] >= chart_m:
-                continue
-            if off_line_m(h["y"], h["x"], [(lat1, lon1), (lat2, lon2)]) <= buffer_m:
-                res["status"] = "FAIL"
-                what = h["kind"] if h["kind"] != "sounding" else "sounding"
-                dep = ft(h["depth"]) if h["depth"] is not None else "unknown depth"
-                r = f"{what}{(' ' + repr(h['name'])) if h.get('name') else ''} {dep} within {buffer_m:.0f} m (Canadian chart)"
-                if r not in res["reasons"]:
-                    res["reasons"].append(r)
+    for h in hazards_near(objs, lat1, lon1, lat2, lon2, chart_m, buffer_m):
+        res["status"] = "FAIL"
+        dep = ft(h["depth"]) if h["depth"] is not None else "unknown depth"
+        r = f"{h['kind']}{(' ' + repr(h['name'])) if h.get('name') else ''} {dep} within {buffer_m:.0f} m (Canadian chart)"
+        if r not in res["reasons"]:
+            res["reasons"].append(r)
     if res["status"] == "PASS" and band:
         sel = [pts[i] for i in band]
         nd = nonna_depths(sel, radius_m=25)
@@ -972,6 +984,9 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
             res["reasons"].append(f"Canadian chart depth band spans {ft(min_m)} for {len(band) * D / (n - 1):.0f} m"
                                   + ("; the NONNA depth grid could not be fetched for it (its server did not answer)"
                                      if nonna_failed_near(sel, 25) else "; NONNA has no data for all of it" if nd else ""))
+    if res["status"] == "PASS" and nochart > 2:
+        res["status"] = "UNDECIDED"
+        res["reasons"].append(f"no Canadian chart for {nochart * D / (n - 1):.0f} m of it: not checked there")
     return res
 
 

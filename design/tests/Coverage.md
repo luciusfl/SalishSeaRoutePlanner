@@ -13,3 +13,5 @@ Not run or not checked, by what a mistake would mean on the water:
 4. Servers slow or refusing: `common.http_bytes` (57 of 92), `retry_after`, `_window_wait`, `retry.wait`.
 5. The answers of code run only by plans: `currents.nearest_element`, `station_series`, `notices._nearest`, `route.bridge_lines`, `map.map_data`.
 6. Marinas and anchorages as records are built (`marinas.site_facts`, `make_record`, `anchorages.build`), the crawler, the jobs.
+
+**Chart reading**, 2026-12-30: 134 cases added (test_chart_grid.py, test_canadian_charts.py, test_depth_grids.py): 408 cases, 21 % alone instead of 16; chs 55 % by the cases alone, pathfinder and depth 39. 32 more rules broken one at a time in a copy: 31 caught, the 32nd (the order of the Canadian chart scales in the grid) after a case was added. 18 of the new cases failed on the code as it was, on three mistakes (see [Charts](Charts.md)). Of the first list above, point 1, still not run by any case: `noaa_polygons`, `chs._paint` (the land tiles), `build_clearances`, `depth._ungraded_cells`, `build_hazards`.

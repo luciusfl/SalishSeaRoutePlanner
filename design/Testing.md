@@ -14,7 +14,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Timing.md](tests/Timing.md) | The timing (9 results) |
 | [tests/Weather.md](tests/Weather.md) | The weather sources (5 results) |
 | [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (12 results) |
-| [tests/Charts.md](tests/Charts.md) | Charts and depths (13 results) |
+| [tests/Charts.md](tests/Charts.md) | Charts and depths (14 results) |
 | [tests/Routing.md](tests/Routing.md) | The route finding (4 results) |
 | [tests/Passes.md](tests/Passes.md) | The narrow passes and their stored lines (11 results) |
 | [tests/Bridges.md](tests/Bridges.md) | Bridges and cables (6 results) |
@@ -28,7 +28,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Servers.md](tests/Servers.md) | The servers (6 results) |
 | [tests/BackgroundJobs.md](tests/BackgroundJobs.md) | The background jobs (6 results) |
 | [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (22 results) |
-| [tests/Coverage.md](tests/Coverage.md) | How much of the code the tests run, and the largest gaps (1 result) |
+| [tests/Coverage.md](tests/Coverage.md) | How much of the code the tests run, and the largest gaps (2 results) |
 
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
@@ -42,8 +42,11 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 274 in 2 to 3 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and sets the boat the answers are for. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 408 in 5 to 9 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and sets the boat the answers are for. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
+- test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
+- test_canadian_charts.py: the same for the Canadian charts, from objects with the service's own fields and text values, and the leg check on them; its answers kept still serve when it is down.
+- test_depth_grids.py: NCEI, BlueTopo and NONNA read: no value, another datum, a broken block or a server's error is never deep water.
 - test_bridges_and_passes.py: the room under a bridge or cable at the tide of passing (US, Canada, lakes, floating, no tide, no clearance), the lower of chart and pilot; water in a shallow pass, an hour either side.
 - test_departure.py: what rules a departure out, every limit of wind, gusts, slack and dark, safety before speed.
 - test_tides_and_currents.py: heights between the published tides, slack and strongest current, a station down or without predictions.
