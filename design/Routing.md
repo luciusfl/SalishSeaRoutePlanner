@@ -21,7 +21,7 @@ Each polygon is drawn onto the grid with rasterio. Polygons with holes (a deep b
 - **band**: the shallowest value (DRVAL1) of the depth areas touching the cell, in cm;
 - **haz**: the shallowest point hazard whose circle covers the cell (see "Point hazards"), "always" for one of unknown depth.
 
-These limits, and the classes from them, come from the one rule the leg check uses too (`tools/safewater.py`, see ["Depth check in two stages"](Charts.md)); a depth area without DRVAL1 is a band at every depth, without DRVAL2 as well always shoal. From these the search works out, for the boat's minimum depth (`classify`, a few milliseconds per window), one of four classes per cell:
+These limits, and the classes from them, come from the one rule the leg check uses too (`tools/safewater.py`, see ["Depth check in two stages"](Charts.md)); a depth area without DRVAL1 is a band at every depth, without DRVAL2 as well always shoal; as a depth at a point (`charted_depths_ft`, for the warning of poorly surveyed water) it reads 0 ft. From these the search works out, for the boat's minimum depth (`classify`, a few milliseconds per window), one of four classes per cell:
 
 | Class | Meaning | Use |
 |---|---|---|

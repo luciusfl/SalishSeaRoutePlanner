@@ -295,3 +295,10 @@ def test_on_a_real_chart_no_open_cell_has_a_shoal_sounding_or_rock_in_it(blakely
                     n += 1
                     assert shut[cell], (layer, f)
     assert n >= 13                               # as many as the excerpt holds
+
+
+@pytest.mark.parametrize("band_cm, feet", [(540, 5.4 * 3.280839895), (-200, -2 * 3.280839895), (pf.safewater.ALWAYS, 0.0), (pf.safewater.NO_LIMIT, None)])
+def test_the_charted_depth_at_a_point_is_a_depth_never_a_marker(monkeypatch, band_cm, feet):
+    """An area without a least depth may be dry (0 ft); a cell only a danger reaches has no charted depth."""
+    monkeypatch.setattr(pf, "tile", lambda *a, **k: {"base": np.full((pf.TILE, pf.TILE), pf.WATER), "band": np.full((pf.TILE, pf.TILE), band_cm)})
+    assert pf.charted_depths_ft([(47.60, -122.45)]) == [None if feet is None else pytest.approx(feet)]

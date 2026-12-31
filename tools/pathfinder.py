@@ -49,7 +49,7 @@ from . import boat as boat_mod
 from . import common, safewater
 from .common import (charted_m, CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
                      utf8_console, M_PER_DEG_LAT)
-from .safewater import BAND, NO_LIMIT, OPEN, SHOAL
+from .safewater import ALWAYS, BAND, NO_LIMIT, OPEN, SHOAL
 
 CELL_M = 75                # grid cell
 MARGIN_NM = 3.0            # area searched: the box around the points plus this...
@@ -577,7 +577,7 @@ def window_depths(grid: Grid, log=print) -> dict:
 
 def charted_depths_ft(points: list[tuple[float, float]]) -> list[float | None]:
     """The charted depth (feet: the shallow edge of the depth area) of the chart tiles' cells at the points;
-    None on land, without a chart or outside the region."""
+    0 where an area without a least depth may be dry; None on land, without a chart or outside the region."""
     whole, out = Grid(0, 0, *lattice(CELL_M)[2:], CELL_M), []
     tiles: dict = {}
     for lat, lon in points:
@@ -589,7 +589,8 @@ def charted_depths_ft(points: list[tuple[float, float]]) -> list[float | None]:
         if k not in tiles:
             tiles[k] = tile(*k, CELL_M, log=lambda m: None)
         t, i, j = tiles[k], r - k[0] * TILE, c - k[1] * TILE
-        out.append(float(t["band"][i, j]) / 100 * FT_PER_M if t["base"][i, j] == WATER else None)
+        cm = int(t["band"][i, j])
+        out.append(None if t["base"][i, j] != WATER or cm == NO_LIMIT else 0.0 if cm == ALWAYS else cm / 100 * FT_PER_M)
     return out
 
 
