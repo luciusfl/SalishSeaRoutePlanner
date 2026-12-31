@@ -201,15 +201,21 @@ def _tide(st: dict, t: datetime, dist: float, how: str) -> Tide | None:
     return Tide(t, h, datum, label) if h is not None else None
 
 
-def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime) -> list[dict]:
+def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime, straight: bool = False) -> list[dict]:
     """Predicted low waters between start and end at the tide stations nearest by water to the
     points (each station once, in the order first met): [{"station", "agency", "datum", "lows":
-    [(time, ft)]}]. NOAA heights in ft above MLLW, CHS above chart datum (LLWLT)."""
+    [(time, ft)]}]. NOAA heights in ft above MLLW, CHS above chart datum (LLWLT). straight: a point no
+    station reaches by water (an entrance narrower than the raster, as Mitchell Bay's) gets the nearest
+    in a straight line within DATUM_STRAIGHT_KM, the one tide_at uses; not when one by water only failed."""
     from . import water
     out: dict[str, dict] = {}
     for la, lo in points:
         found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None,
                               kind="tide")
+        if found is None and straight and water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, kind="tide") is None:
+            d, near = nearest(tide_stations(), la, lo)[0]
+            if d <= DATUM_STRAIGHT_KM * 1000 and near["id"] not in _failed:
+                found = (d, near, None)
         if found is None or found[1]["id"] in out:
             continue
         st = found[1]

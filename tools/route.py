@@ -2128,15 +2128,20 @@ MINUS_TIDE_UNTIL_H = 10       # an anchorage's minus tide: from arrival to 10:00
 def overnight_minus_tide(x: dict) -> dict | None:
     """The lowest predicted tide at an anchorage from the boat's arrival there to 10:00 local the
     next morning (a night at anchor; the user's rule, 2026-12-20), at the tide station nearest by
-    water: {"ft", "time", "station"} when below 0 ft (MLLW; chart datum in Canada), else None."""
+    water: {"ft", "time", "station"} when below 0 ft (MLLW; chart datum in Canada), None when it stays
+    above, {"unknown": True} when the tide could not be had."""
     low = overnight_low_tide(x)
-    return low if low and low["ft"] < 0 else None
+    if low is None:
+        return {"unknown": True}
+    return low if low["ft"] < 0 else None
 
 
 def overnight_low_tide(x: dict, until: datetime | None = None) -> dict | None:
     """The lowest predicted tide at an anchorage from the boat's arrival there (x["arrive"]) to until
     (default 10:00 local the next morning), at the tide station nearest by water: {"ft", "time",
-    "station"}, None without a prediction. The multi-day trip page gives it to the next departure."""
+    "station"}. None when that station's low waters could not be had, or its tide at either end: the lowest
+    of what is left, or of another station, would pass for the night's lowest. The multi-day trip page
+    gives it to the next departure."""
     try:
         arrive = datetime.fromisoformat(x["arrive"])
     except (KeyError, TypeError, ValueError):
@@ -2144,16 +2149,17 @@ def overnight_low_tide(x: dict, until: datetime | None = None) -> dict | None:
     loc = arrive.astimezone(LOCAL_TZ)
     end = until or (loc + timedelta(days=1)).replace(hour=MINUS_TIDE_UNTIL_H, minute=0, second=0, microsecond=0)
     try:
-        found = tide_mod.low_waters([(x["lat"], x["lon"])], arrive, end)
-        cands = [(t, h) for st in found for t, h in st["lows"]]
-        station = found[0]["station"] if found else None
+        found = tide_mod.low_waters([(x["lat"], x["lon"])], arrive, end, straight=True)
+        if not found:
+            return None
+        st = found[0]
+        cands, station = list(st["lows"]), st["station"]
         for t in (arrive, end):                  # the tide may still be falling at either end
             tt = tide_mod.tide_at(x["lat"], x["lon"], t)
-            if tt is not None:
-                cands.append((t, tt.height_ft))
+            if tt is None or not tt.station.startswith(f"{st['agency']} {station} ("):
+                return None
+            cands.append((t, tt.height_ft))
     except Exception:                            # no prediction: the column stays empty
-        return None
-    if not cands:
         return None
     t, h = min(cands, key=lambda c: c[1])
     return {"ft": round(h, 1), "time": t.isoformat(), "station": station}
@@ -2202,7 +2208,7 @@ def shelter_cells(x: dict) -> dict:
         notes.append("" if label and label in (x.get("buoys") or "") else label)
     return {"name": x["name"], "link": x["link"],
             "rating": x["rating"], "wind": x.get("wind", "no forecast"), "why": x["reason"],
-            "minus": (f"{mt['ft']:.1f} ft, {datetime.fromisoformat(mt['time']).astimezone(LOCAL_TZ):%a %H:%M}"
+            "minus": ("unknown" if (x.get("minus_tide") or {}).get("unknown") else f"{mt['ft']:.1f} ft, {datetime.fromisoformat(mt['time']).astimezone(LOCAL_TZ):%a %H:%M}"
                       if (mt := x.get("minus_tide")) else "–"),
             "notes": _after_sentence(why_not, "; ".join(n for n in notes if n))}
 

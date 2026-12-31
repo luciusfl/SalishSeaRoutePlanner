@@ -927,6 +927,56 @@ def summary_warning():
     return _differs([re.sub("<[^>]+>", "", g) for g in got], [zone, "Gusts of 25 kn or more."])
 
 
+@check("the lowest tide overnight, and an anchorage's Minus tide: its station's own low water, or said to be not known when that station or every server is down; never the tide at arrival, or another station's")
+def overnight_tide():
+    from . import multiday, route, tides
+    lat, lon = 48.1125, -122.7530                # Point Hudson
+    arrive = datetime.now(LOCAL_TZ).replace(hour=16, minute=0, second=0, microsecond=0) + timedelta(days=300)   # not kept
+    low = arrive + timedelta(hours=9)
+    day = {"arrive": arrive.isoformat(), "legs": [{"to": {"lat": lat, "lon": lon}}],
+           "marinas": {"destination": {"name": "Marina", "link": "x", "lat": lat, "lon": lon}}}
+
+    def fresh():
+        return _put(tides, _failed=set(), _series={}, _hilo={}, _chs_blocks={})
+
+    def height(t):                               # 2 ft below the datum at `low`, 8 ft above it 6 h either side
+        return 3 - 5 * math.cos(math.pi * (t - low) / timedelta(hours=6))
+
+    def noaa(down):
+        def get(sid, start, interval):
+            if sid in down:
+                raise LookupError("test")
+            start = start.astimezone(UTC)
+            if interval == "hilo":
+                turns = [low.astimezone(UTC) + timedelta(hours=6 * k) for k in range(-12, 13)]
+                return [(t, height(t)) for t in turns if start <= t <= start + timedelta(hours=48)]
+            return [(t, height(t)) for t in (start + timedelta(minutes=6 * k) for k in range(481))]
+        return get
+
+    def column(lat=lat, lon=lon):                # the anchorage table's Minus tide
+        x = {"lat": lat, "lon": lon, "arrive": day["arrive"], "name": "A", "link": "x", "rating": "good", "reason": "", "kind": ""}
+        return route.shelter_cells({**x, "minus_tide": route.overnight_minus_tide(x)})["minus"]
+    asked = []
+    with fresh(), _put(tides, _noaa=lambda sid, *a: asked.append(sid) or noaa(())(sid, *a)):
+        up = route.overnight_low_tide({"lat": lat, "lon": lon, "arrive": day["arrive"]})
+        text, cells = multiday.night(day)["tide"], [column()]
+        cells.append(column(48.5704, -123.1586))     # Mitchell Bay: its station is not found by water, 1.5 km off
+    with fresh(), _put(tides, _noaa=lambda *a: [(t, h + 5) for t, h in noaa(())(*a)]):      # never below the datum
+        cells.append(column())
+    with fresh(), _put(tides, _noaa=noaa(asked[:1])):          # the nearest station only
+        one = multiday.night(day)["tide"]
+    with fresh(), _put(tides, _noaa=noaa(asked[:1])):
+        cells.append(column())
+    with fresh(), _put(common, _missing={}), _servers(_http_error(503)), contextlib.redirect_stderr(io.StringIO()):
+        none = multiday.night(day)["tide"]
+        cells.append(column())
+    unknown = "Lowest tide overnight: not known"
+    if not up or up["ft"] != -2.0 or datetime.fromisoformat(up["time"]) != low or not up["station"]:
+        return f"{up}, not -2.0 ft at {low:%H:%M}"
+    return (_differs(("−2.0 ft" in text, one.startswith(unknown), none.startswith(unknown)), (True, True, True))
+            or _differs(cells, [f"-2.0 ft, {low:%a %H:%M}"] * 2 + ["–", "unknown", "unknown"]))
+
+
 @check("a plan that uses NONNA, the CHS depth grid, carries its licence's notice: a depth read, or a pass whose depth rests on it; no other plan does")
 def nonna_notice():
     from types import SimpleNamespace as NS

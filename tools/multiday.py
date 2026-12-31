@@ -70,10 +70,10 @@ def _red_wind(w: str) -> str:
     return re.sub(r"(gusts? (?:to )?)(\d+)(?! kn)", lambda m: m[1] + red(m[2], m[2]), w)
 
 
-def _tide(mt: dict | None) -> str | None:
+def _tide(mt: dict | None) -> str:
     from .route import MINUS_TIDE_FT
-    if not mt:
-        return None
+    if not mt:                                    # said, not left out: the depth at anchor rests on it
+        return "Lowest tide overnight: not known, as no tide station gave a prediction; check it before you stop there"
     s = f"{mt['ft']:+.1f} ft at {_t(mt['time']):%a %H:%M}".replace("-", "−")
     return "Lowest tide overnight: " + (RED % s if mt["ft"] < MINUS_TIDE_FT else s) + f" ({mt['station'].title()} station)"
 
