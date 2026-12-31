@@ -43,7 +43,7 @@ The numbered sections follow a plan from start to end: 1 in Routing (with Passes
 | [design/Security.md](design/Security.md) | What the planner may do on a computer, what it sends out, and the known risks |
 | [design/Limitations.md](design/Limitations.md) | Known limitations |
 | [design/Testing.md](design/Testing.md) | How to test, the checks of the single tools, what the samples do not cover, what is not tested yet, and the index of the results |
-| [design/tests/](design/tests/) | The test results, one file per topic above (tests/Routing.md …) |
+| [design/tests/](design/tests/) | The test results, one file per topic above (tests/Routing.md …); and [Replay.md](design/tests/Replay.md): whole plans tested from recorded web answers, without the internet, with outages made on purpose |
 
 ## Which files describe each tool
 
@@ -72,6 +72,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | marinas.py, crawler.py | AnchoragesAndMarinas, Caching, Testing |
 | boat.py, polar.py | Boat, Timing, Testing |
 | covered.py, profiles.py | Testing, Performance |
+| replay.py | tests/Replay, Testing, Security |
 | settings.py | Boat, Timing, Departure, Testing |
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |

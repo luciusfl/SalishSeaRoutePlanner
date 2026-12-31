@@ -1,0 +1,44 @@
+{
+ "depart": "2027-01-05T17:00",
+ "arrive": "2027-01-05T20:40",
+ "nm": 7.2,
+ "legs": [
+  {
+   "from": [
+    47.6808,
+    -122.4126,
+    "Off Shilshole"
+   ],
+   "to": [
+    47.79,
+    -122.485,
+    "Off Kingston"
+   ],
+   "nm": 7.18,
+   "end": "2027-01-05T20:40",
+   "depth": null,
+   "wind_kn": 3.8,
+   "current_kn": 0.35,
+   "sog_kn": 2.04,
+   "wind_from": [
+    "GFS"
+   ],
+   "current_from": [
+    "NOAA Edmonds, 2.5 miles West of",
+    "NOAA Point Jefferson, East of",
+    "NOAA President Point, 1.5 miles east of",
+    "none"
+   ]
+  }
+ ],
+ "warnings": [
+  "Out-of-date data used, fetched 2026-12-23: current prediction stations were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer.",
+  "Out-of-date data used, fetched 2026-12-23: stations of the Pacific region were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer.",
+  "Out-of-date data used, fetched 2026-12-23: tide prediction stations were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer."
+ ],
+ "notes": [
+  "Tidal currents for 4.9 of 7.2 nm: NOAA/CHS station predictions (tide only: no wind or river outflow), because SSCOFS forecasts only about 3 days ahead. Replan within 3 days of departure for SSCOFS. Wind: GFS (25 km grid, 3-hourly beyond 5 days) for the whole passage, because HRRR (3 km) forecasts only about 2 days ahead. Replan within 2 days of departure for HRRR.",
+  "NWS point forecast did not answer in time: the model wind could not be compared with it.",
+  "No current data due to outside SSCOFS range and no station within 10 km for 2.3 of 7.2 nm (Off Shilshole → Off Kingston): current taken as 0 there."
+ ]
+}

@@ -25,6 +25,7 @@ dev = [
 test = [
     "coverage>=7",     # how much of the code they run (tools/covered.py); not fetched for sailing either
     "pytest>=9.2.0",   # the test cases of tests/ (uv run --group test pytest); not fetched for sailing
+    "time-machine>=3",
 ]
 
 [tool.uv]

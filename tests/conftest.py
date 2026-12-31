@@ -12,9 +12,14 @@ from tools import boat
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
+    connect = socket.socket.connect
+
     def refuse(*a, **k):
         raise AssertionError("a test case asked the network: give it its input instead")
-    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+    def only_here(self, address):                 # tools/replay.py's server on this computer
+        return connect(self, address) if address[0] == "127.0.0.1" else refuse()
+    monkeypatch.setattr(socket.socket, "connect", only_here)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 

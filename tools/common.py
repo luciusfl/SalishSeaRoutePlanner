@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-CACHE_DIR = PROJECT_DIR / ".cache"
+CACHE_DIR = Path(os.environ.get("PLANNER_CACHE") or PROJECT_DIR / ".cache")   # another folder: a recorded plan made again (tools/replay.py)
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 UTC = timezone.utc
 

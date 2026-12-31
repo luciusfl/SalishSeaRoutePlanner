@@ -54,3 +54,5 @@ boat.txt
 .cache/busy/
 # The Python environment uv makes (pyproject.toml, uv.lock)
 .venv/
+# large recordings of web answers (tools/replay.py): this computer only
+tests/recordings/local/

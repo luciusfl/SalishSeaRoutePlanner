@@ -1,0 +1,63 @@
+{
+ "depart": "2027-01-01T17:00",
+ "arrive": "2027-01-01T18:34",
+ "nm": 7.2,
+ "legs": [
+  {
+   "from": [
+    47.6808,
+    -122.4126,
+    "Off Shilshole"
+   ],
+   "to": [
+    47.7872,
+    -122.481,
+    "Off Great Peninsula"
+   ],
+   "nm": 6.96,
+   "end": "2027-01-01T18:32",
+   "depth": "PASS",
+   "wind_kn": 9.27,
+   "current_kn": 0.26,
+   "sog_kn": 4.89,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 12-31 15z"
+   ]
+  },
+  {
+   "from": [
+    47.7872,
+    -122.481,
+    "Off Great Peninsula"
+   ],
+   "to": [
+    47.79,
+    -122.485,
+    "Off Kingston"
+   ],
+   "nm": 0.23,
+   "end": "2027-01-01T18:34",
+   "depth": "PASS",
+   "wind_kn": 8.78,
+   "current_kn": 0.08,
+   "sog_kn": 5.8,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 12-31 15z"
+   ]
+  }
+ ],
+ "warnings": [
+  "Out-of-date data used, fetched 2026-12-23: current prediction stations were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer.",
+  "Out-of-date data used, fetched 2026-12-23: stations of the Pacific region were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer.",
+  "Out-of-date data used, fetched 2026-12-23: tide prediction stations were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer."
+ ],
+ "notes": [
+  "NWS point forecast not available for the passage (US waters only, about 7 days ahead): the model wind could not be compared with it."
+ ]
+}

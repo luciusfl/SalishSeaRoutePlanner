@@ -28,6 +28,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Servers.md](tests/Servers.md) | The servers (6 results) |
 | [tests/BackgroundJobs.md](tests/BackgroundJobs.md) | The background jobs (6 results) |
 | [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (22 results) |
+| [tests/Replay.md](tests/Replay.md) | How recorded web answers work, and their limits (no results) |
 | [tests/Coverage.md](tests/Coverage.md) | How much of the code the tests run, and the largest gaps (2 results) |
 
 ## Not tested yet
@@ -37,12 +38,12 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - The interactive map page on a long route (only its static picture was checked).
 - The map page on a phone-width screen.
 - The PDF in real email apps and on a phone (only checked as a file); the PDF, and everything else, on a Mac or Linux (only Windows so far).
-- A server that answers slowly or now and then (only one that does not answer at all was made to fail, see "Servers down" in [tests/Servers.md](tests/Servers.md)).
+- A whole plan with a server that answers slowly or now and then (a single request is: test_replay.py; whole plans were made with servers that fail every time).
 
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 940 in about 20 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 993 in about a minute, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection beyond this computer an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
 - test_safe_water.py: the one rule for safe water at every depth a chart can write; and the same made-up chart, each kind of danger as a point, area or line, given to the leg check and to the path finder's grid, US and Canadian: the four must agree.
 - test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
@@ -58,6 +59,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - test_boat_file.py: every number of the Tartan's speed tables as written, between and beyond them; other owners' files; each value that can't be, or is not realistic, refused and named, in a boat file and a polar spreadsheet; real boats from a dinghy to a very large yacht are not refused.
 - test_settings.py: every option of route.py arrives, nobody can change the settings, two boats and five ways to plan the same passage timed side by side give the times each has alone, each boat's own depth, and a powerboat never uses a polar.
 - test_covered.py: the record of the coverage.
+- test_replay.py: two whole plans made again from recorded web answers, and 16 outages of one server or all, each of which must be named in the plan ([tests/Replay.md](tests/Replay.md)); the web code itself (`common.http_bytes`) against a server on this computer: redirects, a busy server, half an answer, no answer, an allowance used up.
 - test_shelter.py: an anchorage's rating by wind and direction, a marina's depth.
 - test_find_route.py: the whole path finder on made-up water, from the points given to the waypoints handed over: round shoals, the larger box, an end moved into deep water, a low bridge, a leg split where its check fails, the stored pass lines both ways, the names.
 - test_low_bridges.py: which bridges and cables close the water for the mast, and whether a lagoon lies behind one.
