@@ -164,6 +164,24 @@ def test_motoring_in_light_wind_needs_no_speed_given(sea, the_boat):
     assert minutes(Settings(b, motor_below=12.0, motor_speed=4.0)) > minutes(Settings(b, motor_below=12.0))
 
 
+def test_a_powerboat_never_uses_a_polar(sea, tmp_path, monkeypatch):
+    """Polars are for sailing yachts (the user, 2026-12-31): the tables and the spreadsheet left in a copied file are not
+    even read, and she runs at her cruising speed in any wind, whatever its angle."""
+    def never(*a, **k):
+        raise AssertionError("a polar was used for a powerboat")
+    f = tmp_path / "Power.md"
+    f.write_text((boat.BOATS_DIR / "Tartan 4100.md").read_text(encoding="utf-8")
+                 .replace("| boat_type | sailboat |", "| boat_type | powerboat |\n| polar_filename | polar.xlsx |")
+                 .replace("| motor_speed_kn | 6 |", "| motor_speed_kn | 12 |"), encoding="utf-8")
+    for what in ("Polar", "_read"):
+        monkeypatch.setattr(polar, what, never)
+    monkeypatch.setattr(boat, "read_sails", never)
+    cfg = settings.from_args(args(boat=str(f)))
+    p = polar.load(cfg.boat)
+    assert {route.sail(cfg, p, tws, twd, 0.0)[0::4] for tws in (0, 3, 15, 40) for twd in (0, 40, 90, 180)} == {("motor", 12)}
+    assert minutes(cfg) == pytest.approx(30, abs=0.1)                  # 6 nm
+
+
 # ---------------------------------------------------------------- the depth of each boat
 
 @pytest.fixture
