@@ -39,6 +39,9 @@ boat.txt
 .cache/service_log.txt
 .cache/request_log.sqlite
 
+# When this computer itself fetched the files of .cache/ kept in git (their times as in git: fetch_cycle.json)
+.cache/fetch_cycle_local.json
+
 # Notices to Mariners (US Coast Guard, Canadian Coast Guard) read for a plan, kept 6 hours: local cache only
 .cache/notices/
 # Run times of the test plans (tools/profiles.py): local only

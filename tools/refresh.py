@@ -19,6 +19,8 @@ NONNA step (chs.nonna_wanted).
 
     uv run -m tools.refresh            what is due (nothing fetched)
     uv run -m tools.refresh --run      refresh it now, in this window
+    uv run -m tools.refresh --ship     before committing refreshed files: bring this computer's fetch times
+                                       (fetch_cycle_local.json) into fetch_cycle.json, which is in git
 """
 from __future__ import annotations
 
@@ -176,7 +178,14 @@ def main() -> None:
     common.utf8_console()
     ap = argparse.ArgumentParser(description="The background refresh of data due (normally run by the background download).")
     ap.add_argument("--run", action="store_true", help="refresh it now, in this window")
+    ap.add_argument("--ship", action="store_true",
+                    help="bring this computer's fetch times into fetch_cycle.json, before committing refreshed files")
     a = ap.parse_args()
+    if a.ship:
+        names = common.ship_fetch_times()
+        print("fetch_cycle.json updated, commit it with the refreshed files: " + ", ".join(names) if names
+              else "fetch_cycle.json is up to date")
+        return
     if not a.run:
         p = pending()
         print("\n".join(p) if p else "nothing due")

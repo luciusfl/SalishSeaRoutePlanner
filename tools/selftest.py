@@ -972,6 +972,35 @@ def file_sizes():
             or _differs(kept["map"], [200000, 200000, 200000, 280000, 320000, 200000]))
 
 
+@check("the age of kept data: this computer's own fetch counts while its files are there, and reaches the file in git only when asked")
+def fetch_times():
+    import os
+    name = "noaa_tide_stations.json"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        data, git, local = d / name, d / "fetch_cycle.json", d / "fetch_cycle_local.json"
+        old = (datetime.now(UTC) - timedelta(days=30)).isoformat(timespec="seconds")
+        shipped = json.dumps({"families": {name: {"oldest": old, "newest": old}}})
+        data.write_text("[]", encoding="utf-8")
+        git.write_text(shipped, encoding="utf-8")
+
+        def due():                             # as a new run sees it
+            common._cycle = None
+            return common.family_due(name)
+        with _put(common, CACHE_DIR=d, FETCH_CYCLE=git, FETCH_CYCLE_LOCAL=local, _cycle=None, _cycle_changes={}):
+            got = [due()]                      # 30 days old, fetched again after 7
+            common.record_fetch(data)
+            got += [due(), git.read_text(encoding="utf-8") == shipped]
+            later = time.time() + 3600         # git put another copy of the file there
+            os.utime(data, (later, later))
+            got += [due(), common.ship_fetch_times()]
+            os.utime(data)
+            got += [due(), common.ship_fetch_times()]
+            local.unlink()
+            got += [due(), common.ship_fetch_times()]
+    return _differs(got, [True, False, True, True, [], False, [name], False, []])
+
+
 @check("Canadian charts down while a pass's channel is painted: the painting is not kept")
 def channel_kept():
     import numpy as np

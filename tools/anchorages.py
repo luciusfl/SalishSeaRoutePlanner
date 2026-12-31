@@ -133,7 +133,7 @@ _parts: dict[str, list[str]] = {}       # family: the start times of its parts c
 
 def _note_checked(family: str, started: str, parts: int = 1) -> None:
     """One part (a chapter) was checked against its source; once all `parts` of the family were, it
-    is recorded in fetch_cycle.json, from the first check's start."""
+    is recorded in the fetch cycle, from the first check's start."""
     from .common import record_family
     done = _parts.setdefault(family, [])
     done.append(started)

@@ -818,7 +818,12 @@ def http_json(url: str, params: dict | None = None, timeout: float | None = None
 # in .cache/fetch_cycle.json (in git), by family: files fetched from one source and refreshed together
 # (the 414 Canadian chart land tiles, the datums of every NOAA station ...). A family's age is that of
 # its oldest file; when it is due, the whole family is fetched again.
+# fetch_cycle.json holds the times of the data as it is in git, and only `tools.refresh --ship` changes
+# it. What this computer fetched since is in fetch_cycle_local.json (local only); per family the later
+# of the two counts (_cycle_read).
 FETCH_CYCLE = CACHE_DIR / "fetch_cycle.json"
+FETCH_CYCLE_LOCAL = CACHE_DIR / "fetch_cycle_local.json"
+CYCLE_FILE_SLACK_S = 60          # a file may be this much younger than its noted fetch (written just before the note)
 _MDAPI = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi"
 _IWLS = "https://api-iwls.dfo-mpo.gc.ca/api/v1"
 _ENCD = "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect"
@@ -1037,7 +1042,7 @@ def _family_words(key: str, url: str) -> tuple[str, str]:
 STORED_WHAT = {"enc": "the NOAA chart answers (depths, land, hazards)", "predictions": "tide and current predictions",
                "chs": "the Canadian chart answers (depths, hazards, names)"}
 _cycle: dict | None = None
-_cycle_changes: dict[str, dict] = {}         # this run's family entries, applied to the file on disk
+_cycle_changes: dict[str, dict] = {}         # this run's family entries, applied to the local file on disk
 _cycle_lock = threading.RLock()
 _refreshing: set[str] = set()
 _refresh_tried: set[str] = set()
@@ -1065,11 +1070,60 @@ def family_files(name: str) -> list[Path]:
     return [f] if f.exists() else []
 
 
-def _cycle_read() -> dict:
+def _cycle_file(path: Path) -> dict:
     try:
-        return json.loads(FETCH_CYCLE.read_text(encoding="utf-8")).get("families", {})
+        return json.loads(path.read_text(encoding="utf-8")).get("families", {})
     except (OSError, ValueError):
         return {}
+
+
+def _local_holds(name: str, e: dict) -> bool:
+    """A family's local entry still describes its files: none was written after the fetch it notes. Git
+    (a pull, a discarded change) may have put another copy there, of which only fetch_cycle.json knows
+    the age; an edit by hand counts the same."""
+    if not e.get("oldest") or not e.get("newest"):
+        return False
+    files = family_files(name)
+    until = datetime.fromisoformat(e["newest"]).timestamp() + CYCLE_FILE_SLACK_S
+    return bool(files) and all(f.stat().st_mtime <= until for f in files)
+
+
+def _cycle_read() -> dict:
+    """The families' entries: those in git, and this computer's own where they are later and still hold."""
+    fams = _cycle_file(FETCH_CYCLE)
+
+    def times(e):
+        return tuple(datetime.fromisoformat(e[k]).timestamp() if e.get(k) else 0.0 for k in ("oldest", "newest"))
+    for name, e in _cycle_file(FETCH_CYCLE_LOCAL).items():
+        if name in FAMILIES and times(e) > times(fams.get(name, {})) and _local_holds(name, e):
+            fams[name] = e
+    return fams
+
+
+def _cycle_write(path: Path, about: str, fams: dict) -> None:
+    write_atomic(path, json.dumps({"about": about, "families": {k: fams[k] for k in sorted(fams)}}, indent=1))
+
+
+def ship_fetch_times() -> list[str]:
+    """Bring this computer's fetch times into fetch_cycle.json, to be committed with the refreshed files
+    (refresh.py --ship); returns the families whose entry changed."""
+    with _cycle_lock:
+        old, new = _cycle_file(FETCH_CYCLE), _cycle_read()
+        changed = [k for k in sorted(new) if new[k] != old.get(k)]
+        if changed:
+            _cycle_write(FETCH_CYCLE, CYCLE_ABOUT, new)
+        return changed
+
+
+CYCLE_ABOUT = ("When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) "
+               "and when it is fetched again. A family is a folder (name ending in /: every file in it) or a "
+               "single file. Git does not keep file times, so the age of these files is "
+               "counted from here, from the family's oldest file, not from the file's date. These are the times of "
+               "the files as they are in git, written by uv run -m tools.refresh --ship before they are committed; "
+               "what a computer fetched since is in its own fetch_cycle_local.json (not in git).")
+CYCLE_ABOUT_LOCAL = ("When this computer itself fetched families of files in .cache/ (UTC), written by the tools; not in "
+                     "git. An entry counts where it is later than the one in fetch_cycle.json and the family's files "
+                     "were not replaced since.")
 
 
 def _cycle_families() -> dict:
@@ -1084,9 +1138,8 @@ def _now_iso() -> str:
 
 
 def _cycle_put(name: str, oldest: str | None = None, newest: str | None = None) -> None:
-    """Update one family's entry and write the file: re-read from disk first, so the entries another
+    """Update one family's entry and write the local file: re-read from disk first, so the entries another
     run wrote meanwhile are kept, then this run's changes on top."""
-    import os
     global _cycle
     spec = FAMILIES[name]
     with _cycle_lock:
@@ -1103,22 +1156,15 @@ def _cycle_put(name: str, oldest: str | None = None, newest: str | None = None) 
         if name in SOURCES:
             e["source"] = SOURCES[name]
         _cycle_changes[name] = e
-        fams = _cycle_read()
-        fams.update(_cycle_changes)
-        _cycle = fams
-        doc = {"about": "When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) "
-                        "and when it is fetched again. A family is a folder (name ending in /: every file in it) or a "
-                        "single file. Written by the tools; git does not keep file times, so the age of these files is "
-                        "counted from here, from the family's oldest file, not from the file's date.",
-               "families": {k: fams[k] for k in sorted(fams)}}
+        _cycle = {**_cycle_read(), **_cycle_changes}
         try:
-            write_atomic(FETCH_CYCLE, json.dumps(doc, indent=1))
+            _cycle_write(FETCH_CYCLE_LOCAL, CYCLE_ABOUT_LOCAL, {**_cycle_file(FETCH_CYCLE_LOCAL), **_cycle_changes})
         except PermissionError:                 # another run kept it open: its next write carries this one's entries
             pass
 
 
 def record_fetch(path: Path, refresh_days: float | None = None, refresh: str | None = None) -> None:
-    """Note in fetch_cycle.json that a file of a family was fetched or built now (its interval and rule
+    """Note in fetch_cycle_local.json that a file of a family was fetched or built now (its interval and rule
     come from FAMILIES). A family of one file is then all new; in a larger family only its newest
     date moves, until the whole family has been fetched again (record_family)."""
     f = family_of(path)
@@ -1151,7 +1197,7 @@ def family_due(name: str) -> bool:
 
 
 def fetched_at(path: Path) -> float | None:
-    """When the file's family was fetched (its oldest file, epoch s), from fetch_cycle.json; else the
+    """When the file's family was fetched (its oldest file, epoch s), from the fetch cycle; else the
     file's modification time (a file in no family); None if the file does not exist."""
     path = Path(path)
     if not path.exists():

@@ -1,5 +1,5 @@
 {
- "about": "When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) and when it is fetched again. A family is a folder (name ending in /: every file in it) or a single file. Written by the tools; git does not keep file times, so the age of these files is counted from here, from the family's oldest file, not from the file's date.",
+ "about": "When each family of files in .cache/ kept in git was fetched (UTC: its oldest and newest file) and when it is fetched again. A family is a folder (name ending in /: every file in it) or a single file. Git does not keep file times, so the age of these files is counted from here, from the family's oldest file, not from the file's date. These are the times of the files as they are in git, written by uv run -m tools.refresh --ship before they are committed; what a computer fetched since is in its own fetch_cycle_local.json (not in git).",
  "families": {
   "VHF.json": {
    "oldest": "2026-12-17T12:00:00+00:00",
