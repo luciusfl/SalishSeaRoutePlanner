@@ -26,6 +26,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import safewater
 from .common import charted_m, CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, FT_PER_M, M_PER_DEG_LAT, M_PER_NM
 
 MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer"
@@ -409,7 +410,7 @@ def chart_depth_m(lat: float, lon: float, radius_m: float = 50) -> dict:
 # ---------------------------------------------------------------- depths for routes (path finder, leg check)
 
 LAYER_HAZARDS = 3           # "Dangers": UWTROC, WRECKS, OBSTRN
-D_NONE, D_OPEN, D_BAND, D_SHOAL = 0, 1, 2, 3   # no depth area / at least the minimum / spans it / under it
+D_NONE = 0                  # no depth area at a point; else safewater.OPEN, BAND or SHOAL
 
 
 _tile_depth: dict = {}             # (i, j) -> [(key, kind, object)], for the run: each tile read and parsed once
@@ -583,29 +584,16 @@ def paint_depth_limits(north: float, west: float, dlat: float, dlon: float, nrow
         for a in layer:
             m = mask([a["geometry"]])
             sc_any |= m
-            sc_shoal[m] = np.minimum(sc_shoal[m], a["d2"])
-            sc_band[m] = np.minimum(sc_band[m], a["d1"])
+            least, deep = safewater.limits(a["d1"], a["d2"])
+            sc_band[m] = np.minimum(sc_band[m], least)
+            sc_shoal[m] = np.minimum(sc_shoal[m], deep)
         charted |= sc_any
         shoal[sc_any], band[sc_any] = sc_shoal[sc_any], sc_band[sc_any]
     for a in areas:
         if a.get("hazard_area"):
             m = mask([a["geometry"]]) & charted
-            shoal[m] = np.minimum(shoal[m], a["d1"] + 1e-3)   # shoal under a minimum deeper than its depth
+            shoal[m] = np.minimum(shoal[m], safewater.danger_limit(a["depth"]))
     return charted, shoal, band, hz
-
-
-def paint_depths(north: float, west: float, dlat: float, dlon: float, nrow: int, ncol: int, min_m: float,
-                 objects=None):
-    """Depth class (D_NONE, D_OPEN, D_BAND, D_SHOAL) of each cell of a raster with its top-left
-    corner at (north, west), from the Canadian charts, for the minimum depth min_m (see
-    paint_depth_limits). Returns (classes, hazards) with the hazards of depth_objects."""
-    import numpy as np
-    charted, shoal, band, hz = paint_depth_limits(north, west, dlat, dlon, nrow, ncol, objects)
-    out = np.zeros((nrow, ncol), dtype=np.uint8)
-    out[charted] = D_OPEN
-    out[charted & (band < min_m - 1e-6)] = D_BAND
-    out[charted & (shoal <= min_m + 1e-6)] = D_SHOAL
-    return out, hz
 
 
 def _area_edges(a: dict):
@@ -655,7 +643,7 @@ def hazards_near(objects, lat1: float, lon1: float, lat2: float, lon2: float, mi
     from .common import off_line_m
     from .depth import _near, _prep
     areas, points = objects
-    shallow = lambda h: h["depth"] is None or h["depth"] < min_m
+    shallow = lambda h: safewater.danger_blocks(h["depth"], min_m)
     out = [h for h in points if shallow(h) and off_line_m(h["y"], h["x"], [(lat1, lon1), (lat2, lon2)]) <= buffer_m]
     shapes = [_prep({"attributes": a, "geometry": a["geometry"]}) for a in areas if a.get("hazard_area") and shallow(a)]
     return out + _near(shapes, lat1, lon1, lat2, lon2, buffer_m)
@@ -693,8 +681,7 @@ def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=No
         if b is None:
             out.append((D_NONE, float("nan"), float("nan")))
         else:
-            k = D_OPEN if b["d1"] >= min_m - 1e-6 else D_SHOAL if b["d2"] <= min_m + 1e-6 else D_BAND
-            out.append((k, b["d1"], b["d2"]))
+            out.append((safewater.depth_class(b["d1"], b["d2"], min_m), b["d1"], b["d2"]))
     return out
 
 
@@ -948,10 +935,10 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     if (cl == LAND).any():
         res["status"] = "FAIL"
         res["reasons"].append("crosses land (Canadian chart)")
-    shoal = [d for (k, d, d2), c in zip(dc, cl) if k == D_SHOAL]
+    shoal = [d for (k, d, d2), c in zip(dc, cl) if k == safewater.SHOAL]
     nodep = sum(1 for (k, _, _), c in zip(dc, cl) if k == D_NONE and c == WATER)
     nochart = sum(1 for (k, _, _), c in zip(dc, cl) if k == D_NONE and c not in (WATER, LAND))
-    band = [i for i, (k, _, _) in enumerate(dc) if k == D_BAND]
+    band = [i for i, (k, _, _) in enumerate(dc) if k == safewater.BAND]
     d1s = [d for k, d, _ in dc if k != D_NONE]
     res["min_m"] = min(d1s) if d1s else None
     if shoal:

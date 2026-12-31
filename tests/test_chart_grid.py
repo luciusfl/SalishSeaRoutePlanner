@@ -140,7 +140,7 @@ def test_a_dredged_channel_through_a_shoal_is_open_at_its_maintained_depth(paint
 
 
 def test_an_area_without_a_depth_does_not_open_water(paint):
-    assert (paint([cover(HARBOUR), area(HARBOUR, ALL, None, None)])[0] == NODATA).all()
+    assert (paint([cover(HARBOUR), area(HARBOUR, ALL, None, None)])[0] == SHOAL).all()
 
 
 @pytest.mark.parametrize("layer, attrs, blocks", [

@@ -43,6 +43,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 | tools/boat.py, polar.py | Active boat; polar speeds. |
 | tools/wind.py, crosscheck.py, ecmarine.py | Wind (HRRR → RRFS → GFS); model vs NWS crosscheck; Environment Canada warnings. |
 | tools/currents.py, tides.py, gates.py | SSCOFS / station currents; tide heights and datums; tidal gates. |
+| tools/safewater.py | The one rule whether water is deep enough, for a leg and for the path finder's grid, US and Canadian charts: change it only there. |
 | tools/depth.py, encupdates.py, chs.py, water.py, stationmap.py | Leg depth and clearance check; chart update check; Canadian charts; distance by water; nearest station by water, read from a map. |
 | tools/anchorages.py, marinas.py, crawler.py | Anchorages and park buoys; marinas; marina web sites. |
 | tools/notices.py, magvar.py, services.py, retry.py, jobs.py, refresh.py, profiles.py, selftest.py, progress.py, common.py | Notices to Mariners; magnetic variation; server limits; every retry (one in a plan; the background download waits for a server); jobs run as their own process at idle priority; the refresh of data due, which plans use as kept (the background download runs it); profiling and run times; the automatic check; what a plan says while it is made (pass it on to the user) and its log; HTTP, caching, Web Mercator (`merc`, `unmerc`), `position_link()`. |

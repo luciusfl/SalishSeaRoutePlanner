@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
                      http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
-from . import retry
+from . import retry, safewater
 from .services import NOAA_CHARTS
 from .tides import datums
 
@@ -991,22 +991,22 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
             for a in q.get((svc, "depth"), []) + q.get((svc, "dredged"), []):   # dredged: maintained depth
                 any_depth = True
                 d1, d2 = a.get("DRVAL1"), a.get("DRVAL2")
-                if d1 is None:
-                    continue
-                r.shallowest_chart_m = d1 if r.shallowest_chart_m is None else min(r.shallowest_chart_m, d1)
-                if d2 is not None and d2 <= MIN_DEPTH_M + 1e-6:
-                    r.shoal_area_m = d1 if r.shoal_area_m is None else min(r.shoal_area_m, d1)
+                cls = safewater.depth_class(d1, d2, MIN_DEPTH_M)
+                least = d1 if d1 is not None else min(0.0, d2 or 0.0)      # none given: it may be dry
+                r.shallowest_chart_m = least if r.shallowest_chart_m is None else min(r.shallowest_chart_m, least)
+                if cls == safewater.SHOAL:
+                    r.shoal_area_m = least if r.shoal_area_m is None else min(r.shoal_area_m, least)
                     r.fail(f"crosses depth area {_ft(d1)}–{_ft(d2)} ({scale} chart)")
-                elif d1 < MIN_DEPTH_M - 1e-6:
+                elif cls == safewater.BAND:
                     undecided.append(f"{_ft(d1)}–{_ft(d2)} ({scale})")
-        shoal = [a["Z"] for a in q.get((svc, "sounding"), []) if a.get("Z") is not None and a["Z"] < MIN_DEPTH_M]
+        shoal = [a["Z"] for a in q.get((svc, "sounding"), []) if a.get("Z") is not None and safewater.danger_blocks(a["Z"], MIN_DEPTH_M)]
         if shoal:
             r.shoal_sounding_m = min(shoal) if r.shoal_sounding_m is None else min(r.shoal_sounding_m, min(shoal))
             r.fail(f"sounding {_ft(min(shoal))} within {buffer_m:.0f} m ({scale} chart)")
         for key in HAZARDS:
             for a in q.get((svc, key), []):
                 v = a.get("VALSOU")
-                if v is None or v < MIN_DEPTH_M:
+                if safewater.danger_blocks(v, MIN_DEPTH_M):
                     what = key.split("_")[0]
                     name = f" '{a['OBJNAM']}'" if a.get("OBJNAM") else ""
                     r.hazards.append(what)

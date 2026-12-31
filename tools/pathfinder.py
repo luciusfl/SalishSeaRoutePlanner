@@ -46,9 +46,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import boat as boat_mod
-from . import common
+from . import common, safewater
 from .common import (charted_m, CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
                      utf8_console, M_PER_DEG_LAT)
+from .safewater import BAND, NO_LIMIT, OPEN, SHOAL
 
 CELL_M = 75                # grid cell
 MARGIN_NM = 3.0            # area searched: the box around the points plus this...
@@ -59,7 +60,7 @@ NEAR_COST = {1: 1.5, 2: 0.6, 3: 0.25}   # extra cost per step by cells to the ne
 BAND_COST = 2.0            # extra cost per step in a band that spans the minimum depth
 SPLIT_ROUNDS = 6           # rounds of splitting failed legs
 SCALES = ["enc_general", "enc_coastal", "enc_approach", "enc_harbour"]   # coarse to fine
-NODATA, OPEN, BAND, SHOAL, LAND = 0, 1, 2, 3, 4
+NODATA, LAND = 0, 4         # a cell's class: these, or safewater.OPEN, BAND, SHOAL (1, 2, 3)
 
 
 @dataclass
@@ -100,7 +101,7 @@ BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
-GRID_PAINT = 2             # raise when a tile painted before is still good enough for a plan: it falls due, and is used until painted again
+GRID_PAINT = 3             # raise when a tile painted before is still good enough for a plan: it falls due, and is used until painted again
 GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as long as the CHS answers (chs.OBJ_MAX_AGE_DAYS)
 
 
@@ -188,12 +189,6 @@ def _paint(grid, shapes, all_touched):
 # from which above it is a band (BAND_CM), and the least depth of a point hazard within HAZARD_M
 # (HAZ_CM). NO_LIMIT: never; ALWAYS: at any minimum depth (a rock or obstruction of unknown depth).
 WATER = OPEN
-NO_LIMIT, ALWAYS = 32767, -32768
-
-
-def _cm(v) -> int:
-    """A depth in m as int16 cm, clipped (depths beyond ±320 m decide no class)."""
-    return int(max(-32000, min(32000, round(v * 100))))
 
 
 def _min_paint(grid, items, all_touched):
@@ -246,11 +241,11 @@ def _noaa_hazards(s: float, w: float, n: float, e: float):
     for (svc, key), feats in depth_mod.hazards_in((s, w, n, e), ("obstruction_area", "wreck_area")).items():
         for f in feats:
             v = f["attributes"].get("VALSOU")
-            area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _polygons(f)]
+            area_haz += [(g, safewater.danger_cm(v)) for g in _polygons(f)]
     for feats in depth_mod.hazards_in((s, w, n, e), ("obstruction_line",)).values():          # booms, snags, dolphins in a row
         for f in feats:
             v = f["attributes"].get("VALSOU")
-            area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _lines(f)]
+            area_haz += [(g, safewater.danger_cm(v)) for g in _lines(f)]
     coords = []                                   # (x, y, least depth in cm or ALWAYS)
     for (svc, key), feats in depth_mod.hazards_in((s, w, n, e),
                                                   ("sounding", "rock", "wreck_pt", "obstruction_pt")).items():
@@ -259,9 +254,9 @@ def _noaa_hazards(s: float, w: float, n: float, e: float):
             if key == "sounding":
                 if a.get("Z") is None:
                     continue
-                v = _cm(a["Z"])
+                v = safewater.danger_cm(a["Z"])
             else:
-                v = ALWAYS if a.get("VALSOU") is None else _cm(a["VALSOU"])
+                v = safewater.danger_cm(a.get("VALSOU"))
             g = f.get("geometry") or {}
             coords += [(g["x"], g["y"], v)] if "x" in g else [(q[0], q[1], v) for q in g.get("points", [])]
 
@@ -273,7 +268,7 @@ def _chs_hazard_areas(areas: list[dict]) -> list[tuple]:
     out = []
     for a in areas:
         if a.get("hazard_area"):
-            v = ALWAYS if a["depth"] is None else _cm(a["depth"])
+            v = safewater.danger_cm(a["depth"])
             out += [(g, v) for g in _polygons(a) + _lines(a)]
     return out
 
@@ -356,17 +351,15 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
         dsh, dbd, inside = [], [], []
         for f in polys[(svc, "Depth_Area")] + polys[(svc, "Dredged_Area")]:
             d1, d2 = f["attributes"].get("DRVAL1"), f["attributes"].get("DRVAL2")
-            if d1 is None:
-                continue
+            band_cm, shoal_cm = (safewater.cm(v) for v in safewater.limits(d1, d2))
             for g in _polygons(f):
-                dbd.append((g, _cm(d1)))          # a band under a minimum deeper than its shallow edge
+                dbd.append((g, band_cm))
+                dsh.append((g, shoal_cm))
                 inside.append(g)
-                if d2 is not None:
-                    dsh.append((g, _cm(d2)))      # shoal from a minimum at its deep edge
         for f in polys.get((svc, "Obstruction_area"), []) + polys.get((svc, "Wreck_area"), []):
             v = f["attributes"].get("VALSOU")
             for g in _polygons(f):
-                dsh.append((g, ALWAYS if v is None else _cm(v) + 1))   # shoal under a minimum deeper than v
+                dsh.append((g, safewater.cm(safewater.danger_limit(v))))   # shoal under a minimum deeper than v
         land = _paint(grid, [g for f in polys[(svc, "Land_Area")] for g in _polygons(f)], True)
         sc_shoal, sc_band = _min_paint(grid, dsh, True), _min_paint(grid, dbd, True)
         centre = _paint(grid, inside, False)
@@ -410,14 +403,13 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
                 m = ca[r0:r1, c0:c1]
                 base[r0:r1, c0:c1][m] = sub_base[m]
                 if csh is not None:
-                    to_cm = lambda a: np.where(np.isfinite(a), np.clip(np.round(a * 100), -32000, 32000), NO_LIMIT).astype(np.int16)
-                    shoal[r0:r1, c0:c1][m] = to_cm(csh)[m]
-                    band[r0:r1, c0:c1][m] = to_cm(cbd)[m]
+                    shoal[r0:r1, c0:c1][m] = safewater.cms(csh)[m]
+                    band[r0:r1, c0:c1][m] = safewater.cms(cbd)[m]
 
                 def ours(x, y):  # where no NOAA chart holds the cell (gaps between its areas too): there NOAA rules
                     r, c = grid.cell(y, x)
                     return not grid.inside(r, c) or not noaa_full[r, c]
-                coords += [(h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])) for h in chz if ours(h["x"], h["y"])]
+                coords += [(h["x"], h["y"], safewater.danger_cm(h["depth"])) for h in chz if ours(h["x"], h["y"])]
                 area_haz += [(g, v) for g, v in _chs_hazard_areas(objs[0])
                              if any(ours(p[0], p[1]) for p in (g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"]))]
 
@@ -431,13 +423,9 @@ def classify(d: dict, min_m: float):
     no data, shoal where the minimum is at least the cell's shoal depth, band where it is over its
     band depth, else open; hazard where a point hazard within HAZARD_M is shallower than it."""
     import numpy as np
-    cm = charted_m(min_m) * 100
-    base = d["base"]
-    cls = np.where(base == LAND, LAND, np.where(base == NODATA, NODATA, OPEN)).astype(np.uint8)
-    water = base == WATER
-    cls[water & (d["band"] < cm - 1e-4)] = BAND
-    cls[water & (d["shoal"] <= cm + 1e-4)] = SHOAL
-    return cls, d["haz"] < cm - 1e-4
+    m, base = charted_m(min_m), d["base"]
+    cls = np.where(base == WATER, safewater.classes(d["band"], d["shoal"], m), base).astype(np.uint8)
+    return cls, safewater.dangers_block(d["haz"], m)
 
 
 def chart_grid(grid: Grid, min_m: float):
@@ -621,7 +609,7 @@ def channel_hazards(grid: Grid, hm: float):
             areas, hz = chs.depth_objects(s - pad, w - padx, n + pad, e + padx)
         except Exception:                        # the CHS server down: not to be kept as if there were none
             areas, hz, whole = [], [], False
-        coords += [(h["x"], h["y"], ALWAYS if h["depth"] is None else _cm(h["depth"])) for h in hz]
+        coords += [(h["x"], h["y"], safewater.danger_cm(h["depth"])) for h in hz]
         area_haz += _chs_hazard_areas(areas)
     return _paint_hazards(grid, coords, area_haz, hm), whole
 

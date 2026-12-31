@@ -34,6 +34,12 @@ def test_depth_area(chart, least, most, status):
     assert chart({(H, "coverage"): [1], (H, "depth"): area(least, most)}).status == status
 
 
+@pytest.mark.parametrize("most, status", [(9.1, "UNDECIDED"), (0.0, "FAIL"), (None, "FAIL")])
+def test_an_area_without_a_least_depth_may_be_dry(chart, most, status):
+    r = chart({(H, "coverage"): [1], (H, "depth"): area(20, 50) + area(None, most)})
+    assert (r.status, r.shallowest_chart_m) == (status, 0.0)
+
+
 def test_one_shallow_area_among_deep_ones_fails(chart):
     assert chart({(H, "coverage"): [1], (H, "depth"): area(20, 50) + area(0, 1.8)}).status == "FAIL"
 

@@ -55,6 +55,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | pathfinder.py | Routing, Passes, Bridges, Caching, Performance, Limitations, Testing |
 | lineeditor.py | Passes, Testing |
 | depth.py | Charts, Routing, Passes, Bridges, Checks, Caching, Testing |
+| safewater.py | Charts, Routing, Testing |
 | chs.py | Charts, Routing, Passes, Bridges, Caching, Servers, Checks, Performance, Map, Testing |
 | map.py | Map, Report, Checks, Passes, Testing |
 | pdf.py | Map, Testing |
