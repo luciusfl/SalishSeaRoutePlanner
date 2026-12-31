@@ -13,7 +13,7 @@ from tools.settings import Settings
 
 T0 = datetime(2027, 6, 21, 17, tzinfo=timezone.utc)          # 10:00 PDT
 A, B = route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.80, -122.44, "B")
-POWER = "| Setting | Value |\n|---|---|\n| boat_type | powerboat |\n| draft_ft | 3 |\n| motor_speed_kn | 12 |\n"
+POWER = "| Setting | Value |\n|---|---|\n| boat_type | powerboat |\n| draft_ft | 3 |\n| air_draft_ft | 12 |\n| motor_speed_kn | 12 |\n"
 
 
 def args(**given):

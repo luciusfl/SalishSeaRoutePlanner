@@ -8,7 +8,7 @@ For a powerboat, set boat_type to powerboat and motor_speed_kn to her cruising s
 
 ## Settings
 
-The planner reads the first two columns; the third explains them. A setting left empty keeps its default.
+The planner reads the first two columns; the third explains them. A setting left empty keeps its default, except draft_ft and air_draft_ft: the planner refuses a boat without them.
 
 Boat speed comes from the speed table of the sail configuration chosen in sail_configuration (see "Sail configurations" at the end). Without any speed table, leave sail_configuration empty: the boat then sails at avg_speed_under_sail_no_polar on every point of sail, closest to the wind at beat_angle_deg and no deeper than 150°. With a speed table those settings are ignored.
 

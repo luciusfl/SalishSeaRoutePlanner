@@ -189,6 +189,15 @@ def test_a_real_boat_is_never_refused(written, draft, air, length, speed):
     assert (b.draft_ft, b.air_draft_ft, b.length_ft, b.motor_speed_kn) == (draft, air, length, speed)
 
 
+@pytest.mark.parametrize("kind", ["sailboat", "powerboat"])
+@pytest.mark.parametrize("setting", ["draft_ft", "air_draft_ft"])
+@pytest.mark.parametrize("empty", [True, False])
+def test_no_draft_or_air_draft_is_never_assumed(written, kind, setting, empty):
+    """The user, 2026-12-31: another boat's draft or mast height would put her aground or into a bridge."""
+    with pytest.raises(ValueError, match=f": {setting} is missing"):
+        written("| boat_type | sailboat |", f"| boat_type | {kind} |", row(setting) + "\n", f"| {setting} |  |\n" if empty else "")
+
+
 def test_an_old_files_minimum_depth_under_the_draft(written):
     with pytest.raises(ValueError, match="less than the draft; give depth_margin_ft"):
         written("| depth_margin_ft | 11 |", "| min_depth_ft | 5 |")

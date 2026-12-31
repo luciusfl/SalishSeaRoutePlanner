@@ -209,7 +209,7 @@ def sails():
     from . import route
     from .polar import load
     out, speeds = [], {}
-    start = "| Setting | Value |\n|---|---|\n| sail_configuration | 1 |\n"
+    start = "| Setting | Value |\n|---|---|\n| draft_ft | 6 |\n| air_draft_ft | 65 |\n| sail_configuration | 1 |\n"
     head = "### Sail Configuration 1\nJib.\n| Setting | Value |\n|---|---|\n| downwind_safety_angle_deg | 0 |\n"
     tab = "| True wind angle | 6 kn | 12 kn |\n|---|---|---|\n| Beat angle | 44° | 40° |\n| Beat speed | 4 | 5 |\n| 90° | 5 | 7 |\n"
     for n, dead, kn, vmg in ((1, "gybe", 6.16, 6.16 * math.cos(math.radians(30))), (2, "sail", 5.77, 5.77)):
@@ -249,7 +249,7 @@ def sails():
                     ("Boat speed (kt) by true wind angle",), (90, 5, 7), (160, 3, 6)):
             wb.active.append(row)
         wb.save(Path(d) / "p.xlsx")
-        f.write_text("| Setting | Value |\n|---|---|\n| polar_filename | p.xlsx |\n| polar_sheet_name | Sheet |\n"
+        f.write_text("| Setting | Value |\n|---|---|\n| draft_ft | 6 |\n| air_draft_ft | 65 |\n| polar_filename | p.xlsx |\n| polar_sheet_name | Sheet |\n"
                      "| max_true_wind_angle_deg | 160 |\n", encoding="utf-8")
         b = boat_mod.read(f)
         if b.max_true_wind_angle_deg != 160 or load(b).speed(170, 12) != 6:
@@ -297,12 +297,12 @@ def wind_limit():
 def powerboat():
     from . import crosscheck, route
     from .polar import load
-    head = "| Setting | Value |\n|---|---|\n| vessel_name | Test |\n| boat_type | powerboat |\n| draft_ft | 4 |\n"
+    head = "| Setting | Value |\n|---|---|\n| vessel_name | Test |\n| boat_type | powerboat |\n| draft_ft | 4 |\n| air_draft_ft | 20 |\n"
     sailing = "| sail_configuration | 1 |\n| polar_filename | none.xlsx |\n| beat_angle_deg | 45 |\n"         # left from a sailboat's file: ignored
     t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
     with tempfile.TemporaryDirectory() as d:
         good, bad, plain = Path(d) / "Good.md", Path(d) / "Bad.md", Path(d) / "Plain.md"
-        plain.write_text("| Setting | Value |\n|---|---|\n| avg_speed_under_sail_no_polar | 6 |\n", encoding="utf-8")
+        plain.write_text("| Setting | Value |\n|---|---|\n| draft_ft | 6 |\n| air_draft_ft | 65 |\n| avg_speed_under_sail_no_polar | 6 |\n", encoding="utf-8")
         if boat_mod.read(plain).power:                   # a sailboat unless the boat file says otherwise (the user)
             out.append("a boat file without boat_type was taken as a powerboat")
         good.write_text(head + sailing + "| motor_speed_kn | 9 |\n", encoding="utf-8")

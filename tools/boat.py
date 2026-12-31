@@ -10,7 +10,7 @@ A boat file is Markdown. Its settings are a table whose first column is headed "
     | sail_configuration | 1 | ... |
 
 The third column is for the reader; the planner reads the first two. An empty value keeps the
-default. The setting names and their defaults are the fields of Boat below. The text around the
+default; draft_ft and air_draft_ft have none and must be given. The setting names and their defaults are the fields of Boat below. The text around the
 table is notes for the planner.
 
 Which boat (the "active" boat), first match wins:
@@ -91,8 +91,8 @@ class Boat:
     model: str = ""                    # make and model ("Tartan 4100")
     boat_type: str = "sailboat"        # or "powerboat": motor_speed_kn all the way, the settings for sailing ignored
     length_ft: float | None = None     # length over all: a park's mooring buoys take boats up to a length
-    draft_ft: float = 6.0
-    air_draft_ft: float = 65.0
+    draft_ft: float = field(kw_only=True)       # these two have no default: a wrong one is a grounding or a bridge hit
+    air_draft_ft: float = field(kw_only=True)
     sail_configuration: int | None = None  # the number of the sail configuration in use
     polar_filename: Path | None = None     # in its place: a spreadsheet with the polar table (see polar.py for its layout)
     polar_sheet_name: str = ""
@@ -382,8 +382,12 @@ def read(path: Path) -> Boat:
                 vals[k] = math.nan
             if not math.isfinite(vals[k]):
                 raise ValueError(f"{path.name}: {k} must be a number, not {v!r}")
+    for k, what in (("draft_ft", "how deep she reaches below the waterline"),
+                    ("air_draft_ft", "the height of her highest point above the waterline, antennas included")):
+        if k not in vals:
+            raise ValueError(f"{path.name}: {k} is missing: {what}, in feet")
     if old_min is not None and "depth_margin_ft" not in vals:
-        vals["depth_margin_ft"] = old_min - vals.get("draft_ft", Boat.draft_ft)
+        vals["depth_margin_ft"] = old_min - vals["draft_ft"]
         if vals["depth_margin_ft"] < 0:
             raise ValueError(f"{path.name}: min_depth_ft {old_min:g} is less than the draft; give depth_margin_ft, the water "
                              "under the keel, in its place")
