@@ -937,7 +937,7 @@ def overnight_tide():
            "marinas": {"destination": {"name": "Marina", "link": "x", "lat": lat, "lon": lon}}}
 
     def fresh():
-        return _put(tides, _failed=set(), _series={}, _hilo={}, _chs_blocks={})
+        return _put(tides, _failed=set(), _empty=set(), _series={}, _hilo={}, _chs_blocks={})
 
     def height(t):                               # 2 ft below the datum at `low`, 8 ft above it 6 h either side
         return 3 - 5 * math.cos(math.pi * (t - low) / timedelta(hours=6))
@@ -975,6 +975,33 @@ def overnight_tide():
         return f"{up}, not -2.0 ft at {low:%H:%M}"
     return (_differs(("−2.0 ft" in text, one.startswith(unknown), none.startswith(unknown)), (True, True, True))
             or _differs(cells, [f"-2.0 ft, {low:%a %H:%M}"] * 2 + ["–", "unknown", "unknown"]))
+
+
+@check("a tide station without predictions (North Galiano) is passed over for the next nearest, for the tide at a time and the low waters alike")
+def empty_station():
+    from . import currents, route, tides
+    lat, lon = 48.9423, -123.5538                # Princess Cove, Wallace Island
+    empty = next(s["id"] for s in tides.tide_stations() if s["name"] == "North Galiano")
+    when = datetime(2027, 1, 2, 22, tzinfo=UTC)
+
+    def block(sid, b):                           # every other station: low water at each 00:00 and 12:00 UTC, 4 ft
+        t0 = currents._BLOCK_EPOCH + timedelta(days=b * currents.BLOCK_DAYS)
+        times = [t0 + timedelta(minutes=15 * k) for k in range(24 * 4 * currents.BLOCK_DAYS + 5)]
+        return [] if sid == empty else [(t, 7 - 3 * math.cos(math.pi * (t.hour + t.minute / 60) / 6)) for t in times]
+
+    def fresh():
+        return _put(tides, _failed=set(), _empty=set(), _series={}, _hilo={}, _chs_blocks={}, _chs_block=block)
+    with fresh():
+        t = tides.tide_at(lat, lon, when)
+    with fresh():
+        lows = tides.low_waters([(lat, lon)], when, when + timedelta(hours=16))
+    with fresh():
+        night = route.overnight_low_tide({"lat": lat, "lon": lon, "arrive": when.isoformat()})
+    if t is None or "North Galiano gave no prediction" not in t.station:
+        return f"tide {t}"
+    if [s["station"] for s in lows] in ([], ["North Galiano"]) or not lows[0]["lows"]:
+        return f"low waters {lows}"
+    return _differs(night and (night["ft"], night["station"]), (4.0, lows[0]["station"]))
 
 
 @check("a plan that uses NONNA, the CHS depth grid, carries its licence's notice: a depth read, or a pass whose depth rests on it; no other plan does")

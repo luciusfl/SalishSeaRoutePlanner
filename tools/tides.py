@@ -106,11 +106,20 @@ def _chs_block(sid: str, block: int) -> list[tuple[datetime, float]]:
     return _chs_blocks[key]
 
 
+class NoPredictions(LookupError):
+    """The server answered, but its station has no predictions (a station no longer kept up, though
+    listed with them: North Galiano): not an outage, so the next nearest station is the one to use."""
+
+
 def _chs(sid: str, t0: datetime, t1: datetime) -> list[tuple[datetime, float]]:
-    """CHS tide predictions from t0 to t1, from the fixed blocks that cover them."""
+    """CHS tide predictions from t0 to t1, from the fixed blocks that cover them; NoPredictions
+    when they are all empty."""
     out: dict[datetime, float] = {}
     for b in range(currents._block(t0.astimezone(UTC)), currents._block(t1.astimezone(UTC)) + 1):
         out.update(_chs_block(sid, b))
+    if not out:
+        _empty.add(sid)
+        raise NoPredictions(f"CHS station {sid} has no predictions")
     return sorted(out.items())
 
 
@@ -146,7 +155,8 @@ class _Skip:
         return isinstance(other, _Skip) and other.ids == self.ids
 
 
-_failed: set[str] = set()       # stations with no predictions in this run (API error after retries)
+_failed: set[str] = set()       # stations with no predictions in this run (API error after retries, or empty)
+_empty: set[str] = set()        # those of them that answered, with nothing (NoPredictions)
 
 
 def tide_at(lat: float, lon: float, t: datetime | str) -> Tide | None:
@@ -203,17 +213,21 @@ def _tide(st: dict, t: datetime, dist: float, how: str) -> Tide | None:
 
 def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime, straight: bool = False) -> list[dict]:
     """Predicted low waters between start and end at the tide stations nearest by water to the
-    points (each station once, in the order first met): [{"station", "agency", "datum", "lows":
+    points (each station once, in the order first met; one without predictions passed over for the
+    next nearest, one whose server failed left out): [{"station", "agency", "datum", "lows":
     [(time, ft)]}]. NOAA heights in ft above MLLW, CHS above chart datum (LLWLT). straight: a point no
     station reaches by water (an entrance narrower than the raster, as Mitchell Bay's) gets the nearest
     in a straight line within DATUM_STRAIGHT_KM, the one tide_at uses; not when one by water only failed."""
     from . import water
     out: dict[str, dict] = {}
-    for la, lo in points:
+    todo = list(points)
+    while todo:
+        la, lo = todo.pop(0)
         found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None,
                               kind="tide")
-        if found is None and straight and water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, kind="tide") is None:
-            d, near = nearest(tide_stations(), la, lo)[0]
+        if found is None and straight and water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000,
+                                                         ok=_Skip(_empty) if _empty else None, kind="tide") is None:
+            d, near = nearest([x for x in tide_stations() if x["id"] not in _empty], la, lo)[0]
             if d <= DATUM_STRAIGHT_KM * 1000 and near["id"] not in _failed:
                 found = (d, near, None)
         if found is None or found[1]["id"] in out:
@@ -226,6 +240,10 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
             while st["agency"] == "NOAA" and t < (end + timedelta(hours=24)).astimezone(UTC):
                 series += _noaa(st["id"], t, "hilo")
                 t += timedelta(hours=48)
+        except NoPredictions:
+            _failed.add(st["id"])
+            todo.insert(0, (la, lo))                                      # the next nearest
+            continue
         except LookupError:
             _failed.add(st["id"])
             continue
