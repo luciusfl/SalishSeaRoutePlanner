@@ -100,7 +100,7 @@ BUILT_N, BUILT_W = _N0, _W0
 GRID_CACHE = CACHE_DIR / "pathgrid"     # painted tiles: local only (in .gitignore)
 GRID_VERSION = 4           # bump when the painting changes, so old tiles are not used
 GRID_MAX_AGE_DAYS = ENC_MAX_AGE_DAYS   # at most: repainted sooner when a chart cell under it changes (encupdates)
-GRID_CHS_VERSION = 2       # raise when only the painting of Canadian water changes: those tiles fall due, the others stay
+GRID_PAINT = 2             # raise when a tile painted before is still good enough for a plan: it falls due, and is used until painted again
 GRID_CHS_DAYS = 30                     # a tile with Canadian chart cells: as long as the CHS answers (chs.OBJ_MAX_AGE_DAYS)
 
 
@@ -167,6 +167,11 @@ def _polygons(feature) -> list[dict]:
                 p.append(h)
                 break
     return [{"type": "Polygon", "coordinates": p} for p in polys]
+
+
+def _lines(feature) -> list[dict]:
+    """ESRI paths as GeoJSON lines."""
+    return [{"type": "LineString", "coordinates": p} for p in (feature.get("geometry") or {}).get("paths", []) if len(p) > 1]
 
 
 def _paint(grid, shapes, all_touched):
@@ -242,6 +247,10 @@ def _noaa_hazards(s: float, w: float, n: float, e: float):
         for f in feats:
             v = f["attributes"].get("VALSOU")
             area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _polygons(f)]
+    for feats in depth_mod.hazards_in((s, w, n, e), ("obstruction_line",)).values():          # booms, snags, dolphins in a row
+        for f in feats:
+            v = f["attributes"].get("VALSOU")
+            area_haz += [(g, ALWAYS if v is None else _cm(v)) for g in _lines(f)]
     coords = []                                   # (x, y, least depth in cm or ALWAYS)
     for (svc, key), feats in depth_mod.hazards_in((s, w, n, e),
                                                   ("sounding", "rock", "wreck_pt", "obstruction_pt")).items():
@@ -264,9 +273,8 @@ def _chs_hazard_areas(areas: list[dict]) -> list[tuple]:
     out = []
     for a in areas:
         if a.get("hazard_area"):
-            g, v = a["geometry"], ALWAYS if a["depth"] is None else _cm(a["depth"])
-            shapes = _polygons(a) if g.get("rings") else [{"type": "LineString", "coordinates": p} for p in g["paths"] if len(p) > 1]
-            out += [(s, v) for s in shapes]
+            v = ALWAYS if a["depth"] is None else _cm(a["depth"])
+            out += [(g, v) for g in _polygons(a) + _lines(a)]
     return out
 
 
@@ -450,7 +458,7 @@ DEPTH_KEYS = ("base", "shoal", "band", "haz")
 def tile_due(ti: int, tj: int, cell_m: float = CELL_M) -> bool:
     """True if the tile is not painted, or painted before a change of its charts (encupdates.fresh,
     one day later than the answers it was painted from; a tile with Canadian chart cells after
-    GRID_CHS_DAYS, or painted by an older GRID_CHS_VERSION)."""
+    GRID_CHS_DAYS, or of an older GRID_PAINT)."""
     return tile_due_since(ti, tj, cell_m) is not None
 
 
@@ -465,7 +473,7 @@ def tile_due_since(ti: int, tj: int, cell_m: float = CELL_M) -> tuple[float, flo
         mt = path.stat().st_mtime
         with np.load(path) as z:
             canadian = "canadian" in z.files and bool(z["canadian"])
-            chs_version = int(z["chs_version"]) if "chs_version" in z.files else 1
+            paint = int(z["paint"]) if "paint" in z.files else 1
     except (OSError, ValueError):
         return time.time(), time.time(), GRID_MAX_AGE_DAYS
     _, _, nr, nc = lattice(cell_m)
@@ -475,7 +483,7 @@ def tile_due_since(ti: int, tj: int, cell_m: float = CELL_M) -> tuple[float, flo
         return mt, since, encupdates.MAX_DAYS
     if canadian and time.time() - mt >= GRID_CHS_DAYS * 86400:
         return mt, mt + GRID_CHS_DAYS * 86400, GRID_CHS_DAYS
-    if canadian and chs_version < GRID_CHS_VERSION:
+    if paint < GRID_PAINT:
         return mt, time.time(), GRID_CHS_DAYS
     return None
 
@@ -485,9 +493,9 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
     (chart polygons for the tile, hazards from the region's list) and kept; in a plan a due tile kept
     is used and left to the background download (common.want_refresh). The same tile serves every
     boat: the classes for its minimum depth come from classify."""
-    import os
     import time
     import numpy as np
+    from . import depth as depth_mod
     global _tile_pruned
     GRID_CACHE.mkdir(parents=True, exist_ok=True)
     if not _tile_pruned and not common.PLAN:   # old tiles (and tiles of an older painting) go; not in a plan
@@ -533,7 +541,7 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
         log(f"chart tile {ti},{tj}: painted from chart answers kept past their refresh; tile not kept")
         return {k: d[k] for k in DEPTH_KEYS}
     common.save_npz(path, **{k: d[k] for k in DEPTH_KEYS}, canadian=np.array(bool(getattr(g, "canadian", False))),
-                    chs_version=np.array(GRID_CHS_VERSION))
+                    paint=np.array(GRID_PAINT if depth_mod.hazards_whole() else GRID_PAINT - 1))
     return {k: d[k] for k in DEPTH_KEYS}
 
 

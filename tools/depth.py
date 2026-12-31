@@ -82,13 +82,14 @@ SCALES = ["enc_harbour", "enc_approach", "enc_coastal", "enc_general"]
 LAYERS = {  # our key -> layer-name suffix in each service
     "land": ".Land_Area", "depth": ".Depth_Area", "dredged": ".Dredged_Area", "sounding": ".Sounding_point",
     "obstruction_pt": ".Obstruction_point", "obstruction_area": ".Obstruction_area",
+    "obstruction_line": ".Obstruction_line",
     "rock": ".Underwater_Awash_Rock_point", "wreck_pt": ".Wreck_point", "wreck_area": ".Wreck_area",
     "bridge_line": ".Bridge_line", "bridge_area": ".Bridge_area", "cable": ".Cable_Overhead_line",
     "coverage": ".Coverage_area",
 }
 COVERAGE_STEP_M = 100
 PARALLEL = 8              # concurrent chart queries
-HAZARDS = ("obstruction_pt", "obstruction_area", "rock", "wreck_pt", "wreck_area")
+HAZARDS = ("obstruction_pt", "obstruction_area", "obstruction_line", "rock", "wreck_pt", "wreck_area")
 HAZARD_LAYERS = ("sounding",) + HAZARDS    # kept for the whole region (hazard_layers), not fetched per route
 CLEARANCES = ("bridge_line", "bridge_area", "cable")
 
@@ -627,6 +628,7 @@ HAZARD_FIELDS = {"sounding": "OBJECTID,Z"}           # others: HAZARD_ATTRS
 HAZARD_ATTRS = "OBJECTID,OBJNAM,VALSOU,WATLEV,CATOBS,CATWRK"
 PAGE = 1000                                          # ENC Direct's maxRecordCount
 _hazards: dict | None = None
+_hazards_whole = False       # the list in use has the obstruction lines (hazards_whole)
 
 
 def _region_features(svc: str, lid: int, fields: str, box: dict, **more) -> list[dict]:
@@ -671,20 +673,35 @@ def build_hazards() -> dict:
     return data
 
 
+def _has_lines(layers) -> bool:
+    return any(name.endswith("|obstruction_line") for name in layers)
+
+
+def hazards_whole() -> bool:
+    """Whether the hazard list in use has the obstruction lines (one fetched before they were read has not)."""
+    hazard_layers()
+    return _hazards_whole
+
+
 def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
     """The region's soundings and hazards per (scale, layer key), as _Layer for _near. Built from
     HAZARD_FILE, which is fetched again when a chart cell of the region changes (tools/encupdates.py);
     if that fails (offline, server down) the old file is used. A leg or a path-finder tile then
     needs no hazard query of its own. In a plan a list due is used as kept (the background download
     fetches it again)."""
-    global _hazards
+    global _hazards, _hazards_whole
     if _hazards is None:
         import gzip
         from . import encupdates
-        data = None
+        data = kept = None
+        if HAZARD_FILE.exists():
+            with gzip.open(HAZARD_FILE, "rt", encoding="utf-8") as f:
+                kept = json.load(f)
         b = SALISH_BOX
         since = HAZARD_FILE.exists() and encupdates.due_since(HAZARD_FILE.stat().st_mtime,
                                                               (b["ymin"], b["xmin"], b["ymax"], b["xmax"]))
+        if kept and not since and not _has_lines(kept["layers"]):    # of before the lines were read: due now
+            since = time.time()
         stale = bool(since)
         from . import common
         if stale and common.PLAN:               # a plan uses it as kept: the background download fetches it
@@ -705,8 +722,8 @@ def hazard_layers() -> dict[tuple[str, str], "_Layer"]:
                 stale_used("the charted soundings, rocks, wrecks and obstructions (US charts)",
                            HAZARD_FILE.stat().st_mtime, "NOAA chart server")
         if data is None:
-            with gzip.open(HAZARD_FILE, "rt", encoding="utf-8") as f:
-                data = json.load(f)
+            data = kept
+        _hazards_whole = _has_lines(data["layers"])
         out = {(svc, key): _Layer() for svc in SCALES for key in HAZARD_LAYERS}
         for name, feats in data["layers"].items():
             svc, key = name.split("|")

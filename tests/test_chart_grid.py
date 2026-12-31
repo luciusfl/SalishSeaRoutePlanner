@@ -40,7 +40,9 @@ def paint(grid, monkeypatch):
             polys[(scale, layer)].append({"attributes": attrs, "geometry": {"rings": rings}})
         haz = {}
         for layer, place, attrs in hazards:
-            if len(place) == 2:
+            if layer.endswith("_line"):
+                g = {"paths": [ring(grid, *place)[:2]]}          # its north edge
+            elif len(place) == 2:
                 g = {"x": grid.west + (place[1] + 0.5) * grid.dlon, "y": grid.north - (place[0] + 0.5) * grid.dlat}
             else:
                 g = {"rings": [ring(grid, *place)]}
@@ -179,6 +181,13 @@ def test_a_foul_area_blocks_itself_and_100_m_around(paint, layer, attrs, blocks)
     assert not shut[14, 20] and not shut[20, 26]
 
 
+@pytest.mark.parametrize("attrs, blocks", [({}, True), ({"CATOBS": "boom", "WATLEV": "7"}, True), ({"VALSOU": 2.0}, True), ({"VALSOU": 15.0}, False)])
+def test_a_boom_blocks_itself_and_100_m_around(paint, attrs, blocks):
+    _, hazard = paint(DEEP, [("obstruction_line", (20.5, 10, 20.5, 30), attrs)])
+    assert hazard[20, 10:30].all() == blocks and hazard[19, 20] == blocks and hazard[21, 20] == blocks
+    assert not hazard[16, 20] and not hazard[25, 20] and not hazard[20, 35]
+
+
 def test_the_narrower_radius_of_a_pass_channel(paint):
     _, wide = paint(DEEP, [("rock", (20, 20), {})])
     _, narrow = paint(DEEP, [("rock", (20, 20), {})], hazard_m=depth.PASS_BUFFER_M)
@@ -203,6 +212,46 @@ def test_random_shoals_are_never_left_open(paint, grid):
     cls, _ = paint(DEEP + [area(HARBOUR, b, 0, 1.8) for b in boxes])
     for r0, c0, r1, c1 in boxes:
         assert (cls[int(r0 + 1e-3):math.ceil(r1 - 1e-3), int(c0 + 1e-3):math.ceil(c1 - 1e-3)] == SHOAL).all()
+
+
+# ---------------------------------------------------------------- when a tile is painted again
+
+@pytest.fixture
+def tile(monkeypatch, tmp_path):
+    """tile(has_lines): the tile painted now, from a hazard list with or without the obstruction lines."""
+    from tools import common, encupdates
+    monkeypatch.setattr(pf, "GRID_CACHE", tmp_path)
+    monkeypatch.setattr(common, "PLAN", False)
+    monkeypatch.setattr(encupdates, "due_since", lambda *a, **k: None)
+    def run(has_lines=True, painted=1):
+        monkeypatch.setattr(depth, "hazards_whole", lambda: has_lines)
+        monkeypatch.setattr(pf, "chart_depths", lambda g: {k: np.full((2, 2), painted) for k in pf.DEPTH_KEYS})
+        return pf.tile(3, 5, pf.CELL_M, log=lambda m: None)
+    return run
+
+
+def test_a_tile_of_an_older_painting_is_used_in_a_plan_and_painted_again_after(tile, monkeypatch):
+    from tools import common
+    now = pf.GRID_PAINT
+    monkeypatch.setattr(pf, "GRID_PAINT", now - 1)
+    tile(painted=1)
+    assert not pf.tile_due(3, 5)
+    monkeypatch.setattr(pf, "GRID_PAINT", now)
+    assert pf.tile_due(3, 5)
+    monkeypatch.setattr(common, "PLAN", True)
+    monkeypatch.setattr(common, "want_refresh", lambda *a: None)
+    monkeypatch.setattr(common, "used_due", lambda *a: None)
+    assert (pf.tile(3, 5, pf.CELL_M)["base"] == 1).all()       # no waiting for the painting
+    monkeypatch.setattr(common, "PLAN", False)
+    assert (tile(painted=2)["base"] == 2).all()
+    assert not pf.tile_due(3, 5)
+
+
+def test_a_tile_painted_without_the_obstruction_lines_stays_due(tile):
+    tile(has_lines=False)
+    assert pf.tile_due(3, 5)
+    tile(has_lines=True, painted=2)
+    assert not pf.tile_due(3, 5)
 
 
 # ---------------------------------------------------------------- a real chart, saved

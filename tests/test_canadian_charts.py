@@ -231,15 +231,6 @@ def test_grid_dangers_are_closed_with_100_m_around(painted, dangers, blocks):
         assert not shut.all()
 
 
-@pytest.mark.parametrize("canadian, version, due", [(True, None, True), (True, pf.GRID_CHS_VERSION, False), (False, None, False)])
-def test_only_canadian_tiles_fall_due_when_their_painting_changes(monkeypatch, tmp_path, canadian, version, due):
-    from tools import encupdates
-    monkeypatch.setattr(pf, "GRID_CACHE", tmp_path)
-    monkeypatch.setattr(encupdates, "due_since", lambda *a, **k: None)
-    np.savez(pf._tile_file(3, 5, pf.CELL_M), canadian=np.array(canadian), **({"chs_version": np.array(version)} if version else {}))
-    assert pf.tile_due(3, 5) == due
-
-
 # ---------------------------------------------------------------- bridges and cables
 
 def test_a_bridge_is_read_with_its_clearance_as_a_number():

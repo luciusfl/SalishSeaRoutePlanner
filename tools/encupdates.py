@@ -147,10 +147,12 @@ def check(force: bool = False, log=None) -> dict:
                 counts = _counts()
                 old = st.get("counts")
                 if old and old != counts:
-                    changed = sorted(k for k in counts.keys() | old.keys() if counts.get(k) != old.get(k))
-                    st["reloaded"] = now
-                    log(f"ENC Direct changed ({', '.join(changed[:6])}{' ...' if len(changed) > 6 else ''}): "
-                        "the chart answers kept are fetched again")
+                    # a layer not counted before (the planner reads it only now) is no change of the charts
+                    changed = sorted(k for k in old if counts.get(k) != old[k])
+                    if changed:
+                        st["reloaded"] = now
+                        log(f"ENC Direct changed ({', '.join(changed[:6])}{' ...' if len(changed) > 6 else ''}): "
+                            "the chart answers kept are fetched again")
                 st["counts"], st["counts_checked"] = counts, now
             except Exception as ex:
                 log(f"ENC Direct's feature counts could not be read ({str(ex)[:100]}); checked again next run")
