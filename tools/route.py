@@ -3363,6 +3363,14 @@ NO_ROOM_ROUNDS = 3
 
 def main() -> None:
     utf8_console()
+    try:
+        _main()
+    except depth_mod.ChartsDown as ex:         # said plainly, not as a mistake in the program
+        progress.stop()
+        raise SystemExit(str(ex))
+
+
+def _main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("waypoints", nargs="+", help='"lat,lon,name" items and/or a JSON file {"waypoints": [...]}')
     g = ap.add_mutually_exclusive_group(required=True)

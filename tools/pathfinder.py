@@ -567,7 +567,7 @@ def tile(ti: int, tj: int, cell_m: float, log=print) -> dict:
             with np.load(path) as z:
                 old = {k: z[k] for k in DEPTH_KEYS}
         except (OSError, ValueError, KeyError):
-            raise ex
+            raise (depth_mod.charts_down(ex) if isinstance(ex, common.SERVER_DOWN) else ex) from ex
         common.stale_used("the path finder's chart tiles", path.stat().st_mtime, "NOAA chart server")
         log(f"chart tile {ti},{tj}: could not be painted again ({str(ex)[:80]}); the tile painted before is used")
         return old

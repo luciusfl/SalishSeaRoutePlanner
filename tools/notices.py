@@ -61,22 +61,41 @@ def _path(name: str, url: str, params: dict | None):
     return DIR / f"{name}-{key}.bin"
 
 
-def _kept(name: str, url: str, params: dict | None = None, deadline: float | None = None) -> bytes:
-    """The answer, from .cache/notices/ when younger than KEEP_H, else fetched (and kept). deadline
+def _names(page: bytes) -> list[str]:
+    """The notice files named on the MSI page. ValueError where it names none: not that page (a server's
+    "down for maintenance" comes as a good answer too)."""
+    names = sorted(set(re.findall(r"/sites/default/files/msi/([A-Za-z]+_\d+)\.geojson", page.decode("utf-8", "replace"))))
+    if not names:
+        raise ValueError("no notice files on the page")
+    return names
+
+
+def _features(body: bytes) -> list[dict]:
+    """The features of a GeoJSON answer. ValueError for anything else."""
+    d = json.loads(body)
+    if not isinstance(d, dict) or not isinstance(d.get("features"), list):
+        raise ValueError("not GeoJSON")
+    return d["features"]
+
+
+def _kept(name: str, url: str, read, params: dict | None = None, deadline: float | None = None):
+    """The answer as `read` makes it, from .cache/notices/ when younger than KEEP_H, else fetched, and kept
+    once `read` could read it (ValueError where it can't: never taken for "no notices"). deadline
     (time.monotonic): nothing is asked after it (TooSlow), and no wait for the server runs past it."""
     path = _path(name, url, params)
     try:
         if time.time() - path.stat().st_mtime < KEEP_H * 3600:
-            return path.read_bytes()
-    except OSError:
+            return read(path.read_bytes())
+    except (OSError, ValueError):
         pass
     left = None if deadline is None else deadline - time.monotonic()
     if left is not None and left <= 0:
         raise TooSlow
     body = http_bytes(url, params, timeout=left)
+    out = read(body)
     DIR.mkdir(parents=True, exist_ok=True)
     write_atomic(path, body)
-    return body
+    return out
 
 
 def _prune() -> None:
@@ -91,9 +110,7 @@ def _prune() -> None:
 
 def _us_files(deadline: float | None = None) -> list[str]:
     """The notice files the MSI page lists now (their number per kind changes with the notices)."""
-    page = _kept("msi", US_MSI, deadline=deadline).decode("utf-8", "replace")
-    names = sorted(set(re.findall(r"/sites/default/files/msi/([A-Za-z]+_\d+)\.geojson", page)))
-    return [n for n in names if re.sub(r"(Line|Poly)?_\d+$", "", n) not in US_SKIP]
+    return [n for n in _kept("msi", US_MSI, _names, deadline=deadline) if re.sub(r"(Line|Poly)?_\d+$", "", n) not in US_SKIP]
 
 
 def _ms(v):
@@ -103,9 +120,7 @@ def _ms(v):
 def _us_file_items(n: str, deadline: float | None = None) -> list[dict]:
     """The notices of one US file that concern District 13."""
     try:
-        feats = json.loads(_kept("us-" + n, US_FILE.format(n), deadline=deadline))["features"]
-    except (ValueError, KeyError, TypeError):   # not GeoJSON: an error page
-        return []
+        feats = _kept("us-" + n, US_FILE.format(n), _features, deadline=deadline)
     except urllib.error.HTTPError as ex:        # a file the page lists but the server lacks (404): skipped
         if ex.code == 404:
             return []
@@ -128,11 +143,11 @@ CA_BOX = "46.90,-128.55,51.20,-122.00"     # the whole region: one answer (about
 
 
 def _ca_items(deadline: float | None = None) -> list[dict]:
-    d = json.loads(_kept("ca", CA_WFS, {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeName": "nw_en",
+    feats = _kept("ca", CA_WFS, _features, {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeName": "nw_en",
                                         "outputFormat": "application/json",
-                                        "bbox": f"{CA_BOX},urn:ogc:def:crs:EPSG::4326"}, deadline))
+                                        "bbox": f"{CA_BOX},urn:ogc:def:crs:EPSG::4326"}, deadline)
     out = []
-    for x in d.get("features", []):
+    for x in feats:
         p = x.get("properties") or {}
         if not x.get("geometry"):
             continue

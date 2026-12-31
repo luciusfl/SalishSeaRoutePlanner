@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
                      http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
-from . import retry, safewater
+from . import common, retry, safewater
 from .services import NOAA_CHARTS
 from .tides import datums
 
@@ -185,6 +185,16 @@ def _np():
     return np
 
 
+class ChartsDown(RuntimeError):
+    """No chart for water the plan needs: its server gave none and none is kept. The plan stops with this
+    text, as it must not go on without depths."""
+
+
+def charts_down(ex: Exception) -> ChartsDown:
+    return ChartsDown("No plan was made: NOAA's chart server did not give a usable answer, and the charts of this water are not kept "
+                      f"on this computer yet, so the depths could not be checked. Try again later. ({str(ex)[:100]})")
+
+
 AREA_TILE_DEG = 0.5         # the chart is fetched in fixed tiles of this size (lat and lon)
 
 
@@ -206,6 +216,12 @@ class ChartArea:
     still checked on the server."""
 
     def __init__(self, south: float, west: float, north: float, east: float):
+        try:
+            self._read(south, west, north, east)
+        except common.SERVER_DOWN as ex:
+            raise charts_down(ex) from ex
+
+    def _read(self, south: float, west: float, north: float, east: float) -> None:
         tiles = area_tiles(south, west, north, east)
         self.box = (min(t[0] for t in tiles), min(t[1] for t in tiles), max(t[2] for t in tiles), max(t[3] for t in tiles))
         jobs = [(svc, key, lid, t) for t in tiles for svc in SCALES for key, lid in _layer_ids(svc).items()
