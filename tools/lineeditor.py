@@ -199,15 +199,20 @@ def check(drawn: dict[str, list], depths: dict[str, float] | None = None, log=pr
 
 
 def exception_least(finds: list[dict], r: dict) -> float | None:
-    """The shallowest depth (ft at chart datum) an exception's findings name, under the depth checked:
-    the depth grid's minimum, a charted depth area crossed ("from 0 ft"), a sounding or a rock near the
-    line; the safer value for the tide check at passing. None when none is named."""
+    """The shallowest depth (ft at chart datum) an exception's findings name, under the depth checked: the
+    depth grid's minimum, a depth area crossed (one without a least depth: 0), a sounding, or a rock, wreck or
+    obstruction near the line, as depth.check_leg and chs.leg_check word them; the safer value for the tide
+    check at passing. None when none is named (land, a danger of unknown depth, a band)."""
     import re
+    ft = r"(-?\d+(?:\.\d+)?) ft"
+    worded = (rf"crosses (?:charted depths from|depth area) {ft}", rf"sounding {ft}", rf"grid(?: \(\w+\))? {ft}",
+              rf"(?:rock|wreck|obstruction)[^;]*? {ft} within", rf"within \d+ m, depth {ft}")
     vals = [r["least_grid_ft"]] if r.get("least_grid_ft") is not None else []
     for f in finds:
         w = f.get("what") or ""
-        vals += [float(x) for x in re.findall(r"(?:from|sounding|grid \(\w+\)) (-?\d+(?:\.\d+)?) ft", w)]
-        vals += [float(x) for x in re.findall(r"rock [^;]*? (-?\d+(?:\.\d+)?) ft within", w)]
+        vals += [float(x) for p in worded for x in re.findall(p, w)]
+        if "crosses depth area ?" in w:
+            vals.append(0.0)
     vals = [v for v in vals if v < r["keep_ft"]]
     return min(vals) if vals else None
 
