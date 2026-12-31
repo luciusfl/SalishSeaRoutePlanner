@@ -910,8 +910,21 @@ def astar(dist, band, start, goal, line=None):
 
 
 def _line_cells(a, b):
-    n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1
-    return {(round(a[0] + (b[0] - a[0]) * i / n), round(a[1] + (b[1] - a[1]) * i / n)) for i in range(n + 1)}
+    """(rows, columns) of every cell the straight line from the centre of cell a to that of b passes
+    through, as arrays (a cell may come twice); a cell it only touches at a corner is not one. In whole
+    numbers, so exact: along the longer side one step per cell, where the line, no steeper than 45°,
+    is in one or two cells across."""
+    import numpy as np
+    dr, dc = b[0] - a[0], b[1] - a[1]
+    along, across = max(abs(dr), abs(dc)), min(abs(dr), abs(dc))
+    if along == 0:
+        return np.array([a[0]]), np.array([a[1]])
+    k = np.arange(along + 1)
+    first = np.maximum((across * (2 * k - 1) + along) // (2 * along), 0)               # where it enters step k ...
+    last = np.minimum((across * (2 * k + 1) + along - 1) // (2 * along), across)       # ... and where it leaves it
+    k, off = np.concatenate((k, k)), np.concatenate((first, last))
+    r, c = (k, off) if abs(dr) >= abs(dc) else (off, k)
+    return a[0] + (r if dr >= 0 else -r), a[1] + (c if dc >= 0 else -c)
 
 
 TURN_COST_CELLS = 2.0      # straighten: a waypoint costs this many cells (150 m) of distance
@@ -937,13 +950,9 @@ def _greedy(path, dist, band, lookahead):
 
 
 def _sees(a, b, dist, band, need, has_band) -> bool:
-    """Whether every cell of the straight line a-b (the cells of _line_cells) has at least `need`
+    """Whether every cell the straight line a-b passes through (_line_cells) has at least `need`
     clearance and, unless has_band, is no band cell."""
-    import numpy as np
-    n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1
-    t = np.arange(n + 1) / n
-    rr = np.rint(a[0] + (b[0] - a[0]) * t).astype(np.intp)
-    cc = np.rint(a[1] + (b[1] - a[1]) * t).astype(np.intp)
+    rr, cc = _line_cells(a, b)
     if dist[rr, cc].min() < need:
         return False
     return has_band or not band[rr, cc].any()
@@ -1009,7 +1018,7 @@ def straighten(path, dist, band, lookahead=60):
             a, b = keep[k - 1], keep[k + 1]
             need = min(int(dist[path[x]]) for x in range(a, b + 1))
             has_band = any(band[path[x]] for x in range(a, b + 1))
-            if all(dist[x] >= max(1, need - 1) and (has_band or not band[x]) for x in _line_cells(path[a], path[b])):
+            if _sees(path[a], path[b], dist, band, max(1, need - 1), has_band):
                 del keep[k]
                 changed = True
             else:

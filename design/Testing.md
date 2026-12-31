@@ -15,7 +15,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Weather.md](tests/Weather.md) | The weather sources (5 results) |
 | [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (12 results) |
 | [tests/Charts.md](tests/Charts.md) | Charts and depths (15 results) |
-| [tests/Routing.md](tests/Routing.md) | The route finding (4 results) |
+| [tests/Routing.md](tests/Routing.md) | The route finding (5 results) |
 | [tests/Passes.md](tests/Passes.md) | The narrow passes and their stored lines (11 results) |
 | [tests/Bridges.md](tests/Bridges.md) | Bridges and cables (6 results) |
 | [tests/Checks.md](tests/Checks.md) | The checks after the timing (1 result) |
@@ -42,7 +42,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 423 in 7 to 9 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and sets the boat the answers are for. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 424 in 6 to 9 s, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection an error, and sets the boat the answers are for. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
 - test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
 - test_canadian_charts.py: the same for the Canadian charts, from objects with the service's own fields and text values, and the leg check on them; its answers kept still serve when it is down.
@@ -52,7 +52,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - test_departure.py: what rules a departure out, every limit of wind, gusts, slack and dark, safety before speed.
 - test_tides_and_currents.py: heights between the published tides, slack and strongest current, a station down or without predictions.
 - test_shelter.py: an anchorage's rating by wind and direction, a marina's depth.
-- test_pathfinder.py: the path stays in the water it is given, on random shoals.
+- test_pathfinder.py: the path stays in the water it is given, on random shoals, and no straight leg enters a closed cell.
 
 They cannot show that a server has changed its answers, or that the parts work together: that is for the next two. The rule for new cases is in AGENTS.md.
 
