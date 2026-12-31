@@ -265,17 +265,17 @@ def wind_against_current(legs, legs_of) -> tuple[list[str], list[str]]:
     return warns, notes
 
 
-def wind_shifts(legs, legs_of) -> list[str]:
+def wind_shifts(legs, legs_of, power: bool = False) -> list[str]:
     """Hourly wind at the boat changing by SHIFT_DEG or SHIFT_KN within an hour; consecutive
-    changes (a front passing, gusty squalls) are one warning with the sequence of winds."""
+    changes (a front passing, gusty squalls) are one warning with the sequence of winds. power: a powerboat,
+    which has no sails to reef."""
     samples = hourly_samples(legs)
     flags = []
     for a, b in zip(samples, samples[1:]):
         turn = min(a.tws, b.tws) >= 10 and abs(angle_diff(a.twd, b.twd)) >= SHIFT_DEG
         jump = abs(a.tws - b.tws) >= SHIFT_KN
         flags.append(turn or jump)
-    from . import boat as boat_mod
-    reef = "" if boat_mod.current().power else "reef early and "
+    reef = "" if power else "reef early and "
     out = []
     for i, j in _runs(flags):
         seq = samples[i:j + 2]
@@ -297,7 +297,7 @@ def model_changes(legs, legs_of) -> list[str]:
     return out
 
 
-def run(legs) -> tuple[list[str], list[str]]:
+def run(boat, legs) -> tuple[list[str], list[str]]:
     """(warnings, notes) for the passage. Each check that fails (a service down) is skipped with a note."""
     import copy
     legs = [copy.copy(l) for l in legs]           # only the steps with wind data (route.NO_WIND: none to check)
@@ -314,7 +314,7 @@ def run(legs) -> tuple[list[str], list[str]]:
         except Exception as e:
             notes.append(f"{name.capitalize()} crosscheck skipped: {e}")
     try:
-        warns += wind_shifts(legs, legs_of)
+        warns += wind_shifts(legs, legs_of, boat.power)
         notes += model_changes(legs, legs_of)
     except Exception as e:
         notes.append(f"Wind shift check skipped: {e}")

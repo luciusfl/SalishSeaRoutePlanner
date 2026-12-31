@@ -1,4 +1,4 @@
-"""For every test case: no network, and the boat the expected answers are for (tests/test_*.py).
+"""For every test case: no network; and the boat the expected answers are for (the_boat).
 
 Unlike tools/selftest.py, which asks the real charts and tide tables, these cases bring their own
 input, so they give the same answer every time and need no server.
@@ -18,9 +18,9 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def the_boat():
     """Draft 6 ft, air draft 65 ft; 17 ft on course lines, 10 ft at anchor, 12 ft in a narrow pass."""
-    b = boat.select("Tartan 4100")
+    b = boat.chosen("Tartan 4100")
     assert (b.draft_ft, b.air_draft_ft, b.min_depth_ft, b.anchor_depth_ft, b.pass_depth_ft) == (6, 65, 17, 10, 12)
     return b

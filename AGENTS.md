@@ -40,7 +40,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 | tools/lineeditor.py | Pass lines drawn by hand: `build` makes the editor page (high-resolution chart per pass, click to place waypoints), `check FILE --apply` checks the drawn lines (depth, route through) and writes them into .cache/passes.json. |
 | tools/map.py, pdf.py | PDF and map page from route.py's JSON; pdf.py makes the PDF from the page (`--check map.html plan.pdf`: nothing lost). |
 | tools/multiday.py | A trip of several days: the summary page, one PDF and one map page from the day plans' JSON. |
-| tools/boat.py, polar.py | Active boat; polar speeds. |
+| tools/boat.py, polar.py, settings.py | Active boat; polar speeds; what one plan is made with (the boat and the choices of its request), passed to every function that needs it and never changed: no module keeps them. |
 | tools/wind.py, crosscheck.py, ecmarine.py | Wind (HRRR → RRFS → GFS); model vs NWS crosscheck; Environment Canada warnings. |
 | tools/currents.py, tides.py, gates.py | SSCOFS / station currents; tide heights and datums; tidal gates. |
 | tools/safewater.py | The one rule whether water is deep enough, for a leg and for the path finder's grid, US and Canadian charts: change it only there. |

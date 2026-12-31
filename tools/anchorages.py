@@ -1178,10 +1178,9 @@ def rate_hour(r: dict, speed: float, dir_from: float, gust: float | None = None)
     return lvl, (f"{w}: {fd:.0f} nm fetch" if fd >= 3 else f"{w}: {fd:.1f} nm fetch"), True
 
 
-def buoy_fits(park: dict, speed: float) -> bool:
+def buoy_fits(park: dict, speed: float, length: float | None) -> bool:
     """Whether the park's buoys take this boat in this wind: each limit is a length up to which
     boats may use them, in winds under a speed (none: any wind). A boat of unknown length fits."""
-    length = boat_mod.current().length_ft
     for lim in park.get("limits") or [{"max_length_ft": None, "below_kn": None}]:
         if (length is None or lim.get("max_length_ft") is None or length <= lim["max_length_ft"]) and \
                 (lim.get("below_kn") is None or speed < lim["below_kn"]):
@@ -1189,14 +1188,14 @@ def buoy_fits(park: dict, speed: float) -> bool:
     return False
 
 
-def with_buoy(lvl: str, why: str, sea: bool, speed: float, park: dict | None) -> tuple[str, str]:
+def with_buoy(lvl: str, why: str, sea: bool, speed: float, park: dict | None, length: float | None) -> tuple[str, str]:
     """A public mooring buoy lifts the hour one step (no dragging, no doubt about the bottom),
     except where it would not help: waves from open water in SEA_KN or more stay not advised. A
     buoy that does not take the boat (its length, in that wind: park.limits) makes the hour
     unusable, so the buoys are not offered."""
     if not park or lvl == "unusable":
         return lvl, why
-    if not buoy_fits(park, speed):                 # the boat may not use them: not offered
+    if not buoy_fits(park, speed, length):                 # the boat may not use them: not offered
         return "unusable", why + f"; {park['owner']} buoys not for a boat of this length" + (
             f" in {speed:.0f} kn" if any(x.get("below_kn") for x in park.get("limits") or []) else "")
     if lvl == "great":
@@ -1206,7 +1205,7 @@ def with_buoy(lvl: str, why: str, sea: bool, speed: float, park: dict | None) ->
     return LEVELS[ORDER[lvl] - 1], why + "; on a park buoy"
 
 
-def assess(r: dict, arrive: datetime, hours: int = 12, park: dict | None = None) -> dict:
+def assess(b: boat_mod.Boat, r: dict, arrive: datetime, hours: int = 12, park: dict | None = None) -> dict:
     """Rating over the window from arrival, with wind summary and tide notes. park: the public
     mooring buoys there (mooring_buoys.json), which lift each hour one step (with_buoy)."""
     from . import wind as wind_mod
@@ -1221,7 +1220,7 @@ def assess(r: dict, arrive: datetime, hours: int = 12, park: dict | None = None)
         if w is None:
             continue
         lvl, why, sea = rate_hour(r, w.speed_kn, w.dir_from, w.gust_kn)
-        lvl, why = with_buoy(lvl, why, sea, w.speed_kn, park)
+        lvl, why = with_buoy(lvl, why, sea, w.speed_kn, park, b.length_ft)
         rows.append((t, w, lvl, why))
         if worst is None or ORDER[lvl] > ORDER[worst[2]] or (ORDER[lvl] == ORDER[worst[2]] and w.speed_kn > worst[1].speed_kn):
             worst = (t, w, lvl, why)
@@ -1243,7 +1242,6 @@ def assess(r: dict, arrive: datetime, hours: int = 12, park: dict | None = None)
     datum = "chart datum" if r.get("country") == "CA" else "MLLW"
     grid_name = "chart" if chk.get("grid_depth_ft_mllw") is None and g is not None else "grid"
     shallow = min([x for x in ((r.get("depth_ft") or [None])[0], g) if x is not None], default=None)
-    b = boat_mod.current()
     need_ft, draft_ft, margin_ft = b.anchor_depth_ft, b.draft_ft, b.anchorage_margin_ft
     if r.get("entrance_ft") is not None or (shallow is not None and shallow < need_ft + 6):
         # lowest low water of the arrival day and of the stay window, sampled every 15 min
@@ -1317,7 +1315,7 @@ def _pilot_note() -> None:
 AT_END_NM = 0.3   # an anchorage this near the destination is the destination itself: not listed
 
 
-def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 5, hours: int = 12,
+def along_route(boat: boat_mod.Boat, points: list[tuple[float, float, datetime]], radius_nm: float = 5, hours: int = 12,
                 speed_kn: float = 5.0, include_shallow: bool = False) -> list[dict]:
     """Anchorages within radius_nm of the track by water (land in between is gone around, see
     water_distance), and closer by water than the way back along the track to the departure point,
@@ -1389,7 +1387,7 @@ def along_route(points: list[tuple[float, float, datetime]], radius_nm: float = 
     def one(x):
         i, off, t, r = x
         arrive = t + timedelta(hours=off / speed_kn)
-        return x, arrive, assess(r, arrive, hours, park_of.get(r["id"]))
+        return x, arrive, assess(boat, r, arrive, hours, park_of.get(r["id"]))
 
     _fetch_wind([r for _, _, _, r in found])
     with ThreadPoolExecutor(max_workers=2) as ex:
@@ -1430,7 +1428,7 @@ def _entry(r: dict, off: float, t: datetime, arrive: datetime, a: dict, park_of:
             "buoys": _buoy_text(park_of.get(r["id"]))}
 
 
-def at_destination(lat: float, lon: float, arrive: datetime, hours: int = 12) -> list[dict]:
+def at_destination(boat: boat_mod.Boat, lat: float, lon: float, arrive: datetime, hours: int = 12) -> list[dict]:
     """The anchorages at the destination itself (within AT_END_NM, which along_route leaves out), rated
     for the night from arrival like those along the route, best first: the night's stop of one day of
     a trip of several days (route.py --day, tools/multiday.py)."""
@@ -1438,7 +1436,7 @@ def at_destination(lat: float, lon: float, arrive: datetime, hours: int = 12) ->
     here = [r for r in records if distance_m(lat, lon, r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM]
     _fetch_wind(here)
     order = {"great": 0, "good": 1, "acceptable": 2, "unknown": 3, "not advised": 4, "unusable": 5}
-    out = [_entry(r, 0.0, arrive, arrive, assess(r, arrive, hours, park_of.get(r["id"])), park_of) for r in here]
+    out = [_entry(r, 0.0, arrive, arrive, assess(boat, r, arrive, hours, park_of.get(r["id"])), park_of) for r in here]
     return sorted(out, key=lambda x: order.get(x["rating"], 9))
 
 
@@ -1462,7 +1460,7 @@ def main() -> None:
     ap.add_argument("--hours", type=int, default=12)
     boat_mod.add_argument(ap)
     a = ap.parse_args()
-    boat_mod.select(a.boat)
+    boat = boat_mod.chosen(a.boat)
     global CHECK_SOURCES
     CHECK_SOURCES = a.build or a.check_sources
     if a.check_sources:
@@ -1506,7 +1504,7 @@ def main() -> None:
                   f"grid {c.get('grid_depth_ft_mllw')} ft  chart: {ch or '-'}  [{source_label(r['source'])}]")
     if a.near:
         t = parse_time(a.time) if a.time else datetime.now(LOCAL_TZ)
-        found = along_route([(a.near[0], a.near[1], t)], a.radius, a.hours, include_shallow=True)
+        found = along_route(boat, [(a.near[0], a.near[1], t)], a.radius, a.hours, include_shallow=True)
         if not found:
             from . import water
             print(f"No anchorage within {a.radius:g} nm by water" +

@@ -8,14 +8,14 @@ H, C = "enc_harbour", "enc_coastal"
 
 
 @pytest.fixture
-def chart(monkeypatch):
+def chart(monkeypatch, the_boat):
     """chart(answers): check LEG on a chart that answers so. A scale with a "coverage" answer covers the leg."""
     def check(answers):
         monkeypatch.setattr(depth, "_area", None)
         monkeypatch.setattr(depth, "_in_salish_box", lambda *a: False)
         monkeypatch.setattr(depth, "_query_all", lambda *a, **k: answers)
         monkeypatch.setattr(depth, "_covers", lambda feats, pts: bool(feats))
-        return depth.chart_check(*LEG)
+        return depth.chart_check(*LEG, the_boat.min_depth_ft / depth.FT_PER_M)
     return check
 
 
@@ -74,7 +74,7 @@ def test_no_chart_is_never_a_pass(chart):
 
 
 @pytest.fixture
-def grid(monkeypatch):
+def grid(monkeypatch, the_boat):
     """grid(ncei, bluetopo): settle an undecided leg with these heights (m above NAVD88, negative under
     water), one repeated along the leg or a function of the point's number."""
     def check(ncei, bluetopo=None, navd88=0.0, status="UNDECIDED"):
@@ -85,7 +85,7 @@ def grid(monkeypatch):
         monkeypatch.setattr(depth, "bluetopo_elevations", series(bluetopo))
         monkeypatch.setattr(depth, "_bt_gaps_ok", True)
         r = depth.LegCheck(status=status)
-        depth.grid_check(r, *LEG)
+        depth.grid_check(r, *LEG, the_boat.min_depth_ft / depth.FT_PER_M)
         return r.status
     return check
 

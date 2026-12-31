@@ -109,7 +109,7 @@ def read_drawn(file: str | Path) -> dict[str, list[list[float]]]:
     return out
 
 
-def _route_through(name: str, line: list, rec: dict, all_passes: dict) -> tuple[bool, str]:
+def _route_through(boat: boat_mod.Boat, name: str, line: list, rec: dict, all_passes: dict) -> tuple[bool, str]:
     """The path finder from the stored line's first point to its last, with the drawn line in its place."""
     from . import depth, pathfinder as pf
     tmp = copy_with(all_passes, name, line)
@@ -118,7 +118,7 @@ def _route_through(name: str, line: list, rec: dict, all_passes: dict) -> tuple[
         with records_from("passes", tmp):                 # every tool reads the drawn line, the channels too
             depth._corridors = None
             a, b = rec["line"][0], rec["line"][-1]
-            r = pf.find_route([pf.Point(*a, "A"), pf.Point(*b, "B")], check=False, log=logs.append)
+            r = pf.find_route(boat, [pf.Point(*a, "A"), pf.Point(*b, "B")], check=False, log=logs.append)
     except Exception as ex:
         return False, f"no route ({ex})"
     finally:
@@ -143,7 +143,7 @@ def copy_with(all_passes: dict, name: str, line: list) -> str:
     return tmp
 
 
-def check(drawn: dict[str, list], depths: dict[str, float] | None = None, log=print) -> dict[str, dict]:
+def check(boat: boat_mod.Boat, drawn: dict[str, list], depths: dict[str, float] | None = None, log=print) -> dict[str, dict]:
     """Each drawn line: its legs' depth check and the route test. {name: {ok, legs, route, least_grid_ft}}.
     depths: {name: ft} a line is to keep instead of the stored one (the skipper's choice: a straighter
     line over a shoaler patch); apply() then writes it as the pass's line_depth_ft."""
@@ -151,50 +151,45 @@ def check(drawn: dict[str, list], depths: dict[str, float] | None = None, log=pr
     data = _passes()
     recs = {p["name"]: p for p in data["passes"]}
     res = {}
-    keep_min = depth.min_depth_m
-    try:
-        for name, line in drawn.items():
-            rec = recs.get(name)
-            if rec is None:
-                res[name] = {"ok": False, "why": "no such pass in passes.json"}
-                continue
-            shallow = "least_depth_ft" in rec
-            buf = SHALLOW_BUFFER_M if shallow else BUFFER_M
-            # the depth the line keeps: the one asked for; on a shallow pass its least depth; else the stored
-            # line's depth, and where a leg fails there, the boat's pass depth (draft + pass margin)
-            pass_ft = boat_mod.current().pass_depth_ft
-            if (depths or {}).get(name):
-                tries = [float(depths[name])]
-            elif shallow:
-                tries = [float(rec["least_depth_ft"])]
-            else:
-                tries = sorted({float(rec.get("line_depth_ft") or 20), pass_ft}, reverse=True)
-                tries = [t for t in tries if t >= pass_ft] or [pass_ft]
-            depth.clear_area()
-            depth.prepare_area([tuple(p) for p in line], margin_nm=0.5)
-            for keep_ft in tries:
-                depth.min_depth_m = lambda k=keep_ft: k / FT_PER_M
-                legs, grid, where = [], [], {}
-                for k, (a, b) in enumerate(zip(line, line[1:])):
-                    r = depth.check_leg(*a, *b, buffer_m=buf)
-                    legs.append((k + 1, r.status, "; ".join(r.reasons)))
-                    where[k + 1] = (list(r.grid_min_at) if r.grid_min_at and r.status != "PASS"
-                                    else [round((a[0] + b[0]) / 2, 5), round((a[1] + b[1]) / 2, 5)])
-                    if r.grid_min_ft_mllw is not None:
-                        grid.append(r.grid_min_ft_mllw)
-                if all(l[1] == "PASS" for l in legs):
-                    break
-            bad = [l for l in legs if l[1] != "PASS"]
-            ok, route = (False, "not tried: a leg fails") if bad else _route_through(name, line, rec, data)
-            res[name] = {"ok": ok and not bad, "legs": legs, "route": route, "keep_ft": keep_ft, "buffer_m": buf,
-                         "depth_set": not shallow and keep_ft != float(rec.get("line_depth_ft") or 20),
-                         "least_grid_ft": min(grid) if grid else None, "where": where,
-                         "nm": round(sum(distance_m(*a, *b) for a, b in zip(line, line[1:])) / M_PER_NM, 2)}
-            log(f"{name}: {len(line)} points, {res[name]['nm']} nm: "
-                + ("OK, " + route if res[name]["ok"] else
-                   "; ".join(f"leg {k} {s}: {w[:120]}" for k, s, w in bad) if bad else route))
-    finally:
-        depth.min_depth_m = keep_min
+    for name, line in drawn.items():
+        rec = recs.get(name)
+        if rec is None:
+            res[name] = {"ok": False, "why": "no such pass in passes.json"}
+            continue
+        shallow = "least_depth_ft" in rec
+        buf = SHALLOW_BUFFER_M if shallow else BUFFER_M
+        # the depth the line keeps: the one asked for; on a shallow pass its least depth; else the stored
+        # line's depth, and where a leg fails there, the boat's pass depth (draft + pass margin)
+        pass_ft = boat.pass_depth_ft
+        if (depths or {}).get(name):
+            tries = [float(depths[name])]
+        elif shallow:
+            tries = [float(rec["least_depth_ft"])]
+        else:
+            tries = sorted({float(rec.get("line_depth_ft") or 20), pass_ft}, reverse=True)
+            tries = [t for t in tries if t >= pass_ft] or [pass_ft]
+        depth.clear_area()
+        depth.prepare_area([tuple(p) for p in line], margin_nm=0.5)
+        for keep_ft in tries:
+            legs, grid, where = [], [], {}
+            for k, (a, b) in enumerate(zip(line, line[1:])):
+                r = depth.check_at(*a, *b, keep_ft / FT_PER_M, buf)
+                legs.append((k + 1, r.status, "; ".join(r.reasons)))
+                where[k + 1] = (list(r.grid_min_at) if r.grid_min_at and r.status != "PASS"
+                                else [round((a[0] + b[0]) / 2, 5), round((a[1] + b[1]) / 2, 5)])
+                if r.grid_min_ft_mllw is not None:
+                    grid.append(r.grid_min_ft_mllw)
+            if all(l[1] == "PASS" for l in legs):
+                break
+        bad = [l for l in legs if l[1] != "PASS"]
+        ok, route = (False, "not tried: a leg fails") if bad else _route_through(boat, name, line, rec, data)
+        res[name] = {"ok": ok and not bad, "legs": legs, "route": route, "keep_ft": keep_ft, "buffer_m": buf,
+                     "depth_set": not shallow and keep_ft != float(rec.get("line_depth_ft") or 20),
+                     "least_grid_ft": min(grid) if grid else None, "where": where,
+                     "nm": round(sum(distance_m(*a, *b) for a, b in zip(line, line[1:])) / M_PER_NM, 2)}
+        log(f"{name}: {len(line)} points, {res[name]['nm']} nm: "
+            + ("OK, " + route if res[name]["ok"] else
+               "; ".join(f"leg {k} {s}: {w[:120]}" for k, s, w in bad) if bad else route))
     return res
 
 
@@ -280,7 +275,7 @@ def main() -> None:
     else:
         drawn = read_drawn(a.file)
         depths = {k: float(v) for k, v in (x.rsplit("=", 1) for x in a.depth)}
-        res = check(drawn, depths)
+        res = check(boat_mod.chosen(), drawn, depths)
         if a.apply:
             apply(drawn, res, a.accept)
 

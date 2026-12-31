@@ -734,12 +734,11 @@ def _channel_hazards(grid: Grid, out: dict, log=print) -> None:
         out["channel"][a0 - grid.r0:a1 - grid.r0, b0 - grid.c0:b1 - grid.c0] |= inside
 
 
-def window(grid: Grid, min_m: float, log=print):
+def window(grid: Grid, min_m: float, pass_m: float, log=print):
     """(cls, hazard) of the grid's window for a minimum depth (window_depths, then classify); in the
     passes' channels for the boat's pass depth (draft + pass margin) where that is less."""
     d = window_depths(grid, log)
     cls, hazard = classify(d, min_m)
-    pass_m = boat_mod.current().pass_depth_ft / FT_PER_M
     ch = d.get("channel")
     if ch is not None and ch.any() and pass_m < min_m:
         c2, h2 = classify(d, pass_m)
@@ -1114,15 +1113,14 @@ def _water_name(lat, lon, waters):
 LINE_GAP = 3                 # cells off a stored line that still count as following it
 
 
-def open_lines(grid, dist) -> dict:
+def open_lines(grid, dist, need: float) -> dict:
     """The stored lines through the passes (.cache/passes.json "line": waypoints checked when they were
     written) opened in the grid: every cell a line runs through becomes water for the search, so a
     pass narrower than a cell is not closed. {cell: (pass name, line points, position along the line)};
     no chart is read for it. A line opens only if the depth it keeps at MLLW (line_depth_ft) is at least
-    the boat's draft + pass margin, or the pass has a least depth (least_depth_ft), whose tide route.py
+    `need` (ft: the boat's draft + pass margin), or the pass has a least depth (least_depth_ft), whose tide route.py
     checks at passing."""
     passes = common.records("passes")
-    need = boat_mod.current().pass_depth_ft
     on = {}
     for p in passes:
         pts = p.get("line") or []
@@ -1143,8 +1141,8 @@ def open_lines(grid, dist) -> dict:
 UNCHARTED_SHUT = ("fixed bridge", "footbridge")   # chart CATBRG of a bridge with no clearance taken as not passable
 
 
-def low_crossings(grid, log=print):
-    """Cells under a fixed bridge or overhead cable the boat can't pass at any tide from MLLW up:
+def low_crossings(grid, air: float, log=print):
+    """Cells under a fixed bridge or overhead cable a boat of this air draft (ft) can't pass at any tide from MLLW up:
     its clearance (the chart's, or the pilot's in .cache/bridges.json where lower) + (MHW − 0 ft) − the
     6 ft bridge margin (tides.BRIDGE_MARGIN_FT), the clearance route.py works out at mean lower low water,
     under the air draft (above the locks the lakes' level: clearance − 6 ft; a floating bridge: left open).
@@ -1159,7 +1157,6 @@ def low_crossings(grid, log=print):
     import numpy as np
     from . import depth, tides
     from .route import BRIDGE_MATCH_M, NO_PASSAGE_M, _opens, bridge_records
-    air = boat_mod.current().air_draft_ft
     env = grid.envelope()
     pad = BRIDGE_MATCH_M / 111_000
     feats = []
@@ -1440,13 +1437,14 @@ def _no_route(p: Point, crossings, other: Point | None = None):
     raise NoRoute(f"{where} lies in water cut off{side} by a bridge the boat can't pass under: {what}.")
 
 
-def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, log=print) -> Result:
+def find_route(boat: boat_mod.Boat, points: list[Point], cell_m: float = CELL_M, check: bool = True, log=print) -> Result:
     """Waypoints from the first point through the others to the last, in water at least the
     boat's minimum depth, each leg checked with depth.check_leg."""
     import numpy as np
     from .anchorages import named_waters
-    from .depth import check_leg
-    min_m = boat_mod.current().min_depth_ft / FT_PER_M
+    from .depth import check_leg as check_for
+    check_leg = lambda *coords: check_for(*coords, boat)
+    min_m = boat.min_depth_ft / FT_PER_M
     lats, lons = [p.lat for p in points], [p.lon for p in points]
     span_nm = max((max(lats) - min(lats)) * 60, (max(lons) - min(lons)) * 60 * math.cos(math.radians(sum(lats) / len(lats))))
     margin = max(MARGIN_NM, MARGIN_FRAC * span_nm)
@@ -1455,13 +1453,13 @@ def find_route(points: list[Point], cell_m: float = CELL_M, check: bool = True, 
         dlon = dlat / math.cos(math.radians(sum(lats) / len(lats)))
         grid = Grid.around(min(lats) - dlat, min(lons) - dlon, max(lats) + dlat, max(lons) + dlon, cell_m)
         log(f"chart grid {grid.nrow} x {grid.ncol} cells of {cell_m:g} m, margin {margin:.1f} nm ...")
-        cls, hazard = window(grid, min_m, log)
-        low, low_items = low_crossings(grid, log)
+        cls, hazard = window(grid, min_m, boat.pass_depth_ft / FT_PER_M, log)
+        low, low_items = low_crossings(grid, boat.air_draft_ft, log)
         blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard | low
         dist = clearance(blocked)
         band = cls == BAND
         shut = dist == 0
-        on = open_lines(grid, dist)
+        on = open_lines(grid, dist, boat.pass_depth_ft)
         dist[low] = 0                              # a stored line does not open a bridge too low for the boat
         line = np.zeros(dist.shape, dtype=np.uint8)   # 1: on a line, 2: opened only by it (astar's line rule)
         for c in on:
@@ -1648,7 +1646,7 @@ def main() -> None:
                          "(the tiles hold depths, so they serve every boat)")
     boat_mod.add_argument(ap)
     a = ap.parse_args()
-    boat_mod.select(a.boat)
+    b = boat_mod.chosen(a.boat)
     if a.build:
         painted, current, partial = build_tiles(a.cell)
         print(f"\nChart tiles: {painted} painted, {current} already current"
@@ -1660,10 +1658,9 @@ def main() -> None:
     if len(pts) < 2:
         ap.error("give a start and an end")
     try:
-        r = find_route(pts, a.cell, not a.no_check)
+        r = find_route(b, pts, a.cell, not a.no_check)
     except LookupError as ex:                      # no route: say why, without a traceback
         raise SystemExit(f"Route not possible: {ex}")
-    b = boat_mod.current()
     print(f"\nRoute for {b.name}: keeps {b.min_depth_ft:g} ft at MLLW; {len(r.waypoints)} waypoints, {r.path_nm:.1f} nm")
     for i, w in enumerate(r.waypoints):
         print(f"{i + 1:2}. {w.lat:.4f},{w.lon:.4f}  {w.name}  {position_link(w.lat, w.lon, w.name)}")

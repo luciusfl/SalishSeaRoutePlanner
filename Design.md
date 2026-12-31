@@ -71,6 +71,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | anchorages.py | AnchoragesAndMarinas, Bridges, Passes, Report, Caching, Testing |
 | marinas.py, crawler.py | AnchoragesAndMarinas, Caching, Testing |
 | boat.py, polar.py | Boat, Timing, Testing |
+| settings.py | Boat, Timing, Departure, Testing |
 | magvar.py | Report |
 | encupdates.py | Caching, Testing |
 | notices.py | NoticesToMariners, Report, Caching, Servers, Limitations, Testing |
@@ -82,7 +83,7 @@ The plan speaks one set of units, whatever each source uses: depths, heights and
 
 | Source | Its unit | Converted |
 |---|---|---|
-| NOAA ENC (ENC Direct, `.cache/enc_clearances.json`) | depths (DRVAL1, DRVAL2, soundings, VALSOU) and clearances in metres | to feet for the plan; the boat's minimum depth goes to metres for the chart tests (`depth.min_depth_m`, `common.charted_m`) |
+| NOAA ENC (ENC Direct, `.cache/enc_clearances.json`) | depths (DRVAL1, DRVAL2, soundings, VALSOU) and clearances in metres | to feet for the plan; the boat's minimum depth goes to metres for the chart tests (in `depth.check_leg` and `pathfinder.find_route`, `common.charted_m`) |
 | CHS ENC (chs.py) | the same S-57 attributes, in metres | as for NOAA |
 | NONNA | metres above chart datum, negative below it | depth in metres, then feet |
 | NCEI DEM, BlueTopo | metres above NAVD88 | feet, then the NAVD88 − MLLW offset of the nearest tide station (in feet) |

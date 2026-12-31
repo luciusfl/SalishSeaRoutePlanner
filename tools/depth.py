@@ -28,17 +28,6 @@ from . import retry, safewater
 from .services import NOAA_CHARTS
 from .tides import datums
 
-_override = threading.local()          # a pass channel's depth for the leg being checked (check_leg)
-
-
-def min_depth_m() -> float:
-    """The boat's minimum depth for course lines (draft + depth margin, e.g. 17 ft = 5.182 m); in a
-    pass's channel, while check_leg checks a leg there, the pass depth (draft + pass margin, 12 ft)."""
-    v = getattr(_override, "m", None)
-    if v is not None:
-        return v
-    from . import boat as boat_mod
-    return boat_mod.current().min_depth_ft / FT_PER_M
 BUFFER_M = 100
 # In the channel of a pass with a stored line (.cache/passes.json): the line and the water within
 # PASS_CORRIDOR_M of it, the margin from rocks, wrecks, obstructions and shoal soundings is PASS_BUFFER_M
@@ -954,11 +943,11 @@ def _covers(features: list, pts: list[tuple[float, float]]) -> bool:
     return bool(polys) and all(any(point_in_rings(la, lo, rings) for rings in polys) for la, lo in pts)
 
 
-def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
+def chart_check(lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M) -> LegCheck:
     """Land and depth areas from the most detailed chart scale that covers the whole leg
     (coarser scales generalize depths, e.g. a 0-60 ft band in deep water). Soundings, hazards and
     clearances from all scales."""
-    MIN_DEPTH_M = charted_m(min_depth_m())
+    MIN_DEPTH_M = charted_m(min_m)
     line = {"paths": [[[lon1, lat1], [lon2, lat2]]], "spatialReference": {"wkid": 4326}}
     pts = points_along(lat1, lon1, lat2, lon2, COVERAGE_STEP_M)
     cached_clr = _in_salish_box(lat1, lon1, lat2, lon2)
@@ -978,7 +967,7 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
                 continue                       # outside the US list's box: ENC Direct answered above
             q[k] = [{**f["attributes"], "_frac": _frac_along(f, lat1, lon1, lat2, lon2)}
                     for f in _near(feats, lat1, lon1, lat2, lon2, 30, raw=True)]
-    r = LegCheck(buffer_m=buffer_m, need_ft=round(min_depth_m() * FT_PER_M, 1))
+    r = LegCheck(buffer_m=buffer_m, need_ft=round(min_m * FT_PER_M, 1))
     undecided, any_depth = [], False
     decision = next((s for s in SCALES if _covers(q.get((s, "coverage"), []), pts)), None)
     r.decision_chart = (decision or "none").removeprefix("enc_")
@@ -1028,7 +1017,7 @@ def chart_check(lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
         r.reasons.append("no NOAA depth areas (outside US charts? use CHS charts)")
     elif undecided and r.status != "FAIL":
         r.status = "UNDECIDED"
-        r.reasons.append(f"depth band spans {min_depth_m() * FT_PER_M:.0f} ft: " + ", ".join(sorted(set(undecided))))
+        r.reasons.append(f"depth band spans {min_m * FT_PER_M:.0f} ft: " + ", ".join(sorted(set(undecided))))
     return r
 
 
@@ -1255,7 +1244,7 @@ NAVD88_STRAIGHT_KM = 40    # behind a narrows the raster closes (Dyes Inlet): th
 _bt_gaps_ok = True          # False once BlueTopo failed for NCEI's gaps in this run: not asked for them again
 
 
-def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, source: str = "ncei") -> None:
+def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = "ncei") -> None:
     """An UNDECIDED leg settled by the depth grid, every GRID_STEP_M: FAIL where a value is under the minimum
     depth, PASS only with a value at every point. Points NCEI has no value for are asked of BlueTopo; with
     some still unknown the leg stays UNDECIDED (the Canadian check, chs.leg_check, does the same)."""
@@ -1313,7 +1302,7 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, source: str = "ncei") -> Non
         r.reasons.append("no grid data along leg")
         return
     r.grid_min_ft_mllw, r.grid_min_at = round(best[0], 1), best[1]
-    need = min_depth_m() * FT_PER_M
+    need = min_m * FT_PER_M
     if r.status == "UNDECIDED":
         if best[0] < need:
             r.status = "FAIL"
@@ -1325,30 +1314,28 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, source: str = "ncei") -> Non
         r.reasons.append(f"grid ({best[2]}) {best[0]:.1f} ft MLLW at {best[1][0]:.5f}, {best[1][1]:.5f}")
 
 
-def check_leg(lat1, lon1, lat2, lon2, grid: str = "ncei", buffer_m: float | None = None) -> LegCheck:
-    if buffer_m is None:                         # 100 m; in a pass's channel 50 m, and the pass depth
-        if in_pass_channel(lat1, lon1, lat2, lon2):
-            from . import boat as boat_mod
-            pass_m = boat_mod.current().pass_depth_ft / FT_PER_M
-            if pass_m < min_depth_m():
-                _override.m = pass_m
-                try:
-                    return check_leg(lat1, lon1, lat2, lon2, grid, PASS_BUFFER_M)
-                finally:
-                    _override.m = None
-            buffer_m = PASS_BUFFER_M
-        else:
-            buffer_m = BUFFER_M
-    r = chart_check(lat1, lon1, lat2, lon2, buffer_m)
+def check_leg(lat1, lon1, lat2, lon2, boat, grid: str = "ncei") -> LegCheck:
+    """A course line for the boat: her minimum depth (draft + depth margin, e.g. 17 ft = 5.182 m), BUFFER_M from
+    dangers; in a pass's channel the pass depth (draft + pass margin, 12 ft) where that is less, PASS_BUFFER_M."""
+    min_m, buffer_m = boat.min_depth_ft / FT_PER_M, BUFFER_M
+    if in_pass_channel(lat1, lon1, lat2, lon2):
+        min_m, buffer_m = min(min_m, boat.pass_depth_ft / FT_PER_M), PASS_BUFFER_M
+    return check_at(lat1, lon1, lat2, lon2, min_m, buffer_m, grid)
+
+
+def check_at(lat1, lon1, lat2, lon2, min_m: float, buffer_m: float, grid: str = "ncei") -> LegCheck:
+    """A line checked to keep min_m of water at chart datum and buffer_m from dangers: the US charts, the depth
+    grid where they leave it undecided, the Canadian charts."""
+    r = chart_check(lat1, lon1, lat2, lon2, min_m, buffer_m)
     if r.status == "UNDECIDED":
-        grid_check(r, lat1, lon1, lat2, lon2, grid)
-        r = undecided_in_canada(r, lat1, lon1, lat2, lon2, buffer_m)
+        grid_check(r, lat1, lon1, lat2, lon2, min_m, grid)
+        r = undecided_in_canada(r, lat1, lon1, lat2, lon2, min_m, buffer_m)
     elif r.status == "NO CHART DATA":
-        canada_check(r, lat1, lon1, lat2, lon2, buffer_m)
+        canada_check(r, lat1, lon1, lat2, lon2, min_m, buffer_m)
     return r
 
 
-def undecided_in_canada(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> LegCheck:
+def undecided_in_canada(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M) -> LegCheck:
     """A leg a NOAA chart covers only at a coarse scale (the coastal chart's 0–60 ft band off
     Victoria) stays UNDECIDED where no depth grid reaches all of it (NCEI and BlueTopo stop at the
     border): decided then on the Canadian charts, if they cover it, else left as it is."""
@@ -1356,7 +1343,7 @@ def undecided_in_canada(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = B
         return r
     c = LegCheck(**{k: (list(v) if isinstance(v, list) else v) for k, v in vars(r).items()})
     c.status = "NO CHART DATA"
-    canada_check(c, lat1, lon1, lat2, lon2, buffer_m)
+    canada_check(c, lat1, lon1, lat2, lon2, min_m, buffer_m)
     if c.decision_chart != "CHS" or c.status not in ("PASS", "FAIL"):
         return r
     c.reasons.insert(0, "the US chart's depth band spans the minimum depth and no depth grid covers the whole leg: "
@@ -1364,7 +1351,7 @@ def undecided_in_canada(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = B
     return c
 
 
-def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M) -> None:
+def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M) -> None:
     """A leg no NOAA chart covers whole: checked on the Canadian charts (chs.leg_check: depth areas
     of the most detailed chart, hazards within buffer_m, NONNA where a band spans the minimum
     depth). Depths there are above chart datum (LLWLT), which lies below MLLW."""
@@ -1374,7 +1361,7 @@ def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, buffer_m: float = BUFFER_M
     if n < chs.REGION[0] or s > chs.REGION[2] or e < chs.REGION[1] or w > chs.REGION[3]:
         return
     try:
-        c = chs.leg_check(lat1, lon1, lat2, lon2, min_depth_m(), buffer_m)
+        c = chs.leg_check(lat1, lon1, lat2, lon2, min_m, buffer_m)
     except Exception as ex:                       # the Canadian chart service down
         r.reasons.append(f"Canadian chart check failed ({str(ex)[:80]}): check the CHS chart by hand")
         return
@@ -1460,19 +1447,20 @@ def main() -> None:
     from . import boat as boat_mod
     boat_mod.add_argument(ap)
     a = ap.parse_args()
-    boat_mod.select(a.boat)
+    boat = boat_mod.chosen(a.boat)
+    min_m = boat.min_depth_ft / FT_PER_M
     if a.bridges:
-        print_bridges(boat_mod.current().air_draft_ft)
+        print_bridges(boat.air_draft_ft)
         return
     if len(a.coords) != 4:
         ap.error("give LAT1 LON1 LAT2 LON2, or --bridges")
     a.lat1, a.lon1, a.lat2, a.lon2 = a.coords
-    r = chart_check(a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
+    r = chart_check(a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.buffer)
     if r.status == "UNDECIDED" or a.always_grid:
-        grid_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.grid)
-        r = undecided_in_canada(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
+        grid_check(r, a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.grid)
+        r = undecided_in_canada(r, a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.buffer)
     elif r.status == "NO CHART DATA":
-        canada_check(r, a.lat1, a.lon1, a.lat2, a.lon2, a.buffer)
+        canada_check(r, a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.buffer)
     nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / M_PER_NM
     print(f"Leg {nm:.2f} nm: {r.status}  (depth decision from {r.decision_chart} chart)")
     for why in r.reasons:

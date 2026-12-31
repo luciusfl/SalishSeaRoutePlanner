@@ -35,10 +35,19 @@ from pathlib import Path
 from . import boat as boat_mod
 from . import common
 from .common import CACHE_DIR, LOCAL_TZ, UTC
+from .settings import Settings
 
 TIMES = CACHE_DIR / "check_times.json"     # computer -> check -> its last KEEP times (s), local only
 KEEP = 10
 BOAT = "Tartan 4100"                       # the answers below are for this boat
+
+
+def her(sails: int | None = None, speed: float | None = None, **more):
+    """The settings of a plan for that boat, with other sails or a fixed speed; more: other choices (settings.Settings)."""
+    b = boat_mod.chosen(BOAT)
+    b = b if sails is None else boat_mod.with_sails(b, sails)
+    return Settings(b if speed is None else boat_mod.at_speed(b, speed), **more)
+
 
 CHECKS: list[tuple[str, str, object]] = []
 
@@ -59,7 +68,8 @@ def _differs(got, want, tol: float = 0.0) -> str | None:
 
 def _legs(want: str, legs: dict) -> str | None:
     from .depth import check_leg
-    bad = [f"{name}: {r.status}" for name, c in legs.items() if (r := check_leg(*c)).status != want]
+    b = her().boat
+    bad = [f"{name}: {r.status}" for name, c in legs.items() if (r := check_leg(*c, b)).status != want]
     return "; ".join(bad) or None
 
 
@@ -86,7 +96,7 @@ def canada():
 
 def _find(*points):
     from . import pathfinder as pf
-    return pf.find_route([pf.Point(*p) for p in points], log=lambda m: None)
+    return pf.find_route(her().boat, [pf.Point(*p) for p in points], log=lambda m: None)
 
 
 @check("the route into Hale Passage goes round Fox Island: its bridge (31 ft) is too low for a 65 ft mast")
@@ -132,7 +142,7 @@ def sun():
 @check("the polar's own table: 7.72 kn at 90° in 12 kn; never under the beat angle or over 150°")
 def polar():
     from .polar import load
-    p = load()
+    p = load(her().boat)
     return (_differs(round(p.speed(90, 12), 2), 7.72)
             or _differs(p.speed(10, 12), p.speed(p.beat_angle(12), 12)) or _differs(p.speed(180, 12), p.speed(150, 12)))
 
@@ -156,13 +166,13 @@ def timing():
     from .polar import load
     t0 = datetime(2026, 12, 21, 18, tzinfo=UTC)
     wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.70 + 10 / 60, -122.44, "B")]
-    kn = load().speed(90, 8) * (1 - route.sailing_wave_speed_loss(8, 90))
+    kn = load(her().boat).speed(90, 8) * (1 - route.sailing_wave_speed_loss(8, 90))
     west = lambda la, lo, t: wind.Wind(t, 8.0, 270.0, None, "test")
-    with _put(wind, fetch=lambda *a, **k: None, wind_at=west), _put(route, narrow_pass_at=lambda la, lo: "", NIGHT_OK=True):
+    with _put(wind, fetch=lambda *a, **k: None, wind_at=west), _put(route, narrow_pass_at=lambda la, lo: ""):
         for along in (0.0, 1.5, -1.5):
             legs = route.build_legs(wps)
             cur = currents.Current(t0, abs(along), 0.0 if along >= 0 else 180.0, "test")
-            route.simulate(legs, t0, current_fn=lambda q: [cur] * len(q))
+            route.simulate(her(), legs, t0, current_fn=lambda q: [cur] * len(q))
             got, want = (legs[-1].end - t0).total_seconds() / 60, 60 * legs[0].dist_nm / (kn + along)
             if abs(got - want) > 0.5:
                 return f"{got:.1f} min with {along:+.1f} kn of current, not {want:.1f}"
@@ -173,25 +183,23 @@ def fixed_speed():
     from . import route
     from .polar import load
     t0, out = datetime(2026, 12, 21, 18, tzinfo=UTC), []
-    try:
-        b = boat_mod.constant_speed(5.0)
-        for tws in (2.0, 12.0, 28.0):
-            for twd, mode, vmg in ((90.0, "sail", 5.0), (0.0, "tack", 5.0 * math.cos(math.radians(b.beat_angle_deg))),
-                                   (180.0, "gybe", 5.0 * math.cos(math.radians(180 - b.max_true_wind_angle_deg)))):
-                m, _, _, kn, got = route.sail(load(), tws, twd, 0.0, None, None)
-                if m != mode or abs(kn - 5.0) > 1e-9 or abs(got - vmg) > 1e-6:
-                    out.append(f"{tws:g} kn from {twd:g}°: {m} at {kn:.2f} kn, {got:.2f} toward the mark")
-            if route.motor_kn(b.motor_speed_kn, tws, 0.0) != 5.0:
-                out.append(f"under motor into {tws:g} kn: not 5 kn")
-        wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.72, -122.44, "B")]
-        legs = route.build_legs(wps)
-        for s in legs[0].steps:
-            s.t, s.dt_h, s.tws, s.twd, s.gust, s.wind_model, s.sog = t0, 0.02, 25.0, 90.0, None, "HRRR", 5.0
-        text = " ".join(route.warnings(wps, legs, t0, True))
-        if "polar" in text or "same 5 kn" not in text:
-            out.append(f"the warning: {text}")
-    finally:
-        boat_mod.select(BOAT)
+    cfg = her(speed=5.0, night_ok=True)
+    b = cfg.boat
+    for tws in (2.0, 12.0, 28.0):
+        for twd, mode, vmg in ((90.0, "sail", 5.0), (0.0, "tack", 5.0 * math.cos(math.radians(b.beat_angle_deg))),
+                               (180.0, "gybe", 5.0 * math.cos(math.radians(180 - b.max_true_wind_angle_deg)))):
+            m, _, _, kn, got = route.sail(cfg, load(b), tws, twd, 0.0)
+            if m != mode or abs(kn - 5.0) > 1e-9 or abs(got - vmg) > 1e-6:
+                out.append(f"{tws:g} kn from {twd:g}°: {m} at {kn:.2f} kn, {got:.2f} toward the mark")
+        if route.motor_kn(b, b.motor_speed_kn, tws, 0.0) != 5.0:
+            out.append(f"under motor into {tws:g} kn: not 5 kn")
+    wps = [route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.72, -122.44, "B")]
+    legs = route.build_legs(wps)
+    for s in legs[0].steps:
+        s.t, s.dt_h, s.tws, s.twd, s.gust, s.wind_model, s.sog = t0, 0.02, 25.0, 90.0, None, "HRRR", 5.0
+    text = " ".join(route.warnings(cfg, wps, legs, t0))
+    if "polar" in text or "same 5 kn" not in text:
+        out.append(f"the warning: {text}")
     return "; ".join(out) or None
 
 
@@ -204,51 +212,48 @@ def sails():
     start = "| Setting | Value |\n|---|---|\n| sail_configuration | 1 |\n"
     head = "### Sail Configuration 1\nJib.\n| Setting | Value |\n|---|---|\n| downwind_safety_angle_deg | 0 |\n"
     tab = "| True wind angle | 6 kn | 12 kn |\n|---|---|---|\n| Beat angle | 44° | 40° |\n| Beat speed | 4 | 5 |\n| 90° | 5 | 7 |\n"
-    try:
-        for n, dead, kn, vmg in ((1, "gybe", 6.16, 6.16 * math.cos(math.radians(30))), (2, "sail", 5.77, 5.77)):
-            boat_mod.select(BOAT)
-            boat_mod.use_sails(n)
-            with _put(route, wave_loss=lambda tws, twa: 0.0):
-                mode, _, _, got, made = route.sail(load(), 12.0, 180.0, 0.0, None, None)
-            if mode != dead or abs(got - kn) > 0.005 or abs(made - vmg) > 0.005:
-                out.append(f"configuration {n} dead downwind: {mode} at {got:.2f} kn, {made:.2f} toward the mark")
-            speeds[n] = [load().speed(a, w) for a in (30, 41, 60, 90) for w in (6, 9, 12, 20)]
-        if speeds[1] != speeds[2]:
-            out.append("the same sails upwind, not the same speeds")
-        if "without gybing" not in route.assumptions(True)[1] or "Sail Configuration 2" not in route.assumptions(True)[0]:
-            out.append("the Assumptions do not name configuration 2 or its course downwind")
-        for n in (3, 7):
+    for n, dead, kn, vmg in ((1, "gybe", 6.16, 6.16 * math.cos(math.radians(30))), (2, "sail", 5.77, 5.77)):
+        cfg = her(n)
+        with _put(route, wave_loss=lambda boat, tws, twa: 0.0):
+            mode, _, _, got, made = route.sail(cfg, load(cfg.boat), 12.0, 180.0, 0.0)
+        if mode != dead or abs(got - kn) > 0.005 or abs(made - vmg) > 0.005:
+            out.append(f"configuration {n} dead downwind: {mode} at {got:.2f} kn, {made:.2f} toward the mark")
+        speeds[n] = [load(cfg.boat).speed(a, w) for a in (30, 41, 60, 90) for w in (6, 9, 12, 20)]
+    if speeds[1] != speeds[2]:
+        out.append("the same sails upwind, not the same speeds")
+    said = route.assumptions(her(2, night_ok=True))
+    if "without gybing" not in said[1] or "Sail Configuration 2" not in said[0]:
+        out.append("the Assumptions do not name configuration 2 or its course downwind")
+    for n in (3, 7):
+        try:
+            her(n)
+            out.append(f"configuration {n} was accepted")
+        except SystemExit:
+            pass
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "Test.md"
+        for text, why in ((start + head + tab, "ends at 90°"), (start + head + tab.replace("| 5 | 7 |", "| 5 |"), "1 values for 2"),
+                          (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there"),
+                          (start + (head + tab).replace("tion 1", "tion 1 - Jib"), "nothing else"),
+                          (start + (head + tab).replace("| 0 |", "| 90 |\n| max_gust_kn | 20 |").replace("| 90 |", "| 89 |", 1)
+                           .replace("| 90° | 5", "| 91° | 5"), "sail_configuration_above")):
+            f.write_text(text, encoding="utf-8")
             try:
-                boat_mod.use_sails(n)
-                out.append(f"configuration {n} was accepted")
-            except SystemExit:
-                pass
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "Test.md"
-            for text, why in ((start + head + tab, "ends at 90°"), (start + head + tab.replace("| 5 | 7 |", "| 5 |"), "1 values for 2"),
-                              (start + head + tab.replace("| 7 |", "| x |"), "not a number"), (start, "not there"),
-                              (start + (head + tab).replace("tion 1", "tion 1 - Jib"), "nothing else"),
-                              (start + (head + tab).replace("| 0 |", "| 90 |\n| max_gust_kn | 20 |").replace("| 90 |", "| 89 |", 1)
-                               .replace("| 90° | 5", "| 91° | 5"), "sail_configuration_above")):
-                f.write_text(text, encoding="utf-8")
-                try:
-                    boat_mod.read(f)
-                    out.append(f"accepted: {why}")
-                except ValueError as ex:
-                    if why not in str(ex):
-                        out.append(f"{why}: {ex}")
-            wb = openpyxl.Workbook()                     # a boat file as before: a spreadsheet, the angle from the bow
-            for row in (("TWA / TWS", 6, 12), ("Beat angle (TWA)", 44, 40), ("Beat speed", 4, 5),
-                        ("Boat speed (kt) by true wind angle",), (90, 5, 7), (160, 3, 6)):
-                wb.active.append(row)
-            wb.save(Path(d) / "p.xlsx")
-            f.write_text("| Setting | Value |\n|---|---|\n| polar_filename | p.xlsx |\n| polar_sheet_name | Sheet |\n"
-                         "| max_true_wind_angle_deg | 160 |\n", encoding="utf-8")
-            b = boat_mod.read(f)
-            if b.max_true_wind_angle_deg != 160 or load(b).speed(170, 12) != 6:
-                out.append("a polar spreadsheet is not read as before")
-    finally:
-        boat_mod.select(BOAT)
+                boat_mod.read(f)
+                out.append(f"accepted: {why}")
+            except ValueError as ex:
+                if why not in str(ex):
+                    out.append(f"{why}: {ex}")
+        wb = openpyxl.Workbook()                     # a boat file as before: a spreadsheet, the angle from the bow
+        for row in (("TWA / TWS", 6, 12), ("Beat angle (TWA)", 44, 40), ("Beat speed", 4, 5),
+                    ("Boat speed (kt) by true wind angle",), (90, 5, 7), (160, 3, 6)):
+            wb.active.append(row)
+        wb.save(Path(d) / "p.xlsx")
+        f.write_text("| Setting | Value |\n|---|---|\n| polar_filename | p.xlsx |\n| polar_sheet_name | Sheet |\n"
+                     "| max_true_wind_angle_deg | 160 |\n", encoding="utf-8")
+        b = boat_mod.read(f)
+        if b.max_true_wind_angle_deg != 160 or load(b).speed(170, 12) != 6:
+            out.append("a polar spreadsheet is not read as before")
     return "; ".join(out) or None
 
 
@@ -262,36 +267,29 @@ def wind_limit():
     blow = lambda la, lo, t: Wind(t, 12.0 if la > 47.78 else 10.0, 0.0, 24.0 if 47.75 < la < 47.77 else 14.0, "HRRR")
 
     def run(n, wind=blow, speed=None):
-        boat_mod.select(BOAT)
-        boat_mod.use_sails(n)
-        if speed:
-            boat_mod.constant_speed(speed)
+        cfg = her(n, speed)
         legs = route.build_legs(wps)
         with _put(route.wind_mod, wind_at=wind, fetch=lambda pts: None), _put(route, narrow_pass_at=lambda la, lo: ""):
-            route.simulate(legs, t0, current_fn=lambda q: [None] * len(q))
-        return legs, [s for l in legs for s in l.steps]
-    try:
-        for speed in (None, 6.0):
-            legs, st = run(2, speed=speed)
-            first = next((s for s in st if s.sails == 1), None)
-            if first is None or not 47.774 < first.lat < 47.7775:     # the edge of the forecast point 47.763's square (wind.grid)
-                return "the spinnaker is not taken down at the gust"
-            if any((s.mode, s.sails) != (("sail", 2) if s.t < first.t else ("gybe", 1)) for s in st):
-                out.append("not dead downwind with the spinnaker before, or not gybing without it to the end")
-            note = " ".join(route.sail_change_note(legs))
-            if "Change sails by" not in note or "B → C" not in note or "gusts over 20 kn" not in note or "no spinnaker" not in note:
-                out.append(f"the note: {note}")
-        legs, st = run(2, lambda la, lo, t: Wind(t, 16.0, 0.0, None, "HRRR"))
-        if any(s.sails != 1 for s in st) or "from the start" not in " ".join(route.sail_change_note(legs)):
-            out.append("16 kn from the start: the spinnaker is up")
-        legs, st = run(1)
-        if any(s.sails != 1 for s in st) or route.sail_change_note(legs):
-            out.append("a change of sails for the genoa, which has no limit")
-        boat_mod.select(BOAT)
-        want = '"Chance" · draft 6 ft · air draft 65 ft · 130% genoa and main sail, no spinnaker.'
-        out += [x for x in [_differs(boat_mod.current().header(), want)] if x]
-    finally:
-        boat_mod.select(BOAT)
+            route.simulate(cfg, legs, t0, current_fn=lambda q: [None] * len(q))
+        return route.sail_change_note(cfg.boat, legs), [s for l in legs for s in l.steps]
+    for speed in (None, 6.0):
+        note, st = run(2, speed=speed)
+        first = next((s for s in st if s.sails == 1), None)
+        if first is None or not 47.774 < first.lat < 47.7775:     # the edge of the forecast point 47.763's square (wind.grid)
+            return "the spinnaker is not taken down at the gust"
+        if any((s.mode, s.sails) != (("sail", 2) if s.t < first.t else ("gybe", 1)) for s in st):
+            out.append("not dead downwind with the spinnaker before, or not gybing without it to the end")
+        note = " ".join(note)
+        if "Change sails by" not in note or "B → C" not in note or "gusts over 20 kn" not in note or "no spinnaker" not in note:
+            out.append(f"the note: {note}")
+    note, st = run(2, lambda la, lo, t: Wind(t, 16.0, 0.0, None, "HRRR"))
+    if any(s.sails != 1 for s in st) or "from the start" not in " ".join(note):
+        out.append("16 kn from the start: the spinnaker is up")
+    note, st = run(1)
+    if any(s.sails != 1 for s in st) or note:
+        out.append("a change of sails for the genoa, which has no limit")
+    want = '"Chance" · draft 6 ft · air draft 65 ft · 130% genoa and main sail, no spinnaker.'
+    out += [x for x in [_differs(her().boat.header(), want)] if x]
     return "; ".join(out) or None
 
 
@@ -315,33 +313,31 @@ def powerboat():
         except ValueError as ex:
             if "cruising speed" not in str(ex):
                 out.append(f"without a cruising speed: {ex}")
-        try:
-            for kn in (9.0, 12.0):                       # hers, then --speed 12
-                boat_mod.select(str(good)) if kn == 9.0 else boat_mod.constant_speed(kn)
-                for tws in (0.0, 12.0, 35.0):
-                    for twd in range(0, 360, 15):
-                        got = route.sail(load(), tws, float(twd), 0.0, None, None)
-                        if got[0] != "motor" or got[2:] != (1.0, kn, kn):
-                            out.append(f"{tws:g} kn from {twd}°: {got}")
-            boat_mod.select(str(good))
-            legs = route.build_legs([route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.90, -122.44, "B")])
-            wps = [legs[0].a, legs[0].b]
-            for i, s in enumerate(legs[0].steps):        # a gale on the nose, and a front half way
-                s.t, s.dt_h, s.sog, s.mode, s.boat_kn, s.vmg = t0 + timedelta(minutes=5 * i), 1 / 12, 9.0, "motor", 9.0, 9.0
-                s.tws, s.gust, s.wind_model = 28.0, 40.0, "HRRR"
-                s.twd = 0.0 if i < len(legs[0].steps) / 2 else 120.0
-            shifts = crosscheck.wind_shifts(legs, {id(s): legs[0] for s in legs[0].steps})
-            text = route.report(wps, legs, t0, True, route.warnings(wps, legs, t0, True) + shifts, show_legs=True,
-                                assum=route.assumptions(True, legs=legs))
-            if not shifts or "Wind above 20 kn" not in text or "same 9 kn" not in text:
-                out.append("the warnings of strong wind or the wind change are missing")
-            if words := re.findall(r"\b(?:sail\w*|tack\w*|gyb\w*|reef\w*|polar|beat|VMG|TWA)\b", text, re.I):
-                out.append(f"sailing words in the plan: {', '.join(sorted(set(words)))}")
-            marked = [c["quote"] for p in route.pass_records() for c in p.get("cautions", []) if not route._for_boat(c)]
-            if len(marked) != 2:
-                out.append(f"{len(marked)} cautions about sailing left out, not 2")
-        finally:
-            boat_mod.select(BOAT)
+        for kn in (9.0, 12.0):                       # hers, then --speed 12
+            b = boat_mod.chosen(str(good))
+            cfg = Settings(b if kn == 9.0 else boat_mod.at_speed(b, kn), night_ok=True)
+            for tws in (0.0, 12.0, 35.0):
+                for twd in range(0, 360, 15):
+                    got = route.sail(cfg, load(cfg.boat), tws, float(twd), 0.0)
+                    if got[0] != "motor" or got[2:] != (1.0, kn, kn):
+                        out.append(f"{tws:g} kn from {twd}°: {got}")
+        cfg = Settings(boat_mod.chosen(str(good)), night_ok=True)
+        legs = route.build_legs([route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.90, -122.44, "B")])
+        wps = [legs[0].a, legs[0].b]
+        for i, s in enumerate(legs[0].steps):        # a gale on the nose, and a front half way
+            s.t, s.dt_h, s.sog, s.mode, s.boat_kn, s.vmg = t0 + timedelta(minutes=5 * i), 1 / 12, 9.0, "motor", 9.0, 9.0
+            s.tws, s.gust, s.wind_model = 28.0, 40.0, "HRRR"
+            s.twd = 0.0 if i < len(legs[0].steps) / 2 else 120.0
+        shifts = crosscheck.wind_shifts(legs, {id(s): legs[0] for s in legs[0].steps}, cfg.boat.power)
+        text = route.report(cfg, wps, legs, t0, route.warnings(cfg, wps, legs, t0) + shifts, show_legs=True,
+                            assum=route.assumptions(cfg, legs=legs))
+        if not shifts or "Wind above 20 kn" not in text or "same 9 kn" not in text:
+            out.append("the warnings of strong wind or the wind change are missing")
+        if words := re.findall(r"\b(?:sail\w*|tack\w*|gyb\w*|reef\w*|polar|beat|VMG|TWA)\b", text, re.I):
+            out.append(f"sailing words in the plan: {', '.join(sorted(set(words)))}")
+        marked = [c["quote"] for p in route.pass_records() for c in p.get("cautions", []) if not route._for_boat(cfg.boat, c)]
+        if len(marked) != 2:
+            out.append(f"{len(marked)} cautions about sailing left out, not 2")
     return "; ".join(out[:4]) or None
 
 
@@ -388,14 +384,14 @@ def all_ruled_out():
     day = date(2027, 6, 20)
     kns, took = {9: 0.9, 10: 0.2, 11: 3.0}, {9: 100, 10: 130, 11: 60}      # hour -> current at the pass, minutes
 
-    def row(d, ls, depart, sset, bridges=None):
+    def row(boat, d, ls, depart, sset, bridges=None):
         h = d.astimezone(LOCAL_TZ).hour
         m = took.get(h, 90)
         return {"depart": d, "arrive": d + timedelta(minutes=m), "minutes": m, "after_sunset": 0.0, "twilight_min": 35.0, "tws_max": 10, "gust": 12,
                 "passes": [], "gates": [], "at_passes": gate(kns.get(h, 4.0)), "slack_miss": 0.0, "bridges_low": ["A cable (-1.0 ft)"],
                 "gale_warn": [], "planned": False, "motor_nm": 0}
     with _put(route, timed=lambda *a: [], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
-        got, _, warn = route.propose_departure(wps, day)
+        got, _, warn, _ = route.propose_departure(her(), wps, day)
     if got.astimezone(LOCAL_TZ).hour != 9:
         return f"{got.astimezone(LOCAL_TZ):%H:%M} proposed, not 09:00 (0.9 kn, faster than 10:00 with 0.2 kn)"
     if "another day" in warn:
@@ -404,19 +400,19 @@ def all_ruled_out():
 
 @check("a day too short for full hours: sunrise and first light are tried, motored where that brings her in by the end of twilight, and proposed only then")
 def early_start():
-    from . import boat, route, wind
+    from . import route, wind
     day = date(2026, 12, 30)
     a = route.Waypoint(48.14, -123.40, "A")
 
     def propose(nm):                             # due west, no wind, no current: 5 kn under sail, 6 under motor
         wps = [a, route.Waypoint(48.14, -123.40 - nm / 60 / math.cos(math.radians(48.14)), "B")]
         with _put(route, now_utc=lambda: datetime(2026, 12, 29, tzinfo=UTC), plan_currents=lambda q: [None] * len(q),
-                  critical_passes=lambda ls: [], official_gales=lambda ls: [], shallow_pass_check=lambda ls: [],
-                  narrow_pass_at=lambda *x: "", DAYLIGHT_SOG=0.0, _TIMED={}), _put(wind, OFF=True, _cache={}):
-            d, note, _ = route.propose_departure(wps, day)
-            win = route.departure_window(wps, route.timed(wps, d), d)
+                  critical_passes=lambda ls: [], official_gales=lambda ls: [], shallow_pass_check=lambda boat, ls: [],
+                  narrow_pass_at=lambda *x: "", _TIMED={}), _put(wind, OFF=True, _cache={}):
+            d, note, _, cfg = route.propose_departure(her(), wps, day)
+            win = route.departure_window(cfg, wps, route.timed(cfg, wps, d), d)
             rec = next(r["depart"] for r in win["rows"] if r["recommended"]) if win else d
-            return f"{d.astimezone(LOCAL_TZ):%H:%M}", route.DAYLIGHT_SOG > 0, note, rec == d
+            return f"{d.astimezone(LOCAL_TZ):%H:%M}", cfg.daylight_sog > 0, note, rec == d
     # 8 h 26 min from sunrise (08:03) to sunset, twilight 34 min before and after
     # in time from 09:00; at sunrise; in first light; in first light, in by twilight; motored from sunrise; motored
     # from first light, in by twilight; too long for any of them
@@ -468,12 +464,12 @@ def long_day():
         def __init__(self, d):
             self.start, self.end, self.steps, self.dist_nm = d, d + timedelta(hours=2), [], 12.0
 
-    def row(d, ls, dep, sset, bridges=None):
+    def row(boat, d, ls, dep, sset, bridges=None):
         return {"depart": d, "arrive": ls[-1].end, "minutes": 120, "after_sunset": 0.0, "twilight_min": 35.0, "wind": "10 kn", "tws_max": 10, "gust": 12,
                 "passes": [], "gates": [], "slack_miss": 0.0, "bridges_low": [], "gale_warn": [], "planned": d == depart,
                 "stalled": False, "motor_nm": 0}
-    with _put(route, timed=lambda w, d, *a: [Leg(d)], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
-        w = route.departure_window(wps, [Leg(depart)], depart)
+    with _put(route, timed=lambda cfg, w, d: [Leg(d)], depart_row=row, now_utc=lambda: datetime(2027, 6, 1, tzinfo=UTC)):
+        w = route.departure_window(her(), wps, [Leg(depart)], depart)
     hours = [r["depart"] if isinstance(r["depart"], datetime) else datetime.fromisoformat(r["depart"]) for r in w["rows"]]
     return _differs([h.astimezone(LOCAL_TZ).hour for h in hours], list(range(6, 20)))
 
@@ -489,7 +485,7 @@ def grid_gap():
         n = len(depth.points_along(*leg, depth.GRID_STEP_M))
         with _put(depth, _ncei_guarded=lambda pts: [-50.0] * (n // 2) + [ncei] + [-50.0] * (n - n // 2 - 1),
                   bluetopo_elevations=lambda pts: [bt] * len(pts), _bt_gaps_ok=True):
-            depth.grid_check(r, *leg)
+            depth.grid_check(r, *leg, her().boat.min_depth_ft / common.FT_PER_M)
         return r.status
     out = [f"{what}: {got}, not {want}" for what, a, b, want in (
         ("no gap", -50.0, None, "PASS"), ("a gap neither source fills", None, None, "UNDECIDED"),
@@ -532,7 +528,7 @@ def surveys():
     said = []
     for charted in (18.0, 30.0):
         with _put(pathfinder, charted_depths_ft=lambda pts, d=charted: [d] * len(pts)):
-            said.append(route.survey_warnings([leg]))
+            said.append(route.survey_warnings(her().boat, [leg]))
     if len(said[0]) != 1 or "off by 7 ft and shoals 0.3 nm out of place (grade C" not in said[0][0] or said[1]:
         return f"at 18 ft {said[0]}, at 30 ft {said[1]}"
     case, discovery, budd, georgia = depth.poor_surveys([(47.33, -122.80), (48.05, -122.88), (47.10, -122.91), (49.05, -123.40)])
@@ -542,7 +538,7 @@ def surveys():
     said = []
     for charted in (18.0, 30.0):
         with _put(pathfinder, charted_depths_ft=lambda pts, d=charted: [d] * len(pts)):
-            said.append(route.survey_warnings([leg]))
+            said.append(route.survey_warnings(her().boat, [leg]))
     if len(said[0]) != 1 or not said[0][0].startswith("Survey quality not stated") or said[1]:
         return f"without a grade: at 18 ft {said[0]}, at 30 ft {said[1]}"
 
@@ -556,9 +552,9 @@ def floating_bridge():
         legs = []
         for a, b in zip(wps, wps[1:]):
             cs = [{**c, "lat": a.lat + c["frac"] * (b.lat - a.lat), "lon": a.lon + c["frac"] * (b.lon - a.lon)}
-                  for c in depth.check_leg(a.lat, a.lon, b.lat, b.lon).clearances]
+                  for c in depth.check_leg(a.lat, a.lon, b.lat, b.lon, her().boat).clearances]
             legs.append(N(a=a, b=b, crossings=cs, steps=[N(lat=a.lat, lon=a.lon, t=datetime(2026, 12, 28, 21, tzinfo=UTC))]))
-        return route.bridge_table(legs)
+        return route.bridge_table(her().boat, legs)
     wps = _find((47.7657, -122.7444, "South"), (47.9000, -122.6000, "North")).waypoints
     rows = crossed(*wps)
     if len(rows) != 1 or rows[0]["status"] == "NO PASSAGE" or "33 CFR 117.1045" not in (rows[0]["remark"] or ""):
@@ -851,7 +847,7 @@ def proposal_holds():
     out = []
     for was, now in ((33, 38), (30, 33), (30, 30), (-60, -50), (300, 310)):
         with _put(route, PROPOSED=late(was), depart_row=lambda *a: late(now)):
-            out.append(route.proposal_holds(legs, t, day))
+            out.append(route.proposal_holds(her(), legs, t, day))
     return _differs(out, [False, False, True, True, True])
 
 
@@ -866,7 +862,7 @@ def final_warning():
     out = []
     for late, warn in ((481.0, before), (0.0, before), (481.0, "another")):
         with _put(route, depart_row=lambda *a: {**row, "depart": t(9), "after_sunset": late}):
-            out.append(route.final_warning(warn, legs, t(9), day))
+            out.append(route.final_warning(her(), warn, legs, t(9), day))
     return _differs([out[0].split("(")[-1], out[1], out[2]], ["8 h 01 min after sunset).", None, "another"])
 
 
@@ -1137,7 +1133,6 @@ def _times() -> dict:
 
 def run(words: list[str]) -> int:
     from .profiles import computer
-    boat_mod.select(BOAT)
     host, times = computer(), _times()
     mine = times.setdefault(host, {})
     failed = slow = 0

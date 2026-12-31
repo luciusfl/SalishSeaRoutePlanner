@@ -81,9 +81,8 @@ class FixedSpeed:
         return self.kn * min(1.0, max(tws, 0) / self.light) if self.light > 0 else self.kn
 
 
-def load(boat: boat_mod.Boat | None = None, sails: boat_mod.Sails | None = None) -> Polar | FixedSpeed:
+def load(b: boat_mod.Boat, sails: boat_mod.Sails | None = None) -> Polar | FixedSpeed:
     """The speeds of the boat with the sail configuration in use, or with another one (sails)."""
-    b = boat or boat_mod.current()
     s = sails or b.sails
     max_twa = 180.0 - s.downwind_safety_angle_deg if s else b.max_true_wind_angle_deg
     if s and not b.constant:
@@ -122,15 +121,15 @@ def main() -> None:
     boat_mod.add_argument(ap)
     ap.add_argument("--sails", type=int, metavar="N", help="another sail configuration of the boat file")
     a = ap.parse_args()
-    boat_mod.select(a.boat)
+    b = boat_mod.chosen(a.boat)
     if a.sails is not None:
-        boat_mod.use_sails(a.sails)
-    print(boat_mod.current().summary())
-    p = load()
+        b = boat_mod.with_sails(b, a.sails)
+    print(b.summary())
+    p = load(b)
     winds = [a.tws] if a.tws is not None else p.tws
     print("TWA  " + " ".join(f"{w:6.1f}" for w in winds))
     print("beat " + " ".join(f"{p.beat_angle(w):5.1f}°" for w in winds))
-    for twa in [p.beat_angle(winds[0])] + [x for x in (52, 60, 75, 90, 110, 120, 135, 150, 165, 180) if x <= boat_mod.current().max_true_wind_angle_deg]:
+    for twa in [p.beat_angle(winds[0])] + [x for x in (52, 60, 75, 90, 110, 120, 135, 150, 165, 180) if x <= b.max_true_wind_angle_deg]:
         print(f"{twa:4.0f} " + " ".join(f"{p.speed(twa, w):6.2f}" for w in winds))
 
 

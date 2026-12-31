@@ -46,7 +46,7 @@ def test_water_planned_before_is_not_painted_again(tiles):
 def test_another_boat_paints_nothing_again(tiles):
     g = pf.Grid(3 * pf.TILE, 4 * pf.TILE, 40, 40)
     for feet in (9, 17, 25):
-        pf.window(g, feet / common.FT_PER_M, log=lambda m: None)
+        pf.window(g, feet / common.FT_PER_M, (feet - 5) / common.FT_PER_M, log=lambda m: None)
     assert sum(tiles.values()) == 1
 
 

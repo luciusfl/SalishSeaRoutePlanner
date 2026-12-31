@@ -22,7 +22,7 @@ def crossing(feet, kind="cable", **more):
 
 
 @pytest.fixture
-def under(monkeypatch):
+def under(monkeypatch, the_boat):
     """under(charted, tide): the bridge table's row for one crossing; the high water it is charted
     from is 10 ft above the datum."""
     def row(charted, tide, datum="MLLW", record=None, blocked=None, kind="cable", **more):
@@ -32,7 +32,7 @@ def under(monkeypatch):
         monkeypatch.setattr(route, "bridge_records", lambda: [])
         monkeypatch.setattr(route, "_bridge_record", lambda records, g: record)
         monkeypatch.setattr(route, "_no_passage_record", lambda records, g: blocked)
-        return route.bridge_table([leg([crossing(c, kind, **more) for c in (charted if isinstance(charted, list) else [charted])])])[0]
+        return route.bridge_table(the_boat, [leg([crossing(c, kind, **more) for c in (charted if isinstance(charted, list) else [charted])])])[0]
     return row
 
 
@@ -89,13 +89,13 @@ SQUARE = [[[[-122.46, 47.59], [-122.44, 47.59], [-122.44, 47.61], [-122.46, 47.6
 
 
 @pytest.fixture
-def through(monkeypatch):
+def through(monkeypatch, the_boat):
     """through(tide): the check of a pass 8.5 ft deep at the datum; the boat wants 10 ft, so 1.5 ft of tide."""
     def check(tide):
         monkeypatch.setattr(route, "pass_records", lambda: [{"name": "Test Pass", "least_depth_ft": 8.5, "areas": SQUARE}])
         monkeypatch.setattr(route, "_pass_tides", {})
         monkeypatch.setattr(route.tide_mod, "tide_at", lambda la, lo, t: None if tide(t) is None else Tide(t, tide(t), "MLLW", "Test"))
-        return route.shallow_pass_check([leg()])[0]
+        return route.shallow_pass_check(the_boat, [leg()])[0]
     return check
 
 

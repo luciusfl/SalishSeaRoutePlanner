@@ -83,7 +83,7 @@ class Sails:
         return ""
 
 
-@dataclass
+@dataclass(frozen=True, eq=False)          # never changed: another speed or other sails make another Boat
 class Boat:
     file: Path
     vessel_name: str = ""              # the boat's own name ("Chance")
@@ -355,7 +355,7 @@ def read(path: Path) -> Boat:
     number = vals.pop("sail_configuration", None)
     b = Boat(file=path, notes=notes, **vals)
     if not b.power:
-        b.sail_configurations = read_sails(lines, path.name, b.downwind_safety_angle_deg)
+        b = replace(b, sail_configurations=read_sails(lines, path.name, b.downwind_safety_angle_deg))
     return _use_sails(b, number) if number else b
 
 
@@ -378,64 +378,54 @@ def find(name: str) -> Path:
     raise SystemExit(f"No boat file {name!r} in boats/ (have: {', '.join(f.stem for f in files) or 'none'})")
 
 
-_current: Boat | None = None
-_why = ""
-
-
-def select(name: str | None) -> Boat:
-    """Choose the boat for this run (from --boat); None keeps the default choice."""
-    global _current, _why
-    _current, _why = (read(find(name)), "--boat") if name else (None, "")
-    return current()
-
-
-def use_sails(number: int) -> Boat:
-    """For this run the boat sails with another sail configuration of her file (route.py --sails)."""
-    global _current
-    if current().power:
+def with_sails(b: Boat, number: int) -> Boat:
+    """The boat with another sail configuration of her file (route.py --sails)."""
+    if b.power:
         raise SystemExit("A powerboat has no sail configurations")
     try:
-        _current = _use_sails(current(), number)
+        return _use_sails(b, number)
     except ValueError as ex:
         raise SystemExit(str(ex)) from None
-    return _current
 
 
-def constant_speed(kn: float) -> Boat:
-    """For this run the boat makes kn through the water, under sail and motor, whatever the wind: no polar and
+def at_speed(b: Boat, kn: float) -> Boat:
+    """The boat making kn through the water, under sail and motor, whatever the wind: no polar and
     no losses (route.py --speed). A sailboat still tacks and gybes, at the boat file's angle upwind without a speed
     table and the angle off dead downwind (and the most wind) of her sail configuration;
     a powerboat cruises at kn."""
-    global _current
     if not kn > 0:
         raise SystemExit("The speed must be more than 0 knots")
-    _current = replace(current(), polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
-                       avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
-    return _current
+    return replace(b, polar_filename=None, polar_sheet_name="", polar_missing="", constant=True,
+                   avg_speed_under_sail_no_polar=kn, motor_speed_kn=kn, light_air_kn=0.0)
 
 
-def current() -> Boat:
-    global _current, _why
-    if _current is None:
-        if os.environ.get("BOAT"):
-            _current, _why = read(find(os.environ["BOAT"])), "BOAT environment variable"
-        elif CHOICE_FILE.exists() and CHOICE_FILE.read_text(encoding="utf-8").strip():
-            _current, _why = read(find(CHOICE_FILE.read_text(encoding="utf-8").strip())), "boat.txt"
-        else:
-            files = boat_files()
-            if len(files) != 1:
-                raise SystemExit("Several boat files in boats/: choose one with  uv run -m tools.boat --use NAME  "
-                                 f"({', '.join(f.stem for f in files)})" if files
-                                 else "No boat file in boats/: copy a boat file from the planner's repository into boats/")
-            _current, _why = read(files[0]), "the only boat file in boats/"
-    return _current
+def choose(name: str | None = None) -> tuple[Path, str]:
+    """The boat file to use and why it: name (--boat), else BOAT, boat.txt or the only file in boats/."""
+    if name:
+        return find(name), "--boat"
+    if os.environ.get("BOAT"):
+        return find(os.environ["BOAT"]), "BOAT environment variable"
+    if CHOICE_FILE.exists() and (line := CHOICE_FILE.read_text(encoding="utf-8").strip()):
+        return find(line), "boat.txt"
+    files = boat_files()
+    if len(files) != 1:
+        raise SystemExit("Several boat files in boats/: choose one with  uv run -m tools.boat --use NAME  "
+                         f"({', '.join(f.stem for f in files)})" if files
+                         else "No boat file in boats/: copy a boat file from the planner's repository into boats/")
+    return files[0], "the only boat file in boats/"
+
+
+def chosen(name: str | None = None) -> Boat:
+    """The boat of a run (name: its --boat). Read once where a command starts and passed on from there, so two
+    boats can be planned in one run and nothing changes the boat another part of the planner works with."""
+    return read(choose(name)[0])
 
 
 def use(name: str) -> Boat:
     """Make a boat the active one: write its name to boat.txt."""
     b = read(find(name))
     CHOICE_FILE.write_text(b.file.stem + "\n", encoding="utf-8")
-    return select(None)
+    return b
 
 
 def add_argument(ap: argparse.ArgumentParser) -> None:
@@ -453,16 +443,17 @@ def main() -> None:
         use(a.use)
     if a.list:
         try:
-            active = select(a.boat).file.resolve()
+            active = choose(a.boat)[0].resolve()
         except SystemExit as e:
             active = None
             print(e)
         for f in boat_files():
             print(("* " if f.resolve() == active else "  ") + f.stem)
         return
-    b = select(a.boat)
+    path, why = choose(a.boat)
+    b = read(path)
     print(f"Active boat: {b.file.relative_to(PROJECT_DIR) if b.file.is_relative_to(PROJECT_DIR) else b.file}"
-          f"  (chosen by {_why})")
+          f"  (chosen by {why})")
     print(b.summary())
     for f in fields(Boat):
         if f.name not in ("notes", "file", "polar_missing", "constant", "sail_configurations") and not (b.power and f.name in SAIL_ONLY):

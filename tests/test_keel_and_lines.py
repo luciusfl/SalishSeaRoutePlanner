@@ -28,31 +28,31 @@ def tide(monkeypatch):
 
 # draft 6 ft, warned under 4 ft below the keel: less than 10 ft of water
 @pytest.mark.parametrize("least, height, warned", [(12.0, -1.9, False), (12.0, -2.0, False), (12.0, -2.1, True), (9.9, 0.0, True), (10.0, 0.0, False), (17.0, -3.0, False)])
-def test_warned_when_less_than_4_ft_is_left_under_the_keel(tide, least, height, warned):
+def test_warned_when_less_than_4_ft_is_left_under_the_keel(tide, the_boat, least, height, warned):
     tide([height] * 3)
-    assert bool(route.keel_warnings([leg(least)])) == warned
+    assert bool(route.keel_warnings(the_boat, [leg(least)])) == warned
 
 
 @pytest.mark.parametrize("hour", [0, 1, 2])
-def test_the_lowest_tide_while_on_the_leg_counts(tide, hour):
+def test_the_lowest_tide_while_on_the_leg_counts(tide, the_boat, hour):
     heights = [5.0, 5.0, 5.0]
     heights[hour] = -2.5
     tide(heights)
-    text, = route.keel_warnings([leg(12.0)])
+    text, = route.keel_warnings(the_boat, [leg(12.0)])
     assert "only 3.5 ft under the keel" in text and "9.5 ft of water" in text
     assert "an extreme minus tide (-2.5 ft" in text and "a shallow spot of 12.0 ft" in text
 
 
-def test_the_warning_points_to_the_shallow_spot(tide):
+def test_the_warning_points_to_the_shallow_spot(tide, the_boat):
     tide([-2.5] * 3)
-    assert "lat=47.6111&lng=-122.4444" in route.keel_warnings([leg(12.0, at=(47.6111, -122.4444))])[0]
+    assert "lat=47.6111&lng=-122.4444" in route.keel_warnings(the_boat, [leg(12.0, at=(47.6111, -122.4444))])[0]
 
 
-def test_legs_with_a_check_of_their_own_are_left_to_it(tide, monkeypatch):
+def test_legs_with_a_check_of_their_own_are_left_to_it(tide, the_boat, monkeypatch):
     tide([-5.0] * 3)
-    assert route.keel_warnings([leg(9.0, status="FAIL"), leg(9.0, narrow="Pole Pass")]) == []
+    assert route.keel_warnings(the_boat, [leg(9.0, status="FAIL"), leg(9.0, narrow="Pole Pass")]) == []
     monkeypatch.setattr(depth, "in_pass_channel", lambda *a: True)
-    assert route.keel_warnings([leg(9.0)]) == []
+    assert route.keel_warnings(the_boat, [leg(9.0)]) == []
 
 
 # ---------------------------------------------------------------- pass lines drawn by hand
@@ -61,7 +61,7 @@ LINE = [[48.0, -123.0], [48.01, -123.0], [48.02, -123.0]]
 
 
 @pytest.fixture
-def editor(monkeypatch, tmp_path):
+def editor(monkeypatch, tmp_path, the_boat):
     """editor(record, answers) -> (check's results, function writing them and reading the record back). answers:
     the depth at which each leg passes; the path finder goes through the line unless through is False."""
     path = tmp_path / "passes.json"
@@ -73,8 +73,8 @@ def editor(monkeypatch, tmp_path):
         monkeypatch.setattr(depth, "prepare_area", lambda *a, **k: None)
         asked = []
 
-        def check_leg(la1, lo1, la2, lo2, buffer_m):
-            ft = round(depth.min_depth_m() * common.FT_PER_M, 1)
+        def check_at(la1, lo1, la2, lo2, min_m, buffer_m):
+            ft = round(min_m * common.FT_PER_M, 1)
             k = LINE.index([la1, lo1])
             asked.append((ft, buffer_m))
             r = depth.LegCheck()
@@ -84,11 +84,9 @@ def editor(monkeypatch, tmp_path):
             else:
                 r.status = "PASS"
             return r
-        monkeypatch.setattr(depth, "check_leg", check_leg)
+        monkeypatch.setattr(depth, "check_at", check_at)
         monkeypatch.setattr(lineeditor, "_route_through", lambda *a: (through, "route through it" if through else "the route goes round"))
-        before = depth.min_depth_m
-        res = lineeditor.check({"Test Pass": LINE}, depths, log=lambda *_: None)
-        assert depth.min_depth_m is before            # the check's own depths don't outlive it
+        res = lineeditor.check(the_boat, {"Test Pass": LINE}, depths, log=lambda *_: None)
 
         def write(accept=None):
             done = lineeditor.apply({"Test Pass": LINE}, res, accept, log=lambda *_: None)
@@ -152,7 +150,7 @@ def us_reasons(monkeypatch, answers):
     monkeypatch.setattr(depth, "_in_salish_box", lambda *a: False)
     monkeypatch.setattr(depth, "_query_all", lambda *a, **k: {("enc_harbour", "coverage"): [1], **{("enc_harbour", k): v for k, v in answers.items()}})
     monkeypatch.setattr(depth, "_covers", lambda feats, pts: bool(feats))
-    return depth.chart_check(*LINE[0], *LINE[1]).reasons
+    return depth.chart_check(*LINE[0], *LINE[1], 17 / common.FT_PER_M).reasons
 
 
 def canadian_reasons(monkeypatch, areas, points, nonna=None):
