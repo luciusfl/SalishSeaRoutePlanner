@@ -409,7 +409,7 @@ def flow(n, aw: float, accent: str) -> list:
                   else style(14, 1.35, "#4a545c") if "sub" in c else style(14, 1.35) if "note" in c else style(11))
             out += [para(k, st), Spacer(0, (2 if "sub" in c else 10 if "prompt" in c else 6 if c else 3) * PX)]
         else:                                          # section, div
-            if {"notes", "legs", "assum"} & set(c):
+            if {"notes", "legs", "assum", "sources"} & set(c):
                 out.append(Spacer(0, 14 * PX))
             out += flow(k, aw, accent)
     return out

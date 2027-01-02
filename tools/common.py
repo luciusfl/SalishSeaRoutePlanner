@@ -1638,10 +1638,16 @@ def forecast_retrieved() -> datetime | None:
     return datetime.fromtimestamp(min(_forecast_times), UTC) if _forecast_times else None
 
 
+PREDICTIONS_READ: set[tuple[str, str]] = set()   # (agency, "tides" or "currents") read in this run: credits.py
+
+
 def prediction_json(url: str, params: dict, timeout: float | None = None):
     """A tide or current station prediction (NOAA datagetter, CHS IWLS), kept in .cache/predictions/
     for PRED_MAX_AGE_DAYS: a harmonic prediction for a given station and time span never changes."""
-    return stored_json(url, params, PRED_CACHE, PRED_MAX_AGE_DAYS, timeout)
+    d = stored_json(url, params, PRED_CACHE, PRED_MAX_AGE_DAYS, timeout)
+    code = str(params.get("product") or params.get("time-series-code"))
+    PREDICTIONS_READ.add(("CHS" if "dfo-mpo" in url else "NOAA", "currents" if code.startswith(("currents", "wc")) else "tides"))
+    return d
 
 
 # ---------------------------------------------------------------- time

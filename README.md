@@ -45,7 +45,11 @@ The planner is free and always will be, with no ads, no trackers, no sign-in, no
 - US waters are covered best. The Canadian chart service doesn't always answer; the plan then says which legs to check yourself.
 - This is meant as an open-source project, and contributions are welcome. The [instructions](instructions/) describe what the planner does; the [design](Design.md), written for programmers, describes how it does it, and why.
 
-## Canadian Hydrographic Service notice
+## Canadian Hydrographic Service notices
 Some depths in Canadian waters come from the Canadian Hydrographic Service's NONNA data. Its licence asks for this notice:
 
 > This product was made by the Salish Sea Route Planner and contains intellectual property of the Canadian Hydrographic Service (CHS) of the Department of Fisheries and Oceans. This product does not meet the requirements of the Navigation Safety Regulations, 2020 under the Canada Shipping Act, 2001. Charts and publications issued by or on the authority of CHS must be used to meet the requirements of those regulations. The copyright in the data are and remain the property of His Majesty the King in Right of Canada and shall not be sold, licensed, leased, assigned or given to a third party. The incorporation of CHS data in this product does not constitute an endorsement or an approval of this product by the Canadian Hydrographic Service, the Department of Fisheries and Oceans or His Majesty the King in Right of Canada.
+
+Tides and currents in Canadian waters come from its web services. Their licence asks for this notice:
+
+> This product is not to be used for navigation. This product was made by or for the User the Salish Sea Route Planner and contains intellectual property (Data) of the Canadian Hydrographic Service of the Department of Fisheries and Oceans. The copyrights in the Data are and remain the property of His Majesty the King in Right of Canada and shall not be sold, licensed, leased, assigned or given to a third party. The incorporation of the Data in this product does not constitute an endorsement or an approval of this product by the Canadian Hydrographic Service, the Department of Fisheries and Oceans or His Majesty the King in Right of Canada.

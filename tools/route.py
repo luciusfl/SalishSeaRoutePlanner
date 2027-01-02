@@ -3636,6 +3636,9 @@ def make_plan(a: argparse.Namespace) -> None:
     if nonna:                                  # the notice the licence of the CHS depth grid asks for
         from .chs import NONNA_NOTICE
         text += "\n\n" + NONNA_NOTICE
+    from . import credits
+    said = credits.of_plan(legs, common.PREDICTIONS_READ, bool(mar and marina_list(mar)))
+    text += ("\n\n" + credits.CHS_TIDES_NOTICE if said["chs_tides"] else "") + "\n\n" + said["sources"]
     if a.pdf or a.map or a.verbose:            # in the log; with no file asked for, the text is the plan
         print(text)
     else:
@@ -3655,6 +3658,7 @@ def make_plan(a: argparse.Namespace) -> None:
     if ntm and (ntm["lines"] or ntm["failed"]):
         data["notices"] = ntm
     data["nonna"] = nonna                       # the page and the PDF then carry chs.NONNA_NOTICE
+    data.update(said)                           # the sources line, and whether credits.CHS_TIDES_NOTICE goes with it
     data["window"] = window_json(cfg.boat, win)
     if bridges is not None:
         data["bridges"] = bridges_json(bridges)

@@ -798,6 +798,18 @@ def nonna_html(route: dict) -> str:
     return f'<section class="notes"><p class="src" style="font-size:13px">{_e(NONNA_NOTICE)}</p></section>' if route.get("nonna") else ""
 
 
+def chs_tides_html(route: dict) -> str:
+    """The notice the licence of the CHS tide and current service asks for, after the other (nonna_html), on a
+    plan that read its predictions (credits.of_plan); else ""."""
+    from .credits import CHS_TIDES_NOTICE
+    return f'<section class="notes"><p class="src" style="font-size:13px">{_e(CHS_TIDES_NOTICE)}</p></section>' if route.get("chs_tides") else ""
+
+
+def sources_html(route: dict) -> str:
+    """The sources line that ends a plan (credits.line), "" on one kept from before."""
+    return f'<section class="band sources"><p class="src">{_md(route["sources"])}</p></section>' if route.get("sources") else ""
+
+
 def chart_label() -> str:
     """The charts' source, units and caution, as the interactive map and every chart picture show it
     in the bottom right corner (the user, 2026-12-24: no "Chart:" before it)."""
@@ -1400,7 +1412,7 @@ a{{color:inherit}}
   .scroll{{overflow:visible}}a{{color:#0b57a8;text-decoration:underline}}
   .src{{margin-top:4px}}.dz{{display:none}}
   /* page 1: ETA, warnings, NWS links, notes; then the map on its own page; then anchorages, bridge heights, leg details */
-  body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.legend{{order:2;padding:0}}.rest{{order:3}}.legs{{order:4}}.assum{{order:5}}}}
+  body{{display:flex;flex-direction:column}}header{{order:0}}.static{{order:2;break-before:page}}.legend{{order:2;padding:0}}.rest{{order:3}}.legs{{order:4}}.assum{{order:5}}.sources{{order:6}}}}
 </style>
 <script>new MutationObserver(()=>{{for(const c of document.querySelectorAll('.stack td:not([data-l])')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}).observe(document,{{childList:true,subtree:true}})</script>
 </head><body>
@@ -1421,6 +1433,7 @@ a{{color:inherit}}
 {"<section class='notes'><h2>Notes</h2><ul>" + notes + "</ul></section>" if notes else ""}
 {ntm_html}
 {nonna_html(route)}
+{chs_tides_html(route)}
 </header>
 <div id="map" role="img" aria-label="Route on a nautical chart with current and wind arrows"></div>
 {still_html}
@@ -1434,6 +1447,7 @@ a{{color:inherit}}
 </section>
 {legs_html}
 {assum_html}
+{sources_html(route)}
 <script>{js}</script>
 <script type="application/json" id="data">{payload}</script>
 {deepzoom_block(dz)}
