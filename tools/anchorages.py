@@ -104,6 +104,9 @@ FETCH_MAX_NM = 15
 BOX = {"xmin": -125.0, "ymin": 46.9, "xmax": -122.0, "ymax": 49.1, "spatialReference": {"wkid": 4326}}
 LIGHT_KN, STRONG_KN, GALE_KN = 10, 18, 35
 GUST_KN = 40               # gusts this strong make even a sheltered anchorage marginal (dragging)
+# with no land in the way, not advised from these gusts (the user, 2027-01-01): a spot exposed or for fair weather
+# only, and one partly protected; each about 40 % over the mean wind that rules such a spot out
+OPEN_GUST_KN, PART_GUST_KN = 25, 30
 OFFERED = ("anchorage", "small_craft", "temporary", "tug", "indifferent", "buoys")
 
 
@@ -1142,7 +1145,10 @@ ORDER = {x: i for i, x in enumerate(LEVELS)}
 SEA_KN = 25                # from this wind, waves from an open sector make even a buoy no shelter
 
 
-def _lvl(speed: float, good_below: float, ok_below: float) -> str:
+def _lvl(speed: float, good_below: float, ok_below: float, gust: float | None, gust_below: float) -> str:
+    """The level of a spot open to the wind, by the mean wind and the gusts."""
+    if gust is not None and gust >= gust_below:
+        return "not advised"
     return "good" if speed < good_below else "acceptable" if speed < ok_below else "not advised"
 
 
@@ -1151,30 +1157,31 @@ def rate_hour(r: dict, speed: float, dir_from: float, gust: float | None = None)
     reaches the anchorage over open water (exposed or fair sector, fair-weather spot, fetch over
     1 nm), False where land shelters it and only the holding is at stake."""
     s = sector(dir_from)
-    w = f"{speed:.0f} kn {s}" + (f" g{gust:.0f}" if gust is not None and gust >= GUST_KN else "")
+    w = f"{speed:.0f} kn {s}" + (f" g{gust:.0f}" if gust is not None and gust >= OPEN_GUST_KN else "")
     very_strong = speed >= GALE_KN or (gust is not None and gust >= GUST_KN)
     if r.get("all_weather"):
         return (("acceptable", f"{w}: sheltered but very strong", False) if very_strong
                 else ("great", f"{w}: landlocked", False))
     if s in r.get("exposed_to", []):
-        return _lvl(speed, LIGHT_KN, STRONG_KN), f"{w}: {_doc(r)} says exposed to {s}", True
+        return _lvl(speed, LIGHT_KN, STRONG_KN, gust, OPEN_GUST_KN), f"{w}: {_doc(r)} says exposed to {s}", True
     if s in r.get("sheltered_from", []):
         return (("acceptable", f"{w}: sheltered from {s} but very strong", False) if very_strong
                 else ("great", f"{w}: sheltered from {s}", False))
     if s in r.get("fair_from", []):
         # "only fair protection": a shelter from that direction in light air only
-        return _lvl(speed, LIGHT_KN, 25), f"{w}: {_doc(r)} gives only fair protection from {s}", True
+        return _lvl(speed, LIGHT_KN, 25, gust, PART_GUST_KN), f"{w}: {_doc(r)} gives only fair protection from {s}", True
     if r.get("fair_weather_only") or r["kind"] == "indifferent":
-        return _lvl(speed, LIGHT_KN, 15), f"{w}: " + (
+        return _lvl(speed, LIGHT_KN, 15, gust, OPEN_GUST_KN), f"{w}: " + (
             "fair-weather anchorage" if r.get("fair_weather_only") else f"indifferent anchorage ({_doc(r)})"), True
     f = r.get("fetch_nm")
     if not f or f[0] is None:
-        return ("good" if speed < LIGHT_KN else "acceptable"), f"{w}: no shelter data", True
+        return ("good" if speed < LIGHT_KN and (gust is None or gust < OPEN_GUST_KN) else "acceptable"), f"{w}: no shelter data", True
     fd = f[round(dir_from / (360 / FETCH_DIRS)) % FETCH_DIRS]
     if fd <= 1:
         return (("acceptable", f"{w}: {fd:.1f} nm fetch but very strong", False) if very_strong
                 else ("great", f"{w}: {fd:.1f} nm fetch", False))
-    lvl = _lvl(speed, 15, 25) if fd <= 3 else _lvl(speed, LIGHT_KN, STRONG_KN)
+    lvl = (_lvl(speed, 15, 25, gust, PART_GUST_KN) if fd <= 3 else
+           _lvl(speed, LIGHT_KN, STRONG_KN, gust, OPEN_GUST_KN))
     return lvl, (f"{w}: {fd:.0f} nm fetch" if fd >= 3 else f"{w}: {fd:.1f} nm fetch"), True
 
 
