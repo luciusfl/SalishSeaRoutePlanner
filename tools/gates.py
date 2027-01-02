@@ -153,7 +153,8 @@ def _station(sid: str) -> dict | None:
 
 def along_route(steps: list[dict]) -> list[dict]:
     """The gates the track traverses, in order of passing. steps: [{lat, lon, t, course}] (route.py
-    track steps; course = the leg's course)."""
+    track steps; course = the leg's course). A gate whose station gives no prediction has None for its current,
+    slacks and max."""
     from . import currents, water
     found = []
     for name, sid, r_nm in GATES:
@@ -169,7 +170,10 @@ def along_route(steps: list[dict]) -> list[dict]:
             continue
         t = parse_time(s["t"])
         series = currents.station_series(st, t - timedelta(hours=WINDOW_H), t + timedelta(hours=WINDOW_H))
-        if len(series) < 3:
+        if len(series) < 3:            # no prediction: still a gate on the way, its cautions and its row say so
+            found.append({"name": name, "station": f"{st['agency']} {st['name']}", "station_id": sid, "narrow": r_nm <= NARROW_GATE_NM,
+                          "slacks": None, "lat": st["lat"], "lon": st["lng"], "t": t.isoformat(), "current": None,
+                          "slack_before": None, "max": None, "slack_after": None, "_i": i})
             continue
         noaa = st["agency"] == "NOAA"
         ev = events(series, noaa)

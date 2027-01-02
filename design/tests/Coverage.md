@@ -53,3 +53,10 @@ All sample plans made again for 2 to 4 Jan: tracks, times and depths the same as
 **End of 2027-01-01**: 1,629 cases, 55.1 % of the code (test_magvar.py new, and cases for why a departure in twilight is proposed and for a depth grid that refuses).
 
 **Environment Canada's warnings**, 2027-01-01: 78 cases added (test_environment_canada.py): 1,707 cases, 56.2 % of the code. 32 rules broken in copies: 31 caught, the last moved the border by a few hundred metres, which changes nothing that counts. Mistakes found: [Weather](Weather.md).
+
+**The plan itself and the tidal gates** (route.py, gates.py; the user asked for them), 2027-01-01: 243 cases added (test_gates.py, test_proposals.py, test_plan_warnings.py, test_pass_options.py, test_official_warnings.py, and 30 in test_bridges_and_passes.py), and 44 for the refresh cycle (test_refresh_cycle.py): 1,995 cases, 63.3 % of the code; route 31.3 to 69.4 %, gates 41.3 to 85.6 %. 57 rules broken one at a time in copies: 47 caught at first, 56 after the cases were sharpened; the last changes no answer (a departure tried a few half hours too early first, only slower). Three mistakes found, all put right:
+- A tidal gate whose station gave no prediction was left out of the plan, and the pilots' cautions for the pass with it.
+- The water in a shallow pass was looked at to midnight only: a pass reached at 23:30 whose water fell short at 00:15 counted as deep enough; so did one whose predictions ended earlier that day.
+- One NWS alert without an event name ended the reading of all of them (the plan said to check them yourself).
+
+Full test pass: self-check 46 of 46; all sample plans the same as an hour before in track, depths and times, but for a newer wind forecast 8 days ahead. Still not run by a case in route.py: the command line and the order of work in `make_plan`, the currents either side of a stretch of boards, the assumptions' text.

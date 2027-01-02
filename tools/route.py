@@ -1209,8 +1209,8 @@ PASS_PHASE_KN = 1.0
 def _caution_applies(when: str, cur: dict | None) -> bool:
     if when == "always":
         return True
-    if not cur:
-        return False
+    if not cur:                                          # not known: it may run strong
+        return True
     if when in ("ebb", "flood") and cur.get("phase"):     # a NOAA station names the phase
         return cur["phase"] == when and cur["kn"] >= PASS_PHASE_KN
     return cur["kn"] >= PASS_STRONG_KN                   # "strong", or a CHS station (no phase)
@@ -1246,7 +1246,7 @@ def _quotes(cautions: list[dict]) -> str:
 
 def pass_warnings(boat: boat_mod.Boat, gates: list[dict] | None, legs) -> list[str]:
     """One warning per pass of .cache/passes.json the route goes through, with the pilots' cautions
-    that apply then (always; strong current; on the ebb or flood): a tidal gate (tools/gates.py) with
+    that apply then (always; strong current; on the ebb or flood; all of them when the current is not known): a tidal gate (tools/gates.py) with
     its current at passing and the slacks around it; a pass without a station on its stored line
     (Step.in_pass) or by its area (a step within PASS_NEAR_M), with its "always" cautions. None for a pass whose cautions don't apply."""
     from . import gates as gates_mod
@@ -1256,8 +1256,10 @@ def pass_warnings(boat: boat_mod.Boat, gates: list[dict] | None, legs) -> list[s
         p = recs.get(g["name"])
         cs = [c for c in (p or {}).get("cautions", []) if _caution_applies(c["when"], g["current"]) and _for_boat(boat, c)]
         if cs:
-            out.append(f"{g['name']} ({gates_mod.hm(g['t'])}): {gates_mod.current_text(g)}; slack "
-                       f"{gates_mod.hm(g['slack_before'])} and {gates_mod.hm(g['slack_after'])}. {_quotes(cs)}")
+            slack = (f"slack {gates_mod.hm(g['slack_before'])} and {gates_mod.hm(g['slack_after'])}"
+                     if g["slack_before"] or g["slack_after"] else "no prediction of its slack: look it up before leaving")
+            out.append(f"{g['name']} ({gates_mod.hm(g['t'])}): "
+                       f"{gates_mod.current_text(g) if g['current'] else 'current not known'}; {slack}. {_quotes(cs)}")
     for p in recs.values():
         if "gate" in p:
             continue
@@ -1284,13 +1286,29 @@ def uses_nonna(legs) -> bool:
 _pass_tides: dict = {}        # (pass, day) -> [(time, tide ft)] every 10 min: shared by the plan and its departure window
 
 
+def _pass_samples(name: str, lat: float, lon: float, day: datetime) -> list[tuple[datetime, float]]:
+    """The tide at a pass every 10 min of the local day, [] when it is not known at every one of them."""
+    if (name, day) not in _pass_tides:
+        samples = []
+        for k in range(0, 24 * 6 + 1):
+            t = day + timedelta(minutes=10 * k)
+            tide = tide_mod.depth_tide(lat, lon, t)
+            if tide is None:
+                samples = []
+                break
+            samples.append((t, tide.height_ft))
+        _pass_tides[(name, day)] = samples
+    return _pass_tides[(name, day)]
+
+
 def shallow_pass_check(boat: boat_mod.Boat, legs) -> list[dict]:
     """The passes of .cache/passes.json the track goes through: with a least depth (a step within
     PASS_NEAR_M of one of its areas), or with a stored line (a step in its channel, the line's depth or
     the pass depth, the lower, as its least depth), each {name, t0, t1, least, tide_need, at, ok, spans, no_tide}:
     ok is False when its least depth + the predicted tide falls short of draft + anchorage margin at
     passing time or within PASS_SOON_H of it (the ETA is not that exact); at the lowest tide while
-    passing; spans the times of that day when the water is too shallow."""
+    passing; spans the times when the water is too shallow, of that day and of the hours round the passing that
+    reach into the next or the last one."""
     need = boat.anchor_depth_ft
     out = []
     for p in pass_records():
@@ -1314,26 +1332,22 @@ def shallow_pass_check(boat: boat_mod.Boat, legs) -> list[dict]:
         tide_need = need - least
         t0, t1 = inside[0].t, inside[-1].t
         day = t0.astimezone(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-        key = (p["name"], day)
-        if key not in _pass_tides:
-            samples = []
-            for k in range(0, 24 * 6 + 1):
-                t = day + timedelta(minutes=10 * k)
-                tide = tide_mod.depth_tide(mid.lat, mid.lon, t)
-                if tide is None:
-                    break
-                samples.append((t, tide.height_ft))
-            _pass_tides[key] = samples
-        samples = _pass_tides[key]
+        soon = timedelta(hours=PASS_SOON_H)
+        samples = _pass_samples(p["name"], mid.lat, mid.lon, day)
+        near = list(samples)                       # with the day before or after, where the passing or its margin reaches it
+        for other in {(t0 - soon).astimezone(LOCAL_TZ).date(), (t1 + soon).astimezone(LOCAL_TZ).date()} - {day.date()}:
+            more = _pass_samples(p["name"], mid.lat, mid.lon, datetime.combine(other, datetime.min.time(), LOCAL_TZ))
+            near = sorted({*near, *more}) if near and more else []
         datum = p.get("datum") or ("LLWLT" if mid.lat > 49.0 and mid.lon < -123.0 else "MLLW")
         c = {"name": p["name"], "datum": datum, "t0": t0, "t1": t1, "least": least, "tide_need": tide_need,
              "lat": mid.lat, "lon": mid.lon,
-             "no_tide": not samples, "ok": True, "at": None, "spans": [], "shallow": "least_depth_ft" in p,
+             "no_tide": not near, "ok": True, "at": None, "spans": [], "shallow": "least_depth_ft" in p,
              "exception": exc or None}
-        if samples:
-            low = [(t, h) for t, h in samples if h < tide_need]
-            c["ok"] = not any(t0 - timedelta(hours=PASS_SOON_H) <= t <= t1 + timedelta(hours=PASS_SOON_H) for t, _ in low)
-            c["at"] = min((h for t, h in samples if t0 - timedelta(minutes=10) <= t <= t1 + timedelta(minutes=10)), default=None)
+        if near:
+            c["ok"] = not any(t0 - soon <= t <= t1 + soon and h < tide_need for t, h in near)
+            first, last = min(day, t0 - soon), max(day + timedelta(days=1), t1 + soon)
+            low = [(t, h) for t, h in near if first <= t <= last and h < tide_need]
+            c["at"] = min((h for t, h in near if t0 - timedelta(minutes=10) <= t <= t1 + timedelta(minutes=10)), default=None)
             if low:
                 cur = [low[0]]
                 for x in low[1:]:
@@ -1355,8 +1369,8 @@ def shallow_pass_warnings(boat: boat_mod.Boat, legs) -> list[str]:
     out = []
     for c in shallow_pass_check(boat, legs):
         if c["no_tide"]:
-            out.append(f"{c['name']} ({clock_span(c['t0'], c['t1'])}): charted {c['least']:.1f} ft at {c['datum']}, under the "
-                       f"{need:.0f} ft {who} needs; no tide prediction here: check the tide before passing.")
+            out.append(f"{c['name']} ({clock_span(c['t0'], c['t1'])}): charted {c['least']:.1f} ft at {c['datum']}; {who} needs "
+                       f"{need:.0f} ft; no tide prediction here: check the tide before passing.")
             continue
         if c["ok"]:
             continue
@@ -1756,9 +1770,10 @@ def nws_alerts() -> list[dict]:
         if p.get("status", "Actual") != "Actual" or p.get("messageType") == "Cancel":
             continue
         m = re.search(r"\*\s*WHAT\.\.\.(.*?)(?=\*\s*[A-Z][A-Z ]*\.\.\.|$)", p.get("description") or "", re.S)
-        out.append({"event": p.get("event") or "Marine warning",
+        event = p.get("event") or "Marine warning"
+        out.append({"event": event,
                     "start": when(p.get("onset") or p.get("effective")), "end": when(p.get("ends")),
-                    "what": _own_words(p["event"], " ".join((m[1] if m else p.get("headline") or "").split())).rstrip("."),
+                    "what": _own_words(event, " ".join((m[1] if m else p.get("headline") or "").split())).rstrip("."),
                     "zones": [z.rstrip("/").rsplit("/", 1)[-1] for z in p.get("affectedZones") or []]})
     _NWS_ALERTS = out
     return out
