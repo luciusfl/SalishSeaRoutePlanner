@@ -322,14 +322,15 @@ def _step_current(s):
 def plan_currents(queries: list[tuple[float, float, datetime]]) -> list:
     """The current the plan is timed with at each (lat, lon, time): in a narrow tidal gate (within its
     radius of the station, by water; gates.narrow_stations) the station's prediction, measured in the
-    pass; everywhere else SSCOFS, the station nearest by water as its backup (currents.currents_at)."""
+    pass; everywhere else SSCOFS, the station nearest by water as its backup (currents.currents_at). None in such
+    a gate when its station gives no prediction: SSCOFS gives a fraction of the jet there (Dodd Narrows 0.4 kn for 3.8)."""
     out: list = [None] * len(queries)
     rest = []
     for k, (la, lo, t) in enumerate(queries):
         g = cur_mod.pass_station(la, lo)
         if g is not None:
             out[k] = cur_mod.station_value(g[0], t)
-        if out[k] is None:
+        else:
             rest.append(k)
     for k, c in zip(rest, cur_mod.currents_at([queries[k] for k in rest]) if rest else []):
         out[k] = c
@@ -1256,11 +1257,11 @@ def pass_warnings(boat: boat_mod.Boat, gates: list[dict] | None, legs) -> list[s
     for g in gates or []:
         p = recs.get(g["name"])
         cs = [c for c in (p or {}).get("cautions", []) if _caution_applies(c["when"], g["current"]) and _for_boat(boat, c)]
-        if cs:
+        if cs or (g.get("narrow") and not g["current"]):
             slack = (f"slack {gates_mod.hm(g['slack_before'])} and {gates_mod.hm(g['slack_after'])}"
                      if g["slack_before"] or g["slack_after"] else "no prediction of its slack: look it up before leaving")
             out.append(f"{g['name']} ({gates_mod.hm(g['t'])}): "
-                       f"{gates_mod.current_text(g) if g['current'] else 'current not known'}; {slack}. {_quotes(cs)}")
+                       f"{gates_mod.current_text(g) if g['current'] else 'current not known, taken as 0 in the times of this plan'}; {slack}.{' ' + _quotes(cs) if cs else ''}")
     for p in recs.values():
         if "gate" in p:
             continue
@@ -1618,9 +1619,10 @@ def leg_summary(boat: boat_mod.Boat, leg: Leg) -> dict:
 
 def no_current_note(legs) -> list[str]:
     """One note for all the steps with no current data (outside SSCOFS's range and no station within 10 km):
-    how far in all, and from which leg to which (current stronger than boat speed is a warning instead)."""
+    how far in all, and from which leg to which (current stronger than boat speed is a warning instead,
+    and so is a narrow tidal gate without a prediction: pass_warnings)."""
     total = sum(s.dist_nm for l in legs for s in l.steps)
-    hit = [(l, sum(s.dist_nm for s in l.steps if s.cur_source == "none")) for l in legs]
+    hit = [(l, sum(s.dist_nm for s in l.steps if s.cur_source == "none" and cur_mod.pass_station(s.lat, s.lon) is None)) for l in legs]
     hit = [(l, nm) for l, nm in hit if nm > 0.05]
     if not hit:
         return []
@@ -3271,15 +3273,18 @@ def tidal_gates(legs: list[Leg]) -> list[dict]:
     from . import gates as gates_mod
     gates = gates_mod.along_route([{"lat": s.lat, "lon": s.lon, "t": s.t, "course": l.course}
                                    for l in legs for s in l.steps])
-    steps = [s for l in legs for s in l.steps if s.cur_speed is not None]
+    steps = [s for l in legs for s in l.steps]
     for g in gates:
         # the current at the gate is the one the plan was timed with there (the step nearest in time): the
         # station's in a narrow gate (plan_currents), SSCOFS elsewhere, as the map's arrows show; one figure
         # throughout the plan (the user's rule, 2026-12-20). Flood or ebb by the station's flood direction.
+        # A narrow gate without a prediction stays not known: neither SSCOFS nor a step farther on tells its jet.
         if not steps:
             continue
         t = datetime.fromisoformat(g["t"])
         st = min(steps, key=lambda x: abs((x.t - t).total_seconds()))
+        if st.cur_speed is None or (g["narrow"] and g["current"] is None):
+            continue
         sta = gates_mod.station_of(g["name"])
         fl = cur_mod.flood_dir(sta, t) if sta else None
         phase = ("flood" if math.cos(math.radians(st.cur_set - fl)) >= 0 else "ebb") if fl is not None else ""

@@ -68,3 +68,9 @@ Full test pass: self-check 46 of 46; all sample plans the same as an hour before
 - The NWS point forecast failing for some hours of a passage was told as a forecast that does not reach so far.
 
 NOAA's half-hourly currents for Deception Pass (PUG1701) and its own table of slacks and maxima for the same day agree, and so do the charted clearances and the Coast Pilot's for the bridges and the lowest cable over the channel.
+
+**Units, and a narrow pass without a prediction**, 2027-01-01: 38 cases added (test_units.py; the rest in test_gates.py, test_marinas.py and test_replay.py): 2,141 cases, 64.1 % of the code; gates 85.6 to 92.3 %, units 100 %. 15 rules broken in copies: 14 caught at first, all after a case was sharpened. Two mistakes found, both put right:
+- With the CHS server down a plan gave 0.4 kn in Dodd Narrows, SSCOFS's figure, where the CHS predicts 3.8; now the current there is not known. Found by a recording of the passage with its tide server failing.
+- A depth of a pilot in metres written with a capital M counted as feet: too shallow, so on the safe side. The pilots' stored text has none.
+
+Full test pass: self-check 46 of 46; all sample plans the same in track and depths as two hours before, the rest changed by the newer wind forecast: of the four whose proposed departure moved most, each was made with the code from before these changes too, on the same forecast: the same departure and warnings, the arrival within 0.002 s (the factor for knots, now one everywhere).

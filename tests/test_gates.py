@@ -112,7 +112,37 @@ def test_a_gate_whose_station_gives_nothing_stays_in_the_plan(sea, the_boat, mon
     assert gates.lines([g])[4].count("–") == 4
     monkeypatch.setattr(route, "pass_records", lambda: [{"name": "The Narrows", "gate": {}, "cautions": [CAUTION("always"), CAUTION("strong", "Strong it is")]}])
     [w] = route.pass_warnings(the_boat, [g], [])
-    assert "current not known; no prediction of its slack" in w and "Mind it" in w and "Strong it is" in w
+    assert "current not known, taken as 0 in the times of this plan; no prediction of its slack" in w and "Mind it" in w and "Strong it is" in w
+
+
+def test_a_pass_without_a_prediction_never_shows_the_models_current(sea, the_boat, monkeypatch):
+    """With the CHS server down a plan told 0.4 kn in Dodd Narrows, SSCOFS's, for the 3.8 kn of the CHS's own prediction:
+    its mesh is too coarse for the jet (the user's decision of 2026-12-20), so there it is no stand-in for the station."""
+    sea(rows=[])
+    model = lambda qs: [currents.Current(t, 0.4, 90.0, "SSCOFS run") for _, _, t in qs]
+    monkeypatch.setattr(currents, "currents_at", model)
+    st = {"id": "The Narrows", "name": "The Narrows", "agency": "NOAA", "lat": AT[0], "lng": AT[1]}
+    monkeypatch.setattr(currents, "pass_station", lambda la, lo: (st, 0.0) if abs(lo - AT[1]) < 0.01 else None)
+    ts = track(7)
+    got = route.plan_currents([(s["lat"], s["lon"], s["t"]) for s in ts])
+    assert [c and c.speed_kn for c in got] == [0.4, 0.4, None, 0.4, 0.4]
+    leg = route.Leg(route.Waypoint(*AT, "A"), route.Waypoint(AT[0], AT[1] + 0.1, "B"), 90, 5, steps=[
+        route.Step(s["lat"], s["lon"], s["t"], 1.0, dt_h=1.0, cur_speed=c and c.speed_kn, cur_set=c and c.set_deg, cur_along=0.4 if c else 0.0,
+                   cur_source=c.source if c else "none") for s, c in zip(ts, got)])
+    [g] = route.tidal_gates([leg])
+    assert g["current"] is None and gates.current_text(g) == "–"
+    monkeypatch.setattr(route, "pass_records", lambda: [])                          # said even where the pilots give no caution
+    [w] = route.pass_warnings(the_boat, [g], [leg])
+    assert w.startswith("The Narrows (") and w.endswith("current not known, taken as 0 in the times of this plan; no prediction of its slack: look it up before leaving.")
+    assert route.no_current_note([leg]) == []                                       # once is enough
+    assert route.tidal_gates(legs(speed=0.4))[0]["current"] is None                 # passed just outside the station's radius
+
+
+def test_a_wide_gate_keeps_the_models_current(sea, monkeypatch):
+    sea((("The Strait", AT, 2.0),), rows=[])
+    steps = [route.Step(s["lat"], s["lon"], s["t"], 1.0, cur_speed=1.4, cur_set=90.0, cur_along=1.4, cur_source="SSCOFS run") for s in track(7)]
+    [g] = route.tidal_gates([route.Leg(route.Waypoint(*AT), route.Waypoint(AT[0], AT[1] + 0.1), 90, 5, steps=steps)])
+    assert g["current"]["kn"] == 1.4
 
 
 # ================================================================ in words
