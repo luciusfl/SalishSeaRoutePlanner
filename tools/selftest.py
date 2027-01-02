@@ -704,7 +704,7 @@ def _servers(fetch):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         d = Path(d)
         with _put(common, _fetch=fetch, SERVER_STATUS=d / "status.json", _status=None, SERVICE_LOG=d / "log.txt",
-                  FORECAST_CACHE=d / "forecast", REFRESH_WANTED=d / "wanted.json", _host_down={}, _connect_fails={}, _host_last={}, _host_slots={}), \
+                  FORECAST_CACHE=d / "forecast", REFRESH_WANTED=d / "wanted.json", _host_down={}, _connect_fails={}, _answer_fails={}, _host_last={}, _host_slots={}), \
                 _put(retry, sleep=lambda s: None), _put(notices, DIR=d / "notices"), \
                 _put(currents, SSCOFS_CACHE=d / "sscofs", _available={}, _uv={}, _raw={}, _disk_loaded=set()):
             yield d

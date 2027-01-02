@@ -161,6 +161,7 @@ class CoopsApi(Service):
     """NOAA CO-OPS: tide and current predictions, station metadata. It publishes how much data one
     request may return (6-minute data 1 month, hourly and high/low 1 year), no rate."""
     hosts = ("api.tidesandcurrents.noaa.gov",)
+    gives_up_s = 5.0   # reached but failing (503) for this long, 3 requests in a row: no more asked in the run, else every station is tried in turn
     name = "NOAA Tides & Currents API"
     at_once = 4
     tries = 2          # a failed request; a "No Predictions" answer is predictions()'s own retry
@@ -179,6 +180,7 @@ class CoopsApi(Service):
 class Iwls(Service):
     """CHS tides and currents (IWLS API): published 3 requests a second and 30 a minute per IP."""
     hosts = ("api-iwls.dfo-mpo.gc.ca",)
+    gives_up_s = 5.0   # reached but failing (503) for this long, 3 requests in a row: no more asked in the run, else every station is tried in turn
     name = "CHS IWLS (tides, currents)"
     at_once = 2
     interval_s = 2.0

@@ -50,6 +50,12 @@ SAID = [   # (recording, server, how it fails, what the plan must say)
     (FULL, "opendap.co-ops.nos.noaa.gov", "busy", "No current data due to outside SSCOFS range"),
     (FULL, "gis.charttools.noaa.gov", "busy", "No plan was made: NOAA's chart server"), (FULL, "gis.charttools.noaa.gov", "sorry", "No plan was made: NOAA's chart server"),
     (FULL, "", "refuse", "No plan was made: NOAA's chart server"), (DAYS_AHEAD, "", "refuse", "No wind data for the whole passage"),
+    ("deception-pass", "tidesandcurrents.noaa.gov", "busy", "PST): current not known; no prediction of its slack: look it up before leaving."),
+    ("dodd-narrows", "api-iwls.dfo-mpo.gc.ca", "sorry", "the tidal current predictions of the CHS stations could not be fetched, as the CHS IWLS did not answer"),
+    ("dodd-narrows", "weather.gc.ca", "sorry", "marine forecast for Strait of Georgia - south of Nanaimo could not be read (the page has no place for warnings): check it before leaving."),
+    ("haro-strait", "weather.gc.ca", "busy", "marine forecast for Strait of Georgia - south of Nanaimo could not be read"),
+    ("haro-strait", "api.weather.gov", "busy", MARINE),
+    ("swinomish-channel", "open-meteo.com", "too many", "No wind data for the whole passage, as the wind forecast service refused more requests"),
 ]
 
 
@@ -118,7 +124,7 @@ def web(monkeypatch, tmp_path):
     """web(exchanges or {path: answers}, trouble): the server that every request goes to. web.waits: the pauses before asking again."""
     from contextlib import ExitStack
     waits = []
-    for name, value in (("_idle", {}), ("_resolved", set()), ("_host_down", {}), ("_connect_fails", {}), ("_host_slots", {}), ("_proxied", False),
+    for name, value in (("_idle", {}), ("_resolved", set()), ("_host_down", {}), ("_connect_fails", {}), ("_answer_fails", {}), ("_host_slots", {}), ("_proxied", False),
                         ("_status", None), ("SERVER_STATUS", tmp_path / "status.json"), ("REQUEST_LOG", tmp_path / "log.sqlite"), ("_log_db", None)):
         monkeypatch.setattr(common, name, value)
     monkeypatch.setattr(common, "_log_service", lambda line: None)
@@ -201,6 +207,51 @@ def test_a_server_that_never_answers_is_left_alone_after_three_connections(web, 
         with pytest.raises(RuntimeError):
             common.http_bytes(URL)
     assert sum(s.asked.values()) == common.HOST_DOWN_AFTER and "not answering" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("host, seconds, then, asked", [
+    ("api-iwls.dfo-mpo.gc.ca", 2.5, "busy", 3), ("api.tidesandcurrents.noaa.gov", 2.5, "busy", 3),
+    ("api-iwls.dfo-mpo.gc.ca", 1.0, "busy", 6),            # not yet 5 s: it may be a hiccup
+    ("api-iwls.dfo-mpo.gc.ca", 30.0, "busy", 3),           # two slow failures are not enough
+    ("api-iwls.dfo-mpo.gc.ca", 2.5, "well", 8),            # an answer in between begins the count again
+    ("data.example.gov", 2.5, "busy", 8)])                 # a server without the rule is asked on
+def test_a_server_that_stays_busy_is_given_up(web, monkeypatch, host, seconds, then, asked):
+    """With the tide server busy a plan went on from station to station, each asked twice, and waited for the
+    server's allowance of 30 requests a minute: off Dodd Narrows more than ten minutes."""
+    now = [0.0]
+    monkeypatch.setattr(common, "_window_wait", lambda *a: None)
+    monkeypatch.setattr(common, "_pace", lambda url: None)
+    monkeypatch.setattr(common.time, "monotonic", lambda: now[0])
+    sent = []
+
+    def fetch(url, body, timeout):
+        sent.append(url)
+        if then == "well" and url.endswith(("/2", "/5")):
+            return b"ok"
+        raise urllib.error.HTTPError(url, 503, "Busy", {}, None)
+    monkeypatch.setattr(common, "_fetch", fetch)
+    for k in range(8):
+        try:
+            common.http_bytes(f"https://{host}/{k}")
+        except RuntimeError:
+            pass
+        now[0] += seconds
+    assert len(set(sent)) == asked
+
+
+def test_the_background_download_waits_for_a_busy_server_instead(web, monkeypatch):
+    """It has the time: its own gate holds the requests (retry.GATE), and no server is given up."""
+    from tools import retry
+    monkeypatch.setattr(retry, "background", lambda: True)
+    monkeypatch.setattr(common, "_window_wait", lambda *a: None)
+    monkeypatch.setattr(common, "_pace", lambda url: None)
+    now = [0.0]
+    monkeypatch.setattr(common.time, "monotonic", lambda: now.append(now[-1] + 10) or now[-1])
+    monkeypatch.setattr(common, "_fetch", lambda *a: (_ for _ in ()).throw(TimeoutError("slow")))
+    for k in range(5):
+        with pytest.raises(RuntimeError):
+            common.http_bytes(f"https://api-iwls.dfo-mpo.gc.ca/{k}")
+    assert common._host_down == {} and common._answer_fails == {}
 
 
 def test_a_kept_connection_the_server_closed_is_replaced(web):

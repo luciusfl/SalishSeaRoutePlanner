@@ -53,6 +53,7 @@ class Service:
     retry_wait_s = 0.0        # least wait before asking again after 429
     windows: tuple[tuple[float, float], ...] = ()   # (at most N, within so many seconds), counted across runs
     watched = False           # failures and refusals logged in SERVICE_LOG with the requests before
+    gives_up_s = 0.0             # > 0: a plan asks it nothing more once requests in a row failed over this long (_note_answer)
     skip_after_failure_s = 0.0   # a plan asks it nothing for this long after the last check that found it down
                                  # (what it serves is fetched by the background download meanwhile)
 
@@ -246,6 +247,27 @@ HTTP_RECEIVE_BACKGROUND_S = 60
 HOST_DOWN_AFTER = 3
 _connect_fails: dict[str, int] = {}
 _host_down: dict[str, str] = {}
+_answer_fails: dict[str, tuple[int, float]] = {}      # host -> (requests in a row that failed, when the first did)
+
+
+def _note_answer(host: str, svc: Service, ok: bool, why: str = "") -> None:
+    """A request of a plan answered, or failed after its tries though the server was reached (502, 503, 504 or no
+    answer in time). HOST_DOWN_AFTER failures in a row over at least Service.gives_up_s: the server is down for the
+    rest of the run (_host_down). Shorter, it may be a hiccup."""
+    if not svc.gives_up_s:
+        return
+    with _host_lock:
+        if ok:
+            _answer_fails.pop(host, None)
+            return
+        n, since = _answer_fails.get(host, (0, time.monotonic()))
+        _answer_fails[host] = (n + 1, since)
+        if n + 1 < HOST_DOWN_AFTER or time.monotonic() - since < svc.gives_up_s or host in _host_down:
+            return
+        _host_down[host] = f"{n + 1} requests in a row failed ({why})"
+    import sys
+    print(f"{host} is not answering: asked nothing more in this run", file=sys.stderr)
+    _note_failure(host, f"not answering ({_host_down[host]})")
 
 # The Canadian servers have stopped answering this computer for hours (the CHS chart service on
 # 2026-12-16, NONNA on 2026-12-17). To tell whether that follows our own bursts of requests, every
@@ -630,7 +652,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float | None = Non
     RuntimeError at once for every request to it in the rest of the run. In the background download
     (retry.set_background) a server that does not answer or refuses (no connection, 403, 429, 502,
     503, 504) is waited for instead, its gate doubling the wait from 2 s to an hour and then hourly
-    (retry.BACKGROUND, retry.GATE), each wait a line in the download's log (retry.say)."""
+    (retry.BACKGROUND, retry.GATE), each wait a line in the download's log (retry.say).
+    A server with gives_up_s is also left alone when it is reached but keeps failing (_note_answer)."""
     import http.client
     import sys
     from . import retry
@@ -666,6 +689,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float | None = Non
                     raise RuntimeError(f"{host} not answering: {_host_down[host]}")
                 if svc.windows:
                     _window_wait(host, svc.windows, svc.cost(url))
+                    if not bg and host in _host_down:      # given up while this one waited its turn
+                        raise RuntimeError(f"{host} not answering: {_host_down[host]}")
                 _pace(url)
                 if svc.watched:
                     _requests.setdefault(host, []).append(time.time())
@@ -676,6 +701,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float | None = Non
                 data = _fetch(url, body, timeout)
             with _host_lock:
                 _connect_fails.pop(host, None)
+            if not bg:
+                _note_answer(host, svc, True)
             if bg:
                 retry.GATE.ok(host)
             if svc.skip_after_failure_s:
@@ -721,6 +748,8 @@ def http_bytes(url: str, params: dict | None = None, timeout: float | None = Non
             break
         retry.sleep(min(retry.PLAN.max_s, max(retry.PLAN.delay(n - 1), server_wait or 0.0)))
     _note_failure(host, f"failed after {n} tries ({type(last).__name__}: {str(last)[:80]})")
+    if not bg and (isinstance(last, TimeoutError) or (isinstance(last, urllib.error.HTTPError) and last.code in (502, 503, 504))):
+        _note_answer(host, svc, False, _why(last))
     if not bg and svc.skip_after_failure_s and not (isinstance(last, urllib.error.HTTPError) and last.code < 500
                                                     and last.code != 429):
         _note_status(host, False)                # the server failed, not this request: skipped for a while

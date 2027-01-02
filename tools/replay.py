@@ -571,6 +571,7 @@ def _child(mode: str, work: Path) -> None:
         rec = Recording.load(Path(job["recording"]))
         common._proxied = False
         common._pace = lambda url: None                              # nobody is spared by waiting between requests here
+        common._window_wait = lambda host, windows, cost: None       # nor is any allowance used
         retry.sleep = lambda seconds: None
         server = st.enter_context(Server(rec.exchanges, outage(job.get("outage", {}))))
         st.enter_context(only_from(server, rec.refused))
