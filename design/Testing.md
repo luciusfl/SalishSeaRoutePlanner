@@ -29,7 +29,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/BackgroundJobs.md](tests/BackgroundJobs.md) | The background jobs (6 results) |
 | [tests/Performance.md](tests/Performance.md) | The run times and the sample plans under the profiler (22 results) |
 | [tests/Replay.md](tests/Replay.md) | How recorded web answers work, and their limits (no results) |
-| [tests/Coverage.md](tests/Coverage.md) | How much of the code the tests run, and the largest gaps (2 results) |
+| [tests/Coverage.md](tests/Coverage.md) | How much of the code the tests run, and the largest gaps |
 
 ## Not tested yet
 - Lines saved from the pass line editor page into its store and read back with lineeditor.py (only the empty store was read so far).
@@ -43,7 +43,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 993 in about a minute, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection beyond this computer an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 1,164 in about a minute, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection beyond this computer an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
 - test_safe_water.py: the one rule for safe water at every depth a chart can write; and the same made-up chart, each kind of danger as a point, area or line, given to the leg check and to the path finder's grid, US and Canadian: the four must agree.
 - test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
@@ -54,6 +54,9 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - test_bridges_and_passes.py: the room under a bridge or cable at the tide of passing (US, Canada, lakes, floating, no tide, no clearance), the lower of chart and pilot; water in a shallow pass, an hour either side.
 - test_departure.py: what rules a departure out, every limit of wind, gusts, slack and dark, safety before speed; which sunset an arrival missed.
 - test_tides_and_currents.py: heights between the published tides, slack and strongest current, a station down or without predictions.
+- test_tide_heights.py: the height at every hour from NOAA's and CHS's answers, datum and units, where two requests meet, every low water of a trip of days, the night's lowest tide, a failed station never replaced by another without a word, the reference levels of bridges, the minus tide note.
+- test_marinas.py: depths, radio channel, phone and fuel read from the pilots and a marina's own site (of a range the shallow end), the record made of them, and which marinas a plan lists or leaves out for the draft.
+- test_multiday.py: a trip's summary: each day's figures, the night's stop and lowest tide, warnings; its PDF with every page and the right page numbers; the map pages.
 - test_keel_and_lines.py: little water under the keel at the lowest tide on a leg, in US and Canadian water; a pass line drawn by hand is written only when every leg passes and the path finder goes through it, and an accepted exception keeps the shallowest depth found, read from what the checks really write.
 - test_work_counts.py: how much work is done, counted instead of timed, so the same on every computer: water planned before is not painted again, nor for another boat; a tile is read once; open water is crossed without searching it. A test case never times anything: times are compared on the sample plans (tools/profiles.py).
 - test_boat_file.py: every number of the Tartan's speed tables as written, between and beyond them; other owners' files; each value that can't be, or is not realistic, refused and named, in a boat file and a polar spreadsheet; real boats from a dinghy to a very large yacht are not refused.

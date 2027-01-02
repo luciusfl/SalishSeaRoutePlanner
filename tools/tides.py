@@ -223,14 +223,14 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
     todo = list(points)
     while todo:
         la, lo = todo.pop(0)
-        found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_failed) if _failed else None,
+        found = water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000, ok=_Skip(_empty) if _empty else None,
                               kind="tide")
-        if found is None and straight and water.nearest(tide_stations(), la, lo, MAX_STATION_KM * 1000,
-                                                         ok=_Skip(_empty) if _empty else None, kind="tide") is None:
+        if found is None and straight:
             d, near = nearest([x for x in tide_stations() if x["id"] not in _empty], la, lo)[0]
-            if d <= DATUM_STRAIGHT_KM * 1000 and near["id"] not in _failed:
+            if d <= DATUM_STRAIGHT_KM * 1000:
                 found = (d, near, None)
-        if found is None or found[1]["id"] in out:
+        # failed before in this run (or for another point): left out again, not passed over for the next
+        if found is None or found[1]["id"] in out or found[1]["id"] in _failed - _empty:
             continue
         st = found[1]
         series, t = [], (start - timedelta(hours=24)).astimezone(UTC)   # padded: a low at either end has
@@ -242,6 +242,7 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
                 t += timedelta(hours=48)
         except NoPredictions:
             _failed.add(st["id"])
+            _empty.add(st["id"])
             todo.insert(0, (la, lo))                                      # the next nearest
             continue
         except LookupError:

@@ -106,6 +106,20 @@ PILOT_PATTERN = r"marina|small-craft basin|small-boat basin|boat basin|small-cra
 PHONE = re.compile(r"\(?\b(\d{3})\)?[\s.–-]{1,3}(\d{3})[\s.–-]{1,3}(\d{4})\b")
 VHF = re.compile(r"(?:VHF(?:-FM)?\s*)?channels?\s+(\d{1,2}A?)(?:\s*(?:and|or|,)\s*(\d{1,2}A?))?", re.I)
 
+# a depth as written, "12" or a range, "6 to 12", "2–3", "between 7 and 11": the shallow end counts (shallowest)
+DEPTH_NO = r"(?:(\d+(?:\.\d+)?)\s*(?:to|and|or|-|–)\s*)?(\d+(?:\.\d+)?)\s*"
+PILOT_DEPTH_AT = re.compile(DEPTH_NO + r"(feet|foot|ft|m)\b((?:(?!\d+(?:\.\d+)?\s*(?:feet|foot|ft|m)\b)[^.]){0,40}?)"
+                            r"(alongside|in the (?:entrance|basin|channel|harbor|harbour|approach)|at the (?:floats|piers|berths))")
+PILOT_DEPTH = re.compile(r"(?:depths?|dredged)[^.]{0,40}?" + DEPTH_NO + r"(feet|ft|m)\b", re.I)
+NO_DEPTH = re.compile(r"clearance|width|wide|length|\blong\b", re.I)      # feet of something else
+
+OTHER_DOCKS = re.compile(r"^(?:The |Two |Three |Several )?[Pp]ublic (?:docks?|wharf|wharves|floats?|piers?)\b")    # another facility beside the marina
+
+
+def shallowest(a: str | None, b: str) -> float:
+    """The lower of a depth range's two ends, or the one figure given (a None)."""
+    return min(float(x) for x in (a, b) if x)
+
 
 def pilot_facts(text: str) -> dict:
     """What a pilot paragraph says about a marina: phones, VHF channels, gasoline, diesel,
@@ -129,11 +143,15 @@ def pilot_facts(text: str) -> dict:
     if re.search(r"pump-?out|sewage pump|sanitary pump|holding tank", low):
         f["pumpout"] = True
     depths = []
-    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(feet|foot|ft|m)\b(?:[^.]{0,40}?)(alongside|in the (?:entrance|basin|channel|harbor|harbour|approach)|at the (?:floats|piers|berths))", text):
-        v = float(m.group(1)) * (FT_PER_M if m.group(2) == "m" else 1)
-        depths.append({"ft": round(v, 1), "where": m.group(3)})
-    for m in re.finditer(r"(?:depths?|dredged)[^.]{0,40}?(\d+(?:\.\d+)?)\s*(feet|ft|m)\b", text, re.I):
-        v = float(m.group(1)) * (FT_PER_M if m.group(2) == "m" else 1)
+    text = " ".join(s for s in re.split(r"(?<=[.;])\s+(?=[A-Z])", text) if not OTHER_DOCKS.match(s))
+    for m in PILOT_DEPTH_AT.finditer(text):
+        before = re.split(r"[.,;]", text[max(0, m.start() - 30):m.start()])[-1]
+        if NO_DEPTH.search(before) or NO_DEPTH.search(m.group(4)):
+            continue
+        v = shallowest(m.group(1), m.group(2)) * (FT_PER_M if m.group(3) == "m" else 1)
+        depths.append({"ft": round(v, 1), "where": m.group(5)})
+    for m in PILOT_DEPTH.finditer(text):
+        v = shallowest(m.group(1), m.group(2)) * (FT_PER_M if m.group(3) == "m" else 1)
         if not any(abs(d["ft"] - v) < 0.05 for d in depths):
             depths.append({"ft": round(v, 1), "where": "depth"})
     if depths:
@@ -265,8 +283,8 @@ VHF_OK = lambda c: (1 <= int(re.sub(r"\D", "", c)) <= 28 or 60 <= int(re.sub(r"\
 # a fuel word only counts on a line about selling fuel, not "diesel heating systems" or "gas grills"
 FUEL_CONTEXT = re.compile(r"fuel|dock|pump|gallon|/gal|litre|liter|price|\$|sell|available|offer|grade|ethanol|octane", re.I)
 SITE_DEPTH = re.compile(r"(max(?:imum)?\.?\s+draft|minimum depth|controlling depth|depth at (?:low|zero|0) tide|low[- ]tide depth|"
-                        r"at (?:zero|0|low) tide|MLLW|draft)[^\n.]{0,50}?(\d+(?:\.\d+)?)\s*(ft|feet|foot|'|’|m|meters?|metres?)\b"
-                        r"|(\d+(?:\.\d+)?)\s*(ft|feet|foot|'|’|m)\b[^\n.]{0,25}?(?:at (?:zero|0|low) tide|MLLW|minimum depth|max(?:imum)? draft)", re.I)
+                        r"at (?:zero|0|low) tide|MLLW|draft)[^\n.]{0,50}?" + DEPTH_NO + r"(ft|feet|foot|'|’|m|meters?|metres?)(?!\w)"
+                        r"|" + DEPTH_NO + r"(ft|feet|foot|'|’|m)(?!\w)[^\n.]{0,25}?(?:at (?:zero|0|low) tide|MLLW|minimum depth|max(?:imum)? draft)", re.I)
 SITE_PHONE = re.compile(r"(?<![\d-])(?:\+?1[ .-]?)?\(?(\d{3})\)?[ .-]?(\d{3})[.-](\d{4})(?![\d-])")
 NO_FUEL = re.compile(r"\bno fuel\b|fuel (?:is )?not available|do(?:es)? not (?:sell|offer|have) fuel", re.I)
 
@@ -331,8 +349,8 @@ def site_facts(pages: list[dict], name: str = "", own: bool = False) -> dict:
             ev("fuel", no[0][0], no[0][1], no[0][2])
     depths = []
     for url, line, m in _lines_with(pages, SITE_DEPTH):
-        v, u = (m.group(2), m.group(3)) if m.group(2) else (m.group(4), m.group(5))
-        ft = float(v) * (FT_PER_M if u.lower().startswith("m") else 1)
+        lo, hi, u = m.group(2, 3, 4) if m.group(3) else m.group(5, 6, 7)
+        ft = shallowest(lo, hi) * (FT_PER_M if u.lower().startswith("m") else 1)
         if 2 <= ft <= 60:
             kind = "max_draft" if re.search(r"draft", m.group(0), re.I) else "depth"
             depths.append((ft, kind))

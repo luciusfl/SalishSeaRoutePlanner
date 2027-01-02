@@ -1226,7 +1226,6 @@
    "datum": "chart datum (LLWLT)",
    "_site": {},
    "phone": "250-746-8482",
-   "depth_alongside_ft": 26.9,
    "fuel_dock": true,
    "pilot": [
     {
@@ -1242,11 +1241,6 @@
    "evidence": [
     {
      "field": "phone",
-     "source": "pilot",
-     "text": "PAC201-6 (687)"
-    },
-    {
-     "field": "depth_alongside_ft",
      "source": "pilot",
      "text": "PAC201-6 (687)"
     },
@@ -1634,7 +1628,7 @@
    "gasoline": true,
    "diesel": true,
    "pumpout": true,
-   "depth_alongside_ft": 16.0,
+   "depth_alongside_ft": 12.0,
    "fuel_dock": true,
    "pilot": [
     {
@@ -2856,7 +2850,7 @@
    "datum": "chart datum (LLWLT)",
    "_site": {},
    "phone": "250-483-1878",
-   "depth_alongside_ft": 16.4,
+   "depth_alongside_ft": 3.3,
    "pilot": [
     {
      "chapter": "PAC201-1",
@@ -4221,7 +4215,6 @@
    "datum": "chart datum (LLWLT)",
    "_site": {},
    "phone": "250-746-8482",
-   "depth_alongside_ft": 26.9,
    "fuel_dock": true,
    "pilot": [
     {
@@ -4237,11 +4230,6 @@
    "evidence": [
     {
      "field": "phone",
-     "source": "pilot",
-     "text": "PAC201-6 (687)"
-    },
-    {
-     "field": "depth_alongside_ft",
      "source": "pilot",
      "text": "PAC201-6 (687)"
     },
