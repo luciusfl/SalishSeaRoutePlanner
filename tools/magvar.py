@@ -4,10 +4,10 @@
 heading is the true heading minus the variation: true 150° = magnetic 135° with 15° E.
 
 The variation changes by about 0.1° a year, so it is computed once a year on a 0.1° grid over the
-whole Salish Sea (GRID_BOX) and kept in .cache/magvar/<year>.json (in git, like the other reference
+whole Salish Sea (GRID_BOX) and kept in .cache/magvar/magnetic_variation_<year>.json (in git, like the other reference
 data). A position is interpolated between the four grid points around it. The model is WMM2025
 (valid 2025-2030), through the pygeomag package (pure Python, MIT license, NOAA's public-domain
-coefficients); it runs only when the file for the year is missing. Outside the grid the model is
+coefficients); it runs only when the file for the year is missing; a year gone by gets no file. Outside the grid the model is
 asked directly.
 
 CLI:  uv run -m tools.magvar 47.68 -122.41 [--time "2026-12-17"]     (--build: write the year's grid)
@@ -36,11 +36,12 @@ def _wmm(lat: float, lon: float, year: float) -> float:
 
 
 def _file(year: int):
-    return CACHE_DIR / "magvar" / f"{year}.json"
+    return CACHE_DIR / "magvar" / f"magnetic_variation_{year}.json"
 
 
 def build(year: int) -> dict:
-    """The grid for the middle of the year (1 July), written to .cache/magvar/<year>.json."""
+    """The grid for the middle of the year (1 July), written to .cache/magvar/magnetic_variation_<year>.json; that of a year gone by (the
+    self-check's known days) is only worked out, as the file deleted with the old years would come back into git."""
     s, w, n, e = GRID_BOX
     nlat, nlon = round((n - s) / GRID_DEG) + 1, round((e - w) / GRID_DEG) + 1
     values = [[round(_wmm(s + i * GRID_DEG, w + j * GRID_DEG, year + 0.5), 3) for j in range(nlon)]
@@ -48,6 +49,8 @@ def build(year: int) -> dict:
     data = {"model": "WMM2025", "year": year, "epoch": year + 0.5, "box": GRID_BOX, "step_deg": GRID_DEG,
             "note": "magnetic variation in degrees, east positive; rows south to north, columns west to east",
             "values": values}
+    if year < now_utc().year:
+        return data
     _file(year).parent.mkdir(parents=True, exist_ok=True)
     _file(year).write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     from .common import record_fetch
@@ -66,7 +69,7 @@ def drop_old_years() -> list[str]:
     """Deletes the grids of the years gone by; their names. Only by tools.refresh --ship, before a commit: the files
     are in git, so a plan that deleted one would show as a change on every computer (the user, 2027-01-01)."""
     from .common import forget_fetch
-    gone = [f for f in sorted((CACHE_DIR / "magvar").glob("*.json")) if f.stem < str(now_utc().year)]
+    gone = [f for f in sorted((CACHE_DIR / "magvar").glob("*.json")) if f.stem[-4:] < str(now_utc().year)]
     for f in gone:
         f.unlink(missing_ok=True)
         forget_fetch(f)

@@ -15,19 +15,27 @@ def kept(monkeypatch, tmp_path):
     monkeypatch.setattr(magvar, "now_utc", lambda: datetime(2027, 1, 1, 20, tzinfo=UTC))
     monkeypatch.setattr(common, "record_fetch", lambda *a, **k: None)
     monkeypatch.setattr(common, "forget_fetch", lambda f: None)
-    for year in (2026, 2027):
-        magvar.build(year)
+    magvar.build(2027)
+    (tmp_path / "magvar" / "magnetic_variation_2026.json").write_text((tmp_path / "magvar" / "magnetic_variation_2027.json").read_text())
     return lambda: sorted(f.name for f in (tmp_path / "magvar").iterdir())
 
 
 def test_a_plan_deletes_no_year(kept):
     for year in (2026, 2027, 2028):
         magvar.variation(47.6, -122.4, datetime(year, 6, 1, tzinfo=UTC))
-    assert kept() == ["2026.json", "2027.json", "2028.json"]
+    assert kept() == ["magnetic_variation_2026.json", "magnetic_variation_2027.json", "magnetic_variation_2028.json"]
+
+
+def test_a_year_gone_by_is_worked_out_but_not_kept(kept):
+    """The self-check plans days of December 2026, and brought its file back after it was removed from git."""
+    magvar.drop_old_years()
+    old, now = (magvar.variation(47.6, -122.4, datetime(y, 7, 1, tzinfo=UTC)) for y in (2026, 2027))
+    assert kept() == ["magnetic_variation_2027.json"]
+    assert old == pytest.approx(magvar._wmm(47.6, -122.4, 2026.5), abs=0.02) and old != now
 
 
 def test_years_gone_by_go_before_a_commit(kept):
-    assert magvar.drop_old_years() == ["2026.json"] and kept() == ["2027.json"]
+    assert magvar.drop_old_years() == ["magnetic_variation_2026.json"] and kept() == ["magnetic_variation_2027.json"]
     assert magvar.drop_old_years() == []
 
 
