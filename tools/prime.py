@@ -314,11 +314,30 @@ def background_download(log=print) -> dict:
             BACKGROUND_JOB.set_state("stopped")   # on request: the plans leave it stopped
         return done["stopped"]
     background_mode(stop=stopped, log=logger("wait"))   # a wait for a server ends on a stop too; each wait a line
+    threading.Thread(target=_levels_ahead, args=(log,), daemon=True).start()
     try:
         _download(log, done, stopped, t0)
     except retry.Stopped:
         log("stopped during a wait for a server")
     return done
+
+
+LEVELS_EVERY_S = 1800         # how often the background download looks for a newer water level forecast
+
+
+def _levels_ahead(log, wait=time.sleep) -> None:
+    """The forecast of water above or below the tide tables (surge.py) kept fresh for the next plans while the
+    background download runs, beside its steps: those can wait hours for a server."""
+    from . import retry, surge
+    while not BACKGROUND_JOB.stop_asked():
+        if surge.due():
+            try:
+                log(f"water level forecast: run {surge.fetch()['run'][:16]}")
+            except retry.Stopped:
+                return
+            except Exception as ex:                      # tried again next time
+                log(f"water level forecast not had: {str(ex)[:80]}")
+        wait(LEVELS_EVERY_S)
 
 
 def _download(log, done: dict, stopped, t0: float) -> None:

@@ -16,6 +16,7 @@ boat.txt
 
 # SSCOFS tidal current values already fetched (forecast data): local cache only, not in git
 .cache/sscofs/
+.cache/surge.json
 
 # Tide and current station predictions already fetched: local cache only, not in git
 .cache/predictions/

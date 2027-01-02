@@ -34,6 +34,7 @@ Options: --json out.json (track and legs, for a map), --pdf plan.pdf (the plan t
   --speed KN (ignore the polar: KN through the water all the way, whatever the wind and waves)
   --no-window (skip the Best departure window: the hourly departures of the day, each simulated again)
   --no-notices (leave out the Notices to Mariners on the track: on by default for now)
+  --tide-tables (tide heights from the tide tables alone, without NOAA's forecast of water above or below them)
   --no-wind (ask no wind forecast: the whole passage timed at the boat's average speed under sail, as a plan
   beyond the forecasts; for tests, and plans far ahead)
   --verbose (everything on the console; without it the console gets the progress in plain words and the
@@ -65,6 +66,7 @@ from .common import (FT_PER_M, clock, clock_span, set_trip, LOCAL_TZ, M_PER_NM, 
 from . import boat as boat_mod
 from . import common
 from . import settings
+from . import surge
 from .polar import load as load_polar
 from .settings import Settings
 from .sun import sun_times
@@ -568,7 +570,7 @@ def check(boat: boat_mod.Boat, leg: Leg, grid: str) -> None:
     # NO CHART DATA (Canadian chart service down, or outside every chart): one note for the route
 
     mid = leg.steps[len(leg.steps) // 2]
-    tide = tide_mod.tide_at(mid.lat, mid.lon, mid.t)
+    tide = tide_mod.depth_tide(mid.lat, mid.lon, mid.t)
     if tide and tide.datum == "MLLW" and tide.height_ft < MINUS_TIDE_FT:   # less deep: no note
         leg.notes.append(f"Minus tide {tide.height_ft:.1f} ft at {local_str(mid.t)}: depths {abs(tide.height_ft):.1f} ft "
                          f"less than charted" + (f" (grid minimum {r.grid_min_ft_mllw + tide.height_ft:.1f} ft)"
@@ -652,7 +654,7 @@ def bridge_table(boat: boat_mod.Boat, legs) -> list[dict]:
         s, leg = min(steps, key=lambda sl: distance_m(sl[0].lat, sl[0].lon, best["lat"], best["lon"]))
         row = {"type": best["type"], "name": (rec or {}).get("name") or name, "category": cat, "lat": best["lat"], "lon": best["lon"],
                "time": s.t, "leg": f"{leg.a.name or 'start'} → {leg.b.name or 'end'}", "charted_ft": low, "charted_src": src,
-               "chart": best["chart"], "ref": None, "ref_ft": None, "tide_ft": None, "tide_station": None,
+               "chart": best["chart"], "ref": None, "ref_ft": None, "tide_ft": None, "tide_station": None, "forecast_ft": 0.0,
                "clearance_ft": None, "margin_ft": tide_mod.BRIDGE_MARGIN_FT, "air_ft": air, "gap_ft": None,
                "status": "NOT CHARTED"}
         if blocked:
@@ -671,7 +673,7 @@ def bridge_table(boat: boat_mod.Boat, legs) -> list[dict]:
             row.update(ref="lake level", clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
                        status="OK" if clear > air else "TOO LOW")
         elif low is not None:
-            tide = tide_mod.tide_at(best["lat"], best["lon"], s.t)
+            tide = tide_mod.clearance_tide(best["lat"], best["lon"], s.t)
             if tide and tide.datum != "MLLW":
                 # Canadian waters: clearance above HHWLT, the CHS tide above chart datum, both from CHS
                 try:
@@ -690,7 +692,7 @@ def bridge_table(boat: boat_mod.Boat, legs) -> list[dict]:
                     dat = tide_mod.bridge_datum(best["lat"], best["lon"], "MHW")
                     clear = low + dat["MHW"] - tide.height_ft - tide_mod.BRIDGE_MARGIN_FT
                     row.update(ref="MHW" if rec else "MHW (assumed)", ref_ft=dat["MHW"], ref_station=dat["station"],
-                               tide_ft=round(tide.height_ft, 1), tide_station=tide.station,
+                               tide_ft=round(tide.height_ft, 1), tide_station=tide.station, forecast_ft=round(tide.forecast_ft, 1),
                                clearance_ft=round(clear, 1), gap_ft=round(clear - air, 1),
                                status="OK" if clear > air else "TOO LOW")
                 except (LookupError, *common.SERVER_DOWN):
@@ -1087,6 +1089,10 @@ def _common_assumptions(cfg: Settings, fig: dict | None, from_what: str, shelter
             "Bridge clearance: the charted height, plus the room the tide leaves when passing (below the high water "
             f"the clearance is given for), less {tide_mod.RESIDUAL_FT:g} ft for the water standing above the "
             f"prediction and {tide_mod.SWELL_CHART_FT:g} ft for swell and chart error.",]
+    if surge.in_use():
+        out.append("Tides in US waters: the tide tables and, for the next 3 days, NOAA's water level forecast (wind and air "
+                   "pressure): for depths the lower of the two, for bridges the forecast where it is more than "
+                   f"{tide_mod.RESIDUAL_FT:g} ft above the tables, the room the margin has for it.")
     if shelter_nm:
         out.append(f"Shelter: anchorages within 4 nm by water (great), 3 nm (good) or 2 nm (acceptable), reached at "
                    f"5 kn, rated for the forecast wind over a 12 h stay; {b.anchor_depth_ft:g} ft (draft + "
@@ -1313,7 +1319,7 @@ def shallow_pass_check(boat: boat_mod.Boat, legs) -> list[dict]:
             samples = []
             for k in range(0, 24 * 6 + 1):
                 t = day + timedelta(minutes=10 * k)
-                tide = tide_mod.tide_at(mid.lat, mid.lon, t)
+                tide = tide_mod.depth_tide(mid.lat, mid.lon, t)
                 if tide is None:
                     break
                 samples.append((t, tide.height_ft))
@@ -1496,6 +1502,16 @@ def bridge_name(r: dict) -> str:
     return r["name"] or ("Overhead cable" if r["type"] == "cable" else (r["category"] or "bridge").capitalize())
 
 
+def higher_water_note(rows: list[dict]) -> str | None:
+    """Under the Bridge Height table: what its tides have on top of the tide tables (tides.clearance_tide), as a
+    reader comparing them finds more; None with none."""
+    ft = sorted({r.get("forecast_ft") or 0.0 for r in rows} - {0.0})
+    if not ft:
+        return None
+    return (f"Tide: {f'{ft[0]:.1f}–' if len(ft) > 1 else ''}{ft[-1]:.1f} ft added to the tide tables, as NOAA forecasts the "
+            f"water (wind and air pressure) that much beyond the {tide_mod.RESIDUAL_FT:g} ft the margin has for it.")
+
+
 def bridge_lines(rows: list[dict]) -> list[str]:
     """The Bridge Height section of the text report; none when the route crosses no bridge or cable."""
     if not rows:
@@ -1519,7 +1535,7 @@ def bridge_lines(rows: list[dict]) -> list[str]:
         charted = f(r['charted_ft']) + (f" ({r['charted_src']})" if r.get("charted_src") else "")
         out.append(f"| {link} | {local_str(r['time'])} | {charted} | {refc} "
                    f"| {f(r['tide_ft'], '{:+.1f} ft')} | {marg} | {f(r['clearance_ft'])} | {r['air_ft']:.0f} ft | {gap} |")
-    out += [""] + [f"- {r['remark']}" for r in rows if r.get("remark")]
+    out += [""] + [f"- {x}" for x in (higher_water_note(rows), *(r.get("remark") for r in rows)) if x]
     return out + [""]
 
 
@@ -2054,7 +2070,7 @@ def keel_warnings(boat: boat_mod.Boat, legs) -> list[str]:
             continue
         lows = []
         for st in (l.steps[0], l.steps[len(l.steps) // 2], l.steps[-1]):
-            t = tide_mod.tide_at(st.lat, st.lon, st.t)
+            t = tide_mod.depth_tide(st.lat, st.lon, st.t)
             if t is not None and (t.datum == "MLLW" or canadian(st.lat, st.lon)):
                 lows.append((t.height_ft, st))
         if not lows:
@@ -2151,7 +2167,7 @@ def overnight_low_tide(x: dict, until: datetime | None = None) -> dict | None:
         st = found[0]
         cands, station = list(st["lows"]), st["station"]
         for t in (arrive, end):                  # the tide may still be falling at either end
-            tt = tide_mod.tide_at(x["lat"], x["lon"], t)
+            tt = tide_mod.depth_tide(x["lat"], x["lon"], t)
             if tt is None or not tt.station.startswith(f"{st['agency']} {station} ("):
                 return None
             cands.append((t, tt.height_ft))
@@ -2471,7 +2487,7 @@ def _bridges_low(boat: boat_mod.Boat, bridges: list[dict] | None, ls: list[Leg])
         if b.get("tide_ft") is None or b.get("clearance_ft") is None or b.get("remark"):
             continue
         st = min(steps, key=lambda x: distance_m(x.lat, x.lon, b["lat"], b["lon"]))
-        tide = tide_mod.tide_at(b["lat"], b["lon"], st.t)
+        tide = tide_mod.clearance_tide(b["lat"], b["lon"], st.t)
         if tide is None:
             continue
         clear = b["clearance_ft"] + b["tide_ft"] - tide.height_ft
@@ -2882,7 +2898,7 @@ def pass_options(cfg: Settings, wps, legs, depart, anchor=None) -> list[str]:
             span = c["t1"] - c["t0"] + timedelta(hours=PASS_SOON_H)
             t, go = rise, None
             while t + span <= sset:
-                hs = [tide_mod.tide_at(c["lat"], c["lon"], t + timedelta(minutes=10 * i))
+                hs = [tide_mod.depth_tide(c["lat"], c["lon"], t + timedelta(minutes=10 * i))
                       for i in range(int(span / timedelta(minutes=10)) + 1)]
                 if all(h is not None and h.height_ft >= need for h in hs):
                     go = t
@@ -3425,6 +3441,8 @@ def _main() -> None:
                     help="skip the Best departure window (hourly departures of the day, simulated again)")
     ap.add_argument("--no-notices", action="store_true",
                     help="leave out the Notices to Mariners section (US Coast Guard, Canadian Coast Guard)")
+    ap.add_argument("--tide-tables", action="store_true",
+                    help="tide heights from the tide tables alone, without the forecast of water above or below them")
     ap.add_argument("--no-wind", action="store_true",
                     help="ask no wind forecast: time the whole passage at the boat's average speed under sail")
     ap.add_argument("--no-crosscheck", action="store_true",
@@ -3502,6 +3520,8 @@ def make_plan(a: argparse.Namespace) -> None:
         print(f"{len(wps)} waypoints (tools.pathfinder)", file=sys.stderr)
         progress.tell(f"Route found: {found.path_nm:.1f} nm.")
     wind_mod.OFF = a.no_wind
+    if not a.tide_tables and not a.no_depth:
+        surge.start()                          # the water above or below the tide tables, fetched beside the rest
     propose_note = propose_warn = None
     if a.propose:                               # the user asks for a departure time: slack in the narrow passes
         progress.step(STEP_PROPOSE)

@@ -1216,7 +1216,7 @@ def assess(b: boat_mod.Boat, r: dict, arrive: datetime, hours: int = 12, park: d
     """Rating over the window from arrival, with wind summary and tide notes. park: the public
     mooring buoys there (mooring_buoys.json), which lift each hour one step (with_buoy)."""
     from . import wind as wind_mod
-    from .tides import tide_at
+    from .tides import depth_tide as tide_at
     key = wind_mod.grid(r["lat"], r["lon"])
     wind_mod.fetch([key])
     worst, rows = None, []

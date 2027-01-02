@@ -64,6 +64,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | pdf.py | PdfAndTrips, Map, Testing |
 | multiday.py | PdfAndTrips, Map, Testing |
 | tides.py | TidesAndCurrents, Checks, Bridges, Routing, Testing |
+| surge.py | TidesAndCurrents, Bridges, BackgroundJobs, Caching, Security, Testing |
 | currents.py | TidesAndCurrents, Caching, Servers, Testing |
 | gates.py | Checks, Departure, Passes, PassList, Timing, Anchorages |
 | water.py | TidesAndCurrents, Charts, Checks, Map, Caching, Performance |

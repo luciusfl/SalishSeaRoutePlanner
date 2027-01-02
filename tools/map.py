@@ -1215,7 +1215,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    + (f"<ul>{zones}</ul>" if zones else "") + f"<ul>{''.join(wx)}</ul></section>")
     br = route.get("bridges")
     if br:                                     # only the crossings worth a look, also on a rebuild of an older track
-        from .route import shown_bridges
+        from .route import higher_water_note, shown_bridges
         br = shown_bridges(br)
     br_html = ""
     if br:                                     # no section when the route crosses no bridge or cable
@@ -1251,6 +1251,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
                    + (f"<div class='scroll'><table class='stack'><thead><tr><th>Bridge or cable</th><th>Passing</th>"
                       f"<th>Charted</th><th>{'MHW/HHWLT' if ca else 'MHW'}</th><th>Tide</th><th>Margin</th><th>Clearance</th><th>Air draft</th><th>Gap</th></tr></thead>"
                       f"<tbody>{brow}</tbody></table></div>" if brow else "<p>No bridges or overhead cables on the route.</p>")
+                   + (f"<p class='small'>{_e(x)}</p>" if (x := higher_water_note(br)) else "")
                    + "".join(f"<p class='small'>{_md(r['remark'])}</p>" for r in br if r.get("remark")))
     win_html = ""
     win = route.get("window")

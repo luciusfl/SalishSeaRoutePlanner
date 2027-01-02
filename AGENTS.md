@@ -44,7 +44,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 | tools/multiday.py | A trip of several days: the summary page, one PDF and one map page from the day plans' JSON. |
 | tools/boat.py, polar.py, settings.py | Active boat; polar speeds; what one plan is made with (the boat and the choices of its request), passed to every function that needs it and never changed: no module keeps them. |
 | tools/wind.py, crosscheck.py, ecmarine.py | Wind (HRRR → RRFS → GFS); model vs NWS crosscheck; Environment Canada warnings. |
-| tools/currents.py, tides.py, gates.py | SSCOFS / station currents; tide heights and datums; tidal gates. |
+| tools/currents.py, tides.py, surge.py, gates.py | SSCOFS / station currents; tide heights and datums; NOAA's forecast of water above or below the tide tables; tidal gates. |
 | tools/safewater.py | The one rule whether water is deep enough, for a leg and for the path finder's grid, US and Canadian charts: change it only there. |
 | tools/depth.py, encupdates.py, chs.py, water.py, stationmap.py | Leg depth and clearance check; chart update check; Canadian charts; distance by water; nearest station by water, read from a map. |
 | tools/anchorages.py, marinas.py, crawler.py | Anchorages and park buoys; marinas; marina web sites. |
@@ -64,6 +64,7 @@ Every rule and exception: instructions/Planning.md.
 - Sailing (a powerboat: none of this line): never below max TWA (150°; with a downwind safety angle of 0, as under spinnaker, dead downwind is sailed straight): gybe at it. Upwind, tack at the beat angle. Speed = polar less wave loss, +1 min per tack or gybe. Motor in the narrow passes; elsewhere where asked (`--motor-sog KN`), and by itself when the passage would arrive after sunset: wherever the speed made good toward the mark under sail (current and tacks included) falls below 2 kn.
 - Default: depart after sunrise and arrive before sunset, unless night sailing is fine. When the user asks for a departure time, plan with `--propose` (route.py turns it on by itself when the `--prompt` asks for one and gives no time).
 - Air draft: clearance at passage time = charted clearance + (reference high water − tide) − 6 ft must exceed the air draft (65 ft).
+- Tide heights in US waters (the user, 2027-01-01): the tide tables and, for the next 3 days, NOAA's water level forecast: depths by the lower of the two, bridges and cables by the forecast only where it is more than 3 ft above the tables, as the 6 ft margin has room for 3 ft (`tides.depth_tide`, `tides.clearance_tide`).
 - Anchorage depth: draft + anchorage margin (10 ft) at the day's lowest predicted low water.
 - Minus tides: report the actual depth on legs where the tide is more than 1.0 ft below datum; only such tides are shown in the notes and in red.
 - Warnings: route.py adds by itself the NWS advisories and warnings of every US marine zone the track crosses (while the boat is in it; a gale or storm warning on the whole day, up to the arrival), the Environment Canada warnings and its own findings, and lists the forecast of each zone crossed (`--zone` adds one). `--warn` only for what it can't see. Never repeat a warning as a `--note`.

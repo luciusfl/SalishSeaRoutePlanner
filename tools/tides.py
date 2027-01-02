@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from .common import (CACHE_DIR, utf8_console, SERVER_DOWN, data_missing, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
 from .services import COOPS
-from . import currents
+from . import currents, surge
 from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
 
 
@@ -39,6 +39,7 @@ class Tide:
     height_ft: float
     datum: str          # "MLLW" (NOAA) or "chart datum (LLWLT)" (CHS)
     station: str
+    forecast_ft: float = 0.0    # of height_ft, what the forecast takes off or adds (depth_tide, clearance_tide)
 
 
 _stations: list[dict] | None = None
@@ -190,6 +191,27 @@ def tide_at(lat: float, lon: float, t: datetime | str) -> Tide | None:
     return None
 
 
+def depth_tide(lat: float, lon: float, t: datetime | str) -> Tide | None:
+    """tide_at for water under the boat: lower where the forecast has the water below the tide tables
+    (surge.py, US stations), never higher: extra water does not make a shoal passable."""
+    return _with_forecast(tide_at(lat, lon, t), lat, lon, lambda ft: min(0.0, ft))
+
+
+def clearance_tide(lat: float, lon: float, t: datetime | str) -> Tide | None:
+    """tide_at for the room under a bridge or cable: higher where the forecast has the water more than RESIDUAL_FT
+    above the tide tables, by the rest. The margin has room for RESIDUAL_FT, which is not taken off twice (the
+    user, 2027-01-01)."""
+    return _with_forecast(tide_at(lat, lon, t), lat, lon, lambda ft: max(0.0, ft - RESIDUAL_FT))
+
+
+def _with_forecast(tide: Tide | None, lat: float, lon: float, counts) -> Tide | None:
+    """counts(ft above the tables) -> ft of it to add to the tide."""
+    if tide is None or tide.datum != "MLLW":
+        return tide
+    d = counts(surge.difference(lat, lon, tide.time))
+    return replace(tide, height_ft=tide.height_ft + d, forecast_ft=d) if d else tide
+
+
 def _tide(st: dict, t: datetime, dist: float, how: str) -> Tide | None:
     day = t.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=12)
     key = (st["id"], day.strftime("%Y%m%d%H"))
@@ -217,7 +239,8 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
     next nearest, one whose server failed left out): [{"station", "agency", "datum", "lows":
     [(time, ft)]}]. NOAA heights in ft above MLLW, CHS above chart datum (LLWLT). straight: a point no
     station reaches by water (an entrance narrower than the raster, as Mitchell Bay's) gets the nearest
-    in a straight line within DATUM_STRAIGHT_KM, the one tide_at uses; not when one by water only failed."""
+    in a straight line within DATUM_STRAIGHT_KM, the one tide_at uses; not when one by water only failed.
+    A NOAA height is the lower of the tide table and the forecast (depth_tide)."""
     from . import water
     out: dict[str, dict] = {}
     todo = list(points)
@@ -253,6 +276,8 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
         # values to the mm) counts once, so only the turn of the tide is a low
         lows = [(tm, h) for (_, h0), (tm, h), (_, h1) in zip(series, series[1:], series[2:])
                 if h < h0 and h <= h1 and start <= tm < end]
+        if st["agency"] == "NOAA":                       # as depth_tide
+            lows = [(tm, h + min(0.0, surge.difference(st["lat"], st["lng"], tm))) for tm, h in lows]
         out[st["id"]] = {"station": st["name"], "agency": st["agency"],
                          "datum": "MLLW" if st["agency"] == "NOAA" else "chart datum (LLWLT)", "lows": lows}
     return list(out.values())

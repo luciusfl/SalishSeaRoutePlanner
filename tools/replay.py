@@ -623,11 +623,16 @@ def play(name: str, servers_down: dict[str, str] | None = None) -> tuple[dict, d
     return _play(FOLDER / f"{name}.zip", servers_down)
 
 
+def _without(rec: Recording) -> list[str]:
+    """The options that leave out what the planner did not ask for yet when the recording was made."""
+    return [] if any(b"stations.forecast" in e.request for e in rec.exchanges) else ["--tide-tables"]
+
+
 def _play(path: Path, servers_down: dict[str, str] | None = None) -> tuple[dict, dict]:
     rec = Recording.load(path)
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
-        r = _run("_play", {"args": rec.args, "started": rec.started, "recording": str(path), "outage": servers_down or {}}, rec, work)
+        r = _run("_play", {"args": rec.args + _without(rec), "started": rec.started, "recording": str(path), "outage": servers_down or {}}, rec, work)
         said = json.loads((work / "said.json").read_text(encoding="utf-8"))
         return essence(json.loads((work / "plan.json").read_text(encoding="utf-8"))), {**said, "printed": r.stdout}
 

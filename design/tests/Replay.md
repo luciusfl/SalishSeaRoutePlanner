@@ -27,6 +27,7 @@ Before writing, cookies and sign-ins are taken out (`cleaned`), and a recording 
 `replay play NAME` makes the plan again, in a process of its own with its own `.cache` folder (the environment variable `PLANNER_CACHE`):
 - **The clock** starts at the recorded time and runs on (the package time-machine), so "tomorrow", the forecast hours and the age of kept data are as they were.
 - **A server on this computer** (`Server`, 127.0.0.1, a free port) sends the recorded bytes back over real connections (`only_from`), so the planner's own connections, redirects, retries, time limits and page reading run as always. A request asked twice gets its answers in the order recorded.
+- **A recording from before the water level forecast** (no request for it in it) is played with `--tide-tables` (`_without`), so it need not be made again.
 - **A request not recorded** is answered 404, named, and fails the case. Nothing goes to the internet: every address leads to the server here, and GDAL is given a proxy that does not exist.
 - **Outages** (`play NAME SERVER=HOW`, `OUTAGES`): one server, or all, busy (503), refusing (429), answering nothing, answering a web page instead of data, closing without a word, or cutting its answer in half. After an outage the plan may ask for other things than were recorded (another hour's tide), and gets 404 for them: such a plan can lack more than the one server's data.
 

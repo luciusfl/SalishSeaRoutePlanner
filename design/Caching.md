@@ -38,6 +38,8 @@ Also kept: the Canadian chart land (`.cache/chs_land/`, one PNG per tile, refres
 
 **SSCOFS values** (`.cache/sscofs/`, local only, in .gitignore): the surface current u, v already fetched from each forecast file, one .npz per file. A published SSCOFS file never changes, so the values stay valid; files older than 4 days are deleted (a run is no longer used after its 72 h). Only which runs are published is asked live each time.
 
+**Water level forecast** (`.cache/surge.json`, local only, tools/surge.py): the difference from the tide tables at NOAA's gauges, half-hourly for 72 h, of one SSCOFS run. A newer one is fetched when it is over 9 h old; over 24 h old or unreadable, it is not used.
+
 **Station lists in memory:** `cached_json` keeps each parsed file in memory while the file is unchanged, and the tide and current station lists are built once per run, instead of being read and parsed again at each of the hundreds of lookups in a plan.
 
 **Shared helpers** (tools/common.py, the user, 2026-12-25: each job written once). Every file a tool keeps is written whole or not at all through `atomic_file` (`write_atomic`, `save_npz`): a temporary file beside it, named for the process and the thread, replaces it at the end (five tries, as Windows refuses while another process reads it), so a plan and the background download writing the same NONNA square or path finder tile at once each leave a whole file. The hand-written records (passes.json, bridges.json) are read through `records(name)`, once and again when the file changes, so a trial copy given with `records_from` (the pass line editor's drawn line) is seen by every tool at once: the path finder, the depth check's pass corridors, the tidal gates, the narrow passes and route.py.
