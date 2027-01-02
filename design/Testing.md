@@ -13,7 +13,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 | [tests/Boat.md](tests/Boat.md) | The boat and its polar (7 results) |
 | [tests/Timing.md](tests/Timing.md) | The timing (9 results) |
 | [tests/Weather.md](tests/Weather.md) | The weather sources (5 results) |
-| [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (12 results) |
+| [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (13 results) |
 | [tests/Charts.md](tests/Charts.md) | Charts and depths (17 results) |
 | [tests/Routing.md](tests/Routing.md) | The route finding (5 results) |
 | [tests/Passes.md](tests/Passes.md) | The narrow passes and their stored lines (11 results) |

@@ -32,3 +32,17 @@ Part of [Testing](../Testing.md): the results of the tests of [TidesAndCurrents]
 **Currents fetched before the route is known** (`currents.prefetch`), 2026-12-26: 300 random points and times between Spencer Spit and Bedwell Harbour, each way with an empty cache: the same 300 values; 1.0 s asked by the lookup, 0.06 s after the early download (7 files). Oak Harbor → Nanaimo day 2 and Sidney → Nanaimo proposed the same departure with and without it.
 
 **Canadian tide stations without predictions** (`tides.NoPredictions`, `tide_at`, `low_waters`), 2026-12-30: all 141 CHS stations listed with predictions asked for one 3-day block: 138 gave values, the 118 "not operating" ones among them but for three, North Galiano, Boom Islet and Malibu Islet, which gave none (North Galiano none for July 2026 either). Princess Cove, Wallace Island, 2 Jan 2027 14:00, had no tide before; now 11.0 ft from Porlier Pass (9.0 km by water; "North Galiano gave no prediction"), the night's lowest 3.2 ft at 19:52. The selftest's `empty_station` fails on the old behaviour ("tide None"). Full test pass: 46 of 46 checks; the 14 sample plans leave and arrive at the same minute as in the pass before, with the same tracks and depth results, Princess and Conover Coves "–" for "unknown".
+
+**Tide tables against SSCOFS water levels and the gauges**, 2027-01-01 (a trial, nothing of it is in the planner): NOAA's 7 gauges from Neah Bay to Tacoma and Cherry Point, the 72 h forecasts of 12 runs (every second day, 5–27 Dec 2026, 03z; `stations.forecast.nc`, every 30 min), heights above MLLW, errors in ft over the last 11 runs:
+
+| Height from | Mean error | RMSE | 1 % of the time it says too much water by | too little by |
+|---|---|---|---|---|
+| tide tables | −0.63 | 0.81 | 0.3 | 1.9 |
+| SSCOFS alone, each gauge's mean difference taken off | −0.03 | 0.54 | 1.0 | 1.4 |
+| tables + SSCOFS's difference from them, averaged over 25 h | −0.03 | 0.45 | 0.9 | 1.1 |
+| the same, the level set by the gauge's readings of the two days before the run | −0.07 | 0.38 | 0.7 | 1.1 |
+| tables + the gauge's difference of the day before | −0.06 | 0.46 | 0.9 | 1.1 |
+
+- SSCOFS's heights are above the model's own geoid, 3.1 (Neah Bay) to 5.9 ft (Tacoma) over MLLW, not NAVD88 (2.3 ft at Seattle). Set by the gauges they need no VDatum; its web service was tried and gave no answer for these levels.
+- SSCOFS alone is less safe for depths than the tables.
+- All of 2026, hourly: the difference from the tables averaged over 25 h was below 0 in 6 % of the hours at Seattle (lowest −0.37 ft) and 13 % at Friday Harbor (−0.73 ft); single hours 1 % below −0.4 and −0.55 ft, 1 % above +1.9. So for depths the tables are seldom too high, and the depth margins cover it; above them the 3 ft in the bridge margin do. Not tested: how well SSCOFS foresees water below the tables (December had none), and Canadian gauges.
