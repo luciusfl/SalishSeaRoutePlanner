@@ -80,3 +80,25 @@ def test_which_sunset_was_missed(depart, arrive, evening):
     at = lambda s: datetime.strptime("2027-" + s, "%Y-%m-%d %H:%M").replace(tzinfo=route.LOCAL_TZ)
     got = route.missed_sunset(at(depart), at(arrive), 47.06, -122.90)
     assert (got and (got.astimezone(route.LOCAL_TZ).day, got.astimezone(route.LOCAL_TZ).hour)) == (evening and (evening, 16))
+
+
+SUNSET = datetime(2027, 1, 3, 0, 27, tzinfo=UTC)
+CABLE, LOCK = "Overhead cable at 09:40 (-0.6 ft)", {"name": "Swinomish Channel", "ok": False}
+
+
+@pytest.mark.parametrize("later, why", [
+    ([], "no departure at a full hour after it arrives before sunset"),
+    ([{"arrive": SUNSET + timedelta(minutes=1)}], "no departure at a full hour after it arrives before sunset"),
+    ([{"bridges_low": [CABLE]}, {"bridges_low": ["Overhead cable at 10:40 (-1.1 ft)"]}],
+     "every later departure that arrives before sunset has too little room under an overhead cable"),
+    ([{"passes": [LOCK]}, {"arrive": SUNSET + timedelta(hours=1)}],
+     "every later departure that arrives before sunset has too little water in Swinomish Channel"),
+    ([{"bridges_low": [CABLE]}, {"passes": [LOCK, {"name": "Other", "ok": True}]}],
+     "every later departure that arrives before sunset has too little room under an overhead cable or too little water in Swinomish Channel"),
+])
+def test_why_a_departure_in_twilight_is_proposed(later, why):
+    """Low bridges and shoals were not named: the note said that no later departure arrives before sunset."""
+    first = datetime(2027, 1, 2, 15, 25, tzinfo=UTC)
+    rows = [{"depart": first, "arrive": SUNSET - timedelta(hours=4), "bridges_low": [], "passes": []}]
+    rows += [{"depart": first + timedelta(hours=i + 1), "arrive": SUNSET, "bridges_low": [], "passes": [], **r} for i, r in enumerate(later)]
+    assert route.no_later_start(rows, [first], SUNSET) == why

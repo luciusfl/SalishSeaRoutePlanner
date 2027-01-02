@@ -3147,12 +3147,24 @@ def propose_departure(cfg: Settings, wps, day: date, bridges=None):
     if rec["depart"] in early:
         dusk = sset + timedelta(minutes=rec["twilight_min"])
         parts.insert(0, ("at sunrise" if rec["depart"] >= rise else f"in first light, sunrise is at {clock(rise)}")
-                     + ", as no departure at a full hour after it arrives before sunset; arrives "
+                     + f", as {no_later_start(rows, early, sset)}; arrives "
                      + ("before sunset" if rec["arrive"] <= sset else
                         f"{_dur(rec['after_sunset'])} after sunset, before the end of twilight ({clock(dusk)})"))
     note = f"Proposed departure {clock(rec['depart'])}: " + ("; ".join(parts) if parts else
                                                              proposed_why(rec, rows, sset, dark, cfg.night_ok)) + "."
     return rec["depart"], note, warn, cfg
+
+
+def no_later_start(rows: list[dict], early: list[datetime], sset: datetime) -> str:
+    """Why a departure at sunrise or first light is proposed: the later ones arrive after sunset, or those that
+    arrive before it are each ruled out by a bridge or a shallow pass, which are then named."""
+    later = [r for r in rows if r["depart"] not in early and r["arrive"] <= sset]
+    if not later or any(possible(r) for r in later):
+        return "no departure at a full hour after it arrives before sunset"
+    low = list(dict.fromkeys(x.rsplit(" at ", 1)[0].replace("Overhead cable", "an overhead cable") for r in later for x in r["bridges_low"]))
+    shoal = list(dict.fromkeys(c["name"] for r in later for c in r["passes"] if not c["ok"]))
+    why = [f"too little room under {' and '.join(low)}"] * bool(low) + [f"too little water in {' and '.join(shoal)}"] * bool(shoal)
+    return f"every later departure that arrives before sunset has {' or '.join(why)}"
 
 
 PROPOSED: dict = {}       # the row propose_departure chose, for proposal_holds
