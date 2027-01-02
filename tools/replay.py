@@ -118,8 +118,9 @@ def failures(exchanges: list[Exchange]) -> list[str]:
     out = []
     for i, ex in enumerate(exchanges, 1):
         status = split_message(ex.response)[0].split(b" ", 1)[-1].decode("latin-1")
-        if not ex.response or status[:1] == "5" or status.startswith("429"):
-            out.append(f"{i}: {ex.host}: {status or 'closed without a word'}")
+        empty = status.startswith("200") and not ex.request.startswith(b"HEAD ") and not unframed(ex.response)[1]
+        if not ex.response or status[:1] == "5" or status.startswith("429") or empty:
+            out.append(f"{i}: {ex.host}: {status + (', an empty page' if empty else '') or 'closed without a word'}")
     return out
 
 
@@ -328,6 +329,7 @@ class Recording:
     cache: dict[str, tuple[float, bytes]]    # the kept data the plan began with and read: name -> (file time, bytes)
     thinned: list[int] = field(default_factory=list)    # exchanges whose answer is not all the server sent (thin)
     box: list[float] | None = None                      # thinned: nothing outside it (south, west, north, east) is known
+    ahead: bool = True           # whether the currents were fetched ahead, beside the plan (currents.prefetch)
 
     def save(self, path: Path) -> None:
         parts = {}
@@ -336,7 +338,7 @@ class Recording:
         parts["manifest.json"] = json.dumps({
             "args": self.args, "started": self.started, "refused": self.refused,
             "exchanges": [{"host": e.host, "scheme": e.scheme, "first_ms": e.first_ms, "all_ms": e.all_ms} for e in self.exchanges],
-            "thinned": self.thinned, "box": self.box, "cache": {n: [t, _kept_name(n, data)] for n, (t, data) in self.cache.items()}}, indent=1).encode()
+            "thinned": self.thinned, "box": self.box, "ahead": self.ahead, "cache": {n: [t, _kept_name(n, data)] for n, (t, data) in self.cache.items()}}, indent=1).encode()
         if bad := private_in(parts, private_words()):
             raise SystemExit(f"Not written: {', '.join(bad[:5])} would hold the name of this computer or its user.")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -356,7 +358,7 @@ class Recording:
             m = json.loads(z.read("manifest.json"))
             return cls(m["args"], m["started"], [Exchange(e["host"], e["scheme"], z.read(f"{i:04}.request"), z.read(f"{i:04}.response"), e["first_ms"], e["all_ms"])
                                                 for i, e in enumerate(m["exchanges"], 1)],
-                       m["refused"], {n: (t, lzma.decompress((path.parent / "kept" / k).read_bytes())) for n, (t, k) in m["cache"].items()}, m["thinned"], m.get("box"))
+                       m["refused"], {n: (t, lzma.decompress((path.parent / "kept" / k).read_bytes())) for n, (t, k) in m["cache"].items()}, m["thinned"], m.get("box"), m.get("ahead", True))
 
     def lay_out(self, folder: Path) -> None:
         for n, (t, data) in self.cache.items():
@@ -474,7 +476,7 @@ def thin(rec: Recording, track: list[tuple[float, float]]) -> Recording:
                 new = framed(head, less)
                 thinned.append(i)
         out.append(Exchange(ex.host, ex.scheme, ex.request, new, ex.first_ms, ex.all_ms))
-    return Recording(rec.args, rec.started, out, rec.refused, rec.cache, thinned, list(box))
+    return Recording(rec.args, rec.started, out, rec.refused, rec.cache, thinned, list(box), rec.ahead)
 
 
 LOOKS = 0.0011               # degrees: a leg's rocks are looked for this far beside it (120 m)
@@ -553,14 +555,16 @@ def _child(mode: str, work: Path) -> None:
         if mode == "_play":
             import time_machine
             st.enter_context(time_machine.travel(job["started"], tick=True))   # before the tools are read: some take the time then
-        from . import common, jobs, retry, route
+        from . import common, currents, jobs, retry, route
         jobs.Job.start = lambda self, args: None                     # no background job belongs to a recording
         sys.argv = ["route", *job["args"], "--json", str(work / "plan.json"), "--log", str(work / "plan.log")]
+        if not job.get("ahead", True):           # beside the plan, which current is asked first is a matter of luck
+            currents.prefetch = lambda *a: None
         if mode == "_record":
             common.REQUEST_LOG = PROJECT / ".cache" / "request_log.sqlite"   # the servers' allowances count these requests too
             exchanges, refused = st.enter_context(listening())
             route.main()
-            rec = Recording(job["args"], job["started"], list(exchanges), sorted(refused), {})
+            rec = Recording(job["args"], job["started"], list(exchanges), sorted(refused), {}, ahead=job["ahead"])
             rec.save(work / "said.zip")
             (work / "opened.json").write_text(json.dumps(sorted(opened)), encoding="utf-8")
             return
@@ -599,7 +603,7 @@ def record(name: str, args: list[str]) -> Path:
     kept = tracked_cache()
     with tempfile.TemporaryDirectory() as d:
         work, started = Path(d), time.time()
-        _run("_record", {"args": args, "started": started}, Recording(args, started, [], [], kept), work)
+        _run("_record", {"args": args, "started": started, "ahead": False}, Recording(args, started, [], [], kept), work)
         rec = Recording.load(work / "said.zip")
         opened = set(json.loads((work / "opened.json").read_text(encoding="utf-8")))
         rec.cache = {n: v for n, v in kept.items() if n in opened}
@@ -632,7 +636,7 @@ def _play(path: Path, servers_down: dict[str, str] | None = None) -> tuple[dict,
     rec = Recording.load(path)
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
-        r = _run("_play", {"args": rec.args + _without(rec), "started": rec.started, "recording": str(path), "outage": servers_down or {}}, rec, work)
+        r = _run("_play", {"args": rec.args + _without(rec), "started": rec.started, "recording": str(path), "ahead": rec.ahead, "outage": servers_down or {}}, rec, work)
         said = json.loads((work / "said.json").read_text(encoding="utf-8"))
         return essence(json.loads((work / "plan.json").read_text(encoding="utf-8"))), {**said, "printed": r.stdout}
 

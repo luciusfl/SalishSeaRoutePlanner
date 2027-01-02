@@ -1,0 +1,256 @@
+{
+ "depart": "2027-01-02T19:40",
+ "arrive": "2027-01-02T21:44",
+ "nm": 10.4,
+ "legs": [
+  {
+   "from": [
+    48.3531,
+    -122.5565,
+    "Skagit Bay"
+   ],
+   "to": [
+    48.3923,
+    -122.5796,
+    "Ben Ure Spit"
+   ],
+   "nm": 2.53,
+   "end": "2027-01-02T20:13",
+   "depth": null,
+   "wind_kn": 6.99,
+   "current_kn": 1.01,
+   "sog_kn": 4.64,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.3923,
+    -122.5796,
+    "Ben Ure Spit"
+   ],
+   "to": [
+    48.3985,
+    -122.5807,
+    "Hoypus"
+   ],
+   "nm": 0.37,
+   "end": "2027-01-02T20:17",
+   "depth": null,
+   "wind_kn": 7.61,
+   "current_kn": 1.22,
+   "sog_kn": 7.21,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.3985,
+    -122.5807,
+    "Hoypus"
+   ],
+   "to": [
+    48.4097,
+    -122.5892,
+    "Hoypus Point"
+   ],
+   "nm": 0.75,
+   "end": "2027-01-02T20:25",
+   "depth": null,
+   "wind_kn": 7.49,
+   "current_kn": 1.58,
+   "sog_kn": 5.58,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4097,
+    -122.5892,
+    "Hoypus Point"
+   ],
+   "to": [
+    48.4138,
+    -122.5953,
+    "North of Hoypus Point"
+   ],
+   "nm": 0.35,
+   "end": "2027-01-02T20:29",
+   "depth": null,
+   "wind_kn": 7.69,
+   "current_kn": 1.51,
+   "sog_kn": 5.28,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4138,
+    -122.5953,
+    "North of Hoypus Point"
+   ],
+   "to": [
+    48.4124,
+    -122.6137,
+    "West of Hoypus Point"
+   ],
+   "nm": 0.74,
+   "end": "2027-01-02T20:36",
+   "depth": null,
+   "wind_kn": 7.88,
+   "current_kn": 1.48,
+   "sog_kn": 6.43,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4124,
+    -122.6137,
+    "West of Hoypus Point"
+   ],
+   "to": [
+    48.4062,
+    -122.6263,
+    "Off Yokeko Point"
+   ],
+   "nm": 0.63,
+   "end": "2027-01-02T20:40",
+   "depth": null,
+   "wind_kn": 7.62,
+   "current_kn": 2.26,
+   "sog_kn": 8.34,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4062,
+    -122.6263,
+    "Off Yokeko Point"
+   ],
+   "to": [
+    48.4057,
+    -122.6338,
+    "Deception Pass"
+   ],
+   "nm": 0.3,
+   "end": "2027-01-02T20:42",
+   "depth": null,
+   "wind_kn": 7.38,
+   "current_kn": 3.22,
+   "sog_kn": 9.04,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "NOAA Deception Pass",
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4057,
+    -122.6338,
+    "Deception Pass"
+   ],
+   "to": [
+    48.4062,
+    -122.6499,
+    "Off Gun Point"
+   ],
+   "nm": 0.64,
+   "end": "2027-01-02T20:46",
+   "depth": null,
+   "wind_kn": 7.46,
+   "current_kn": 4.31,
+   "sog_kn": 10.29,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "NOAA Deception Pass"
+   ]
+  },
+  {
+   "from": [
+    48.4062,
+    -122.6499,
+    "Off Gun Point"
+   ],
+   "to": [
+    48.407,
+    -122.6607,
+    "Off Lighthouse Point"
+   ],
+   "nm": 0.43,
+   "end": "2027-01-02T20:49",
+   "depth": null,
+   "wind_kn": 7.55,
+   "current_kn": 5.04,
+   "sog_kn": 10.49,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "NOAA Deception Pass",
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.407,
+    -122.6607,
+    "Off Lighthouse Point"
+   ],
+   "to": [
+    48.4529,
+    -122.7209,
+    "Rosario Strait"
+   ],
+   "nm": 3.65,
+   "end": "2027-01-02T21:44",
+   "depth": null,
+   "wind_kn": 8.01,
+   "current_kn": 0.72,
+   "sog_kn": 4.22,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  }
+ ],
+ "warnings": [
+  "Deception Pass (12:45 PST): ebb 4.3 kn, fair (+4.3 kn along); slack 11:13 PST and 18:21 PST. “The pass should be negotiated at the time of slack, since the velocity of the stream at other times makes it prohibitive to some craft.” “Currents in the narrows of Deception Pass attain velocities in excess of 8 knots at times and cause strong eddies along the shores.” “With west weather, heavy swells and tide rips form and make passage dangerous to all small craft.” “After passing under the bridge, favor slightly the north shore so as to avoid the pinnacle rocks and ledges making out from the south shore.” “Canoe Pass, north of Pass Island, is not recommended except for small craft with local knowledge.” (Coast Pilot 7, chapter 7, ¶344, 345, 346, 351)",
+  "Deception Island south passage (12:46–12:47): “The passage between these two hazards is 200 yards (183 meters) wide with a least depth of 2.5 fathoms and great care should be taken when navigating in this area. Northwest Pass, north of Deception Island, is the preferred route.” (Coast Pilot 7, chapter 7, ¶347)"
+ ],
+ "notes": [
+  "Off Lighthouse Point → Rosario Strait (12:49–13:44, gybing): the current is better on the south-west side, 0.5 nm off the rhumb line: 0.8 kn fair there against 0.2 kn fair on the line (SSCOFS): boards on that side gain about 0.6 kn."
+ ]
+}

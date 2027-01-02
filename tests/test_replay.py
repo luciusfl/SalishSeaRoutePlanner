@@ -294,8 +294,8 @@ def test_a_recording_with_this_computers_name_is_not_written(tmp_path):
 
 def test_failures_and_ends():
     e = lambda r, q="/a": Exchange("h", "https", ask(q), r)
-    assert replay.failures([e(reply()), e(reply(b"", "504 Late")), e(b""), e(reply(b"", "404 No")), e(reply(b"", "429 Slow"))]) == \
-        ["2: h: 504 Late", "3: h: closed without a word", "5: h: 429 Slow"]
+    assert replay.failures([e(reply()), e(reply(b"", "504 Late")), e(b""), e(reply(b"", "404 No")), e(reply(b"", "429 Slow")), e(reply(b""))]) == \
+        ["2: h: 504 Late", "3: h: closed without a word", "5: h: 429 Slow", "6: h: 200 OK, an empty page"]
     ends = replay.ends_with_close
     assert not ends(ask("/"), reply()) and ends(ask("/"), b"HTTP/1.1 200 OK\r\n\r\nx") and ends(ask("/"), reply(b"", "200 OK", "Connection: Close"))
     assert not ends(ask("/", method="HEAD"), b"HTTP/1.1 200 OK\r\n\r\n") and not ends(ask("/"), b"HTTP/1.1 304 Same\r\n\r\n")

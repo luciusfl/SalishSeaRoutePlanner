@@ -1,0 +1,183 @@
+{
+ "depart": "2027-01-02T19:00",
+ "arrive": "2027-01-02T21:43",
+ "nm": 8.5,
+ "legs": [
+  {
+   "from": [
+    49.0599,
+    -123.705,
+    "Stuart Channel"
+   ],
+   "to": [
+    49.1138,
+    -123.7846,
+    "Off De Courcy Group"
+   ],
+   "nm": 4.5,
+   "end": "2027-01-02T20:32",
+   "depth": null,
+   "wind_kn": 5.99,
+   "current_kn": 0.08,
+   "sog_kn": 3.14,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    49.1138,
+    -123.7846,
+    "Off De Courcy Group"
+   ],
+   "to": [
+    49.1279,
+    -123.8039,
+    "Off Purvis Point"
+   ],
+   "nm": 1.14,
+   "end": "2027-01-02T20:51",
+   "depth": null,
+   "wind_kn": 7.99,
+   "current_kn": 0.3,
+   "sog_kn": 3.75,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    49.1279,
+    -123.8039,
+    "Off Purvis Point"
+   ],
+   "to": [
+    49.1308,
+    -123.8107,
+    "Dodd Narrows"
+   ],
+   "nm": 0.32,
+   "end": "2027-01-02T20:54",
+   "depth": null,
+   "wind_kn": 7.16,
+   "current_kn": 0.7,
+   "sog_kn": 5.32,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    49.1308,
+    -123.8107,
+    "Dodd Narrows"
+   ],
+   "to": [
+    49.1347,
+    -123.8172,
+    "Dodd Narrows"
+   ],
+   "nm": 0.35,
+   "end": "2027-01-02T21:03",
+   "depth": null,
+   "wind_kn": 7.33,
+   "current_kn": 3.73,
+   "sog_kn": 2.36,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "CHS Dodd Narrows"
+   ]
+  },
+  {
+   "from": [
+    49.1347,
+    -123.8172,
+    "Dodd Narrows"
+   ],
+   "to": [
+    49.1363,
+    -123.8179,
+    "Dodd Narrows"
+   ],
+   "nm": 0.1,
+   "end": "2027-01-02T21:06",
+   "depth": null,
+   "wind_kn": 7.42,
+   "current_kn": 3.86,
+   "sog_kn": 2.16,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "CHS Dodd Narrows"
+   ]
+  },
+  {
+   "from": [
+    49.1363,
+    -123.8179,
+    "Dodd Narrows"
+   ],
+   "to": [
+    49.1376,
+    -123.8189,
+    "Off Joan Point"
+   ],
+   "nm": 0.09,
+   "end": "2027-01-02T21:08",
+   "depth": null,
+   "wind_kn": 7.43,
+   "current_kn": 3.94,
+   "sog_kn": 2.06,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "CHS Dodd Narrows"
+   ]
+  },
+  {
+   "from": [
+    49.1376,
+    -123.8189,
+    "Off Joan Point"
+   ],
+   "to": [
+    49.1542,
+    -123.8642,
+    "Off Duke Point"
+   ],
+   "nm": 2.04,
+   "end": "2027-01-02T21:43",
+   "depth": null,
+   "wind_kn": 7.55,
+   "current_kn": 0.42,
+   "sog_kn": 3.66,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "CHS Dodd Narrows",
+    "SSCOFS run 01-02 03z"
+   ]
+  }
+ ],
+ "warnings": [
+  "Dodd Narrows: its line was drawn by the skipper and accepted though the chart check found the route cannot reach the stored line's far end. Keep to the chart there.",
+  "Dodd Narrows (13:01 PST): 3.8 kn, foul (-3.6 kn along); slack 11:17 PST and 18:07 PST. “It is recommended that passage through Dodd Narrows be made at slack water. Before passing through Dodd Narrows other than at slack water, be sure the vessel is able to proceed against the tidal stream.” “The narrows are best navigated at slack water but traffic at these times can be quite heavy.” “The maximum flood (north) is 9.5 kn and the ebb (south) is 8.5 kn.” “When the tidal stream is running at strength tide rips, formed by the stream and its counterflow, occur off the north entrance on the flood, and in vicinity of the overhead cable on the ebb.” (PAC 201, chapter 7, ¶26, 28, 29, 30)"
+ ],
+ "notes": [
+  "In passages with current, the vessel traveling with the current is the stand-on vessel."
+ ]
+}

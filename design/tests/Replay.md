@@ -14,7 +14,7 @@ The user's idea (2026-12-31): tests must not ask the real servers, least of all 
 - **The kept data the plan began with and read** (`tracked_cache`): what git holds, the path finder's tiles and the hazard list. It begins without forecasts, tide predictions, chart answers and notices, so those are asked for. The request counts are written to the computer's real `request_log.sqlite`, so Open-Meteo's allowance is kept.
 - **The result expected** (`essence`): track, times, depth checks, wind, current, warnings and notes, in NAME.json, readable in a change.
 
-Before writing, cookies and sign-ins are taken out (`cleaned`), and a recording that holds the name of this computer or its user, or git's user or address, is refused (`private_words`). `show` lists the answers that were a server's failure: a recording made during an outage replays the outage.
+Before writing, cookies and sign-ins are taken out (`cleaned`), and a recording that holds the name of this computer or its user, or git's user or address, is refused (`private_words`). `show` lists the answers that were a server's failure: a recording made during an outage replays the outage. An empty page with "200 OK" counts as a failure (forecast.weather.gov answered so on 2027-01-01, and the web cache in front of it gave the same empty page again for half an hour: wait that long before recording again).
 
 **Where.** `tests/recordings/`: one zip per recording, and `kept/` with the data plans begin with, each file once however many recordings use it (the largest is the station map, 3 MB). Large recordings go to `tests/recordings/local/` (`local/NAME`), which git ignores.
 
@@ -22,6 +22,13 @@ Before writing, cookies and sign-ins are taken out (`cleaned`), and a recording 
 - ENC Direct: a feature wholly outside becomes an empty one, `{"attributes": {}}`. Not dropped, as the planner asks for the next page by how many features came.
 - SSCOFS: the values outside become 0. The length stays, and zeros take no room.
 - Every request and header stays, except the stated length of a body made shorter. The copy is written only when its plan comes out the same. Shilshole → Kingston: 26 MB to 4.5, 46 of 155 answers thinned.
+
+**Small recordings, without the depth check** (the user, 2027-01-01). The charts are by far the largest part of a recording, and with the currents nearly all of it. So a new recording is made with `--no-depth --no-notices --no-window` and a fixed `--depart`, its waypoints taken from a checked plan, then thinned: 0.2 to 0.3 MB each, 4 s to play.
+- deception-pass (Skagit Bay → Rosario Strait), swinomish-channel (the whole dredged channel, motoring at 5 kn), haro-strait (San Juan Channel's west side → Bedwell Harbour, the border crossed) and dodd-narrows (Stuart Channel → Off Duke Point, Canadian throughout): the tidal gates and their slacks, NOAA's and the CHS's stations, SSCOFS, the wind, Environment Canada's page, and the waypoints of a pass drawn by hand.
+- **The depth rules are tested with made-up charts, not recorded ones** (the user, 2027-01-01): a made-up chart puts the shoal, the rock and the edge of a survey exactly at the limit, which a recorded one hardly ever does, and needs no room. The one passage recorded with its charts (shilshole-kingston) stays, for the way from the real answer to the result.
+- Without the depth check a plan does not look for bridges and cables either; those have their own cases (test_bridges_and_passes.py, test_low_bridges.py, test_swinomish_and_deception.py).
+- `ahead` in the manifest: a recording made since then does not fetch the currents ahead, beside the plan (`currents.prefetch`), as which of the two asked first was a matter of luck and with it the requests recorded. The older ones play as they were made.
+- Record and thin one at a time: each clears the files in `kept/` that no recording uses (`drop_unused`), and two at once take them from each other.
 
 ## Playing
 `replay play NAME` makes the plan again, in a process of its own with its own `.cache` folder (the environment variable `PLANNER_CACHE`):
@@ -37,5 +44,5 @@ After a change meant to change a plan: `replay accept NAME`, and read the differ
 - That a server has changed its answers: that is for the automatic check and the sample plans, which ask the real ones.
 - Encryption, certificates, finding a server's address: left out on the way to the server here. So are the pauses between requests and before asking again.
 - BlueTopo, read by GDAL over connections of its own: not recorded.
-- Canadian water: no recording yet, as CHS NONNA did not answer on 2026-12-31. To be made when it does.
+- Canadian depths: no recording holds them, as CHS NONNA has not answered since 2026-12-31. Their rules are tested with made-up charts.
 - The map page and the PDF: the recorded plans make neither, so no chart pictures are kept.

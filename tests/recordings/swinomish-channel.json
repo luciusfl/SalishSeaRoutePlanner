@@ -1,0 +1,249 @@
+{
+ "depart": "2027-01-02T18:00",
+ "arrive": "2027-01-02T19:49",
+ "nm": 11.1,
+ "legs": [
+  {
+   "from": [
+    48.3612,
+    -122.5564,
+    "South entrance"
+   ],
+   "to": [
+    48.3714,
+    -122.5098,
+    "Hole in the Wall"
+   ],
+   "nm": 1.96,
+   "end": "2027-01-02T18:20",
+   "depth": null,
+   "wind_kn": 5.76,
+   "current_kn": 0.39,
+   "sog_kn": 5.8,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.3714,
+    -122.5098,
+    "Hole in the Wall"
+   ],
+   "to": [
+    48.3786,
+    -122.5075,
+    "Swinomish Channel"
+   ],
+   "nm": 0.44,
+   "end": "2027-01-02T18:24",
+   "depth": null,
+   "wind_kn": 5.87,
+   "current_kn": 0.07,
+   "sog_kn": 5.94,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.3786,
+    -122.5075,
+    "Swinomish Channel"
+   ],
+   "to": [
+    48.3915,
+    -122.4975,
+    "La Conner"
+   ],
+   "nm": 0.87,
+   "end": "2027-01-02T18:33",
+   "depth": null,
+   "wind_kn": 5.65,
+   "current_kn": 0.04,
+   "sog_kn": 5.98,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.3915,
+    -122.4975,
+    "La Conner"
+   ],
+   "to": [
+    48.4116,
+    -122.4965,
+    "North of La Conner"
+   ],
+   "nm": 1.21,
+   "end": "2027-01-02T18:45",
+   "depth": null,
+   "wind_kn": 4.86,
+   "current_kn": 0.05,
+   "sog_kn": 6.04,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4116,
+    -122.4965,
+    "North of La Conner"
+   ],
+   "to": [
+    48.42,
+    -122.5009,
+    "Swinomish Channel"
+   ],
+   "nm": 0.53,
+   "end": "2027-01-02T18:50",
+   "depth": null,
+   "wind_kn": 5.12,
+   "current_kn": 0.28,
+   "sog_kn": 6.28,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.42,
+    -122.5009,
+    "Swinomish Channel"
+   ],
+   "to": [
+    48.4382,
+    -122.5018,
+    "Swinomish Channel"
+   ],
+   "nm": 1.09,
+   "end": "2027-01-02T19:01",
+   "depth": null,
+   "wind_kn": 6.0,
+   "current_kn": 0.12,
+   "sog_kn": 6.12,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4382,
+    -122.5018,
+    "Swinomish Channel"
+   ],
+   "to": [
+    48.4516,
+    -122.5143,
+    "Off the highway bridges"
+   ],
+   "nm": 0.95,
+   "end": "2027-01-02T19:10",
+   "depth": null,
+   "wind_kn": 6.41,
+   "current_kn": 0.24,
+   "sog_kn": 6.24,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4516,
+    -122.5143,
+    "Off the highway bridges"
+   ],
+   "to": [
+    48.4595,
+    -122.5154,
+    "Off the swing bridge"
+   ],
+   "nm": 0.48,
+   "end": "2027-01-02T19:14",
+   "depth": null,
+   "wind_kn": 6.42,
+   "current_kn": 0.44,
+   "sog_kn": 6.44,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4595,
+    -122.5154,
+    "Off the swing bridge"
+   ],
+   "to": [
+    48.4887,
+    -122.5387,
+    "Padilla Bay"
+   ],
+   "nm": 1.98,
+   "end": "2027-01-02T19:33",
+   "depth": null,
+   "wind_kn": 6.2,
+   "current_kn": 0.26,
+   "sog_kn": 6.24,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.4887,
+    -122.5387,
+    "Padilla Bay"
+   ],
+   "to": [
+    48.5134,
+    -122.5546,
+    "North entrance"
+   ],
+   "nm": 1.61,
+   "end": "2027-01-02T19:49",
+   "depth": null,
+   "wind_kn": 6.18,
+   "current_kn": 0.17,
+   "sog_kn": 6.16,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  }
+ ],
+ "warnings": [],
+ "notes": []
+}

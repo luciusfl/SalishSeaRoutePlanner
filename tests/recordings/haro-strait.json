@@ -1,0 +1,129 @@
+{
+ "depart": "2027-01-02T20:00",
+ "arrive": "2027-01-02T22:32",
+ "nm": 9.0,
+ "legs": [
+  {
+   "from": [
+    48.6253,
+    -123.1731,
+    "Off McCracken Point"
+   ],
+   "to": [
+    48.6745,
+    -123.2354,
+    "Off Turn Point"
+   ],
+   "nm": 3.85,
+   "end": "2027-01-02T21:17",
+   "depth": null,
+   "wind_kn": 5.91,
+   "current_kn": 0.25,
+   "sog_kn": 3.19,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.6745,
+    -123.2354,
+    "Off Turn Point"
+   ],
+   "to": [
+    48.6813,
+    -123.2415,
+    "Turn Point"
+   ],
+   "nm": 0.47,
+   "end": "2027-01-02T21:25",
+   "depth": null,
+   "wind_kn": 7.54,
+   "current_kn": 0.19,
+   "sog_kn": 3.57,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.6813,
+    -123.2415,
+    "Turn Point"
+   ],
+   "to": [
+    48.6914,
+    -123.2425,
+    "North of Turn Point"
+   ],
+   "nm": 0.61,
+   "end": "2027-01-02T21:34",
+   "depth": null,
+   "wind_kn": 7.78,
+   "current_kn": 0.59,
+   "sog_kn": 3.93,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.6914,
+    -123.2425,
+    "North of Turn Point"
+   ],
+   "to": [
+    48.7358,
+    -123.2252,
+    "Off Wallace Point"
+   ],
+   "nm": 2.75,
+   "end": "2027-01-02T22:10",
+   "depth": null,
+   "wind_kn": 7.52,
+   "current_kn": 0.43,
+   "sog_kn": 4.6,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  },
+  {
+   "from": [
+    48.7358,
+    -123.2252,
+    "Off Wallace Point"
+   ],
+   "to": [
+    48.7526,
+    -123.2469,
+    "Bedwell Harbour"
+   ],
+   "nm": 1.32,
+   "end": "2027-01-02T22:32",
+   "depth": null,
+   "wind_kn": 7.59,
+   "current_kn": 0.13,
+   "sog_kn": 3.72,
+   "wind_from": [
+    "HRRR"
+   ],
+   "current_from": [
+    "SSCOFS run 01-02 03z"
+   ]
+  }
+ ],
+ "warnings": [],
+ "notes": []
+}
