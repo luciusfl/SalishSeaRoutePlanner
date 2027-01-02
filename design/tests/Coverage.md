@@ -51,3 +51,5 @@ All sample plans made again for 2 to 4 Jan: tracks, times and depths the same as
 **The water level forecast**, 2027-01-01: 46 cases added (test_surge.py): 1,614 cases, 54.7 % of the code, surge 92 %. 36 rules broken in copies: 35 caught at first, the last after a case was sharpened. The cases found two mistakes before the code was used: a missing import that would have ended the background fetch, and a check that did nothing.
 
 **End of 2027-01-01**: 1,629 cases, 55.1 % of the code (test_magvar.py new, and cases for why a departure in twilight is proposed and for a depth grid that refuses).
+
+**Environment Canada's warnings**, 2027-01-01: 78 cases added (test_environment_canada.py): 1,707 cases, 56.2 % of the code. 32 rules broken in copies: 31 caught, the last moved the border by a few hundred metres, which changes nothing that counts. Mistakes found: [Weather](Weather.md).

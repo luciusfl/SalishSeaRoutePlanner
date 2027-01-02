@@ -36,7 +36,7 @@ from .common import FAMILIES, family_due, refresh_done, refresh_wanted
 def _builders() -> dict:
     """family -> the call that fetches it again (for the families no cached_json refetch covers)."""
     from . import anchorages, chs, depth, marinas
-    from . import route
+    from . import ecmarine, route
 
     def sailing(fam):
         return lambda: [anchorages.sailing_directions(v) for v in anchorages.SD_VOLUMES if anchorages.sd_family(v) == fam]
@@ -47,6 +47,7 @@ def _builders() -> dict:
         "enc_surveys.json": depth.build_surveys,
         "enc_named_waters.json": anchorages.named_waters,
         "nws_zones.json": route.nws_zone_outlines,
+        "ec_marine_zones.json": ecmarine.zone_outlines,
         "osm_marinas.json": lambda: marinas.osm_data(refresh=True),
         "bluetopo_scheme.gpkg": lambda: depth._bluetopo_scheme().close(),
         "coastpilot/": lambda: [anchorages.coast_pilot(ch) for ch in anchorages.CP_CHAPTERS],
@@ -69,7 +70,7 @@ def due_families() -> list[str]:
             if family_due(name) and (spec[2] is not None or name in _BUILT)]
 
 
-_BUILT = ("chs_land/", "chs_clearances.json", "enc_clearances.json", "enc_surveys.json", "enc_named_waters.json", "nws_zones.json",
+_BUILT = ("chs_land/", "chs_clearances.json", "enc_clearances.json", "enc_surveys.json", "enc_named_waters.json", "nws_zones.json", "ec_marine_zones.json",
           "osm_marinas.json", "bluetopo_scheme.gpkg", "coastpilot/", "mooring_buoys.json", "bridges.json", "passes.json",
           "sailingdirections_pac201.json", "sailingdirections_pac202.json")
 

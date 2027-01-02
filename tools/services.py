@@ -293,8 +293,8 @@ class Ncei(Service):
 
 
 class EnvironmentCanada(Service):
-    """weather.gc.ca, the Environment Canada marine forecast pages."""
-    hosts = ("weather.gc.ca",)
+    """weather.gc.ca, the Environment Canada marine forecast pages; api.weather.gc.ca, the outlines of their areas."""
+    hosts = ("weather.gc.ca", "api.weather.gc.ca")
     name = "Environment Canada marine forecasts"
     tries = 2          # slow to accept a connection at times; the second try got through (2026-12-17)
 

@@ -54,8 +54,8 @@
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): metadata and published heights of each CHS station"
   },
   "chs_stations.json": {
-   "oldest": "2026-12-23T22:55:17+00:00",
-   "newest": "2026-12-23T22:55:18+00:00",
+   "oldest": "2026-12-31T03:55:04+00:00",
+   "newest": "2026-12-31T03:55:05+00:00",
    "refresh_days": 7,
    "source": "CHS IWLS API (api-iwls.dfo-mpo.gc.ca): stations of the Pacific region"
   },
@@ -71,6 +71,12 @@
    "newest": "2026-12-19T01:29:43+00:00",
    "refresh_days": 90,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): datums of each tide station"
+  },
+  "ec_marine_zones.json": {
+   "oldest": "2027-01-02T05:41:47+00:00",
+   "newest": "2027-01-02T05:41:47+00:00",
+   "refresh_days": 365,
+   "source": "Environment and Climate Change Canada (api.weather.gc.ca, marine-standard-forecast-zones): outlines of the marine forecast areas"
   },
   "enc_clearances.json": {
    "oldest": "2026-12-16T04:40:12+00:00",
@@ -110,7 +116,7 @@
   },
   "magvar/": {
    "oldest": "2026-12-17T02:10:29+00:00",
-   "newest": "2026-12-19T18:15:24+00:00",
+   "newest": "2027-01-02T05:00:42+00:00",
    "refresh": "computed for each new year (WMM2025); old years go with refresh --ship",
    "source": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag"
   },
@@ -129,14 +135,14 @@
    "source": "Washington State Parks buoy list (services5.arcgis.com/4LKAHwqnBooVDUlX/arcgis/rest/services/Parks_Mooring_Buoys) and moorage rules (parks.wa.gov); BC Parks (bcparks.ca) and Parks Canada (parks.canada.ca) park pages, written by hand"
   },
   "noaa_current_stations.json": {
-   "oldest": "2026-12-23T22:55:57+00:00",
-   "newest": "2026-12-23T22:55:58+00:00",
+   "oldest": "2026-12-31T03:46:20+00:00",
+   "newest": "2026-12-31T03:46:22+00:00",
    "refresh_days": 7,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): current prediction stations"
   },
   "noaa_tide_stations.json": {
-   "oldest": "2026-12-23T22:55:15+00:00",
-   "newest": "2026-12-23T22:55:17+00:00",
+   "oldest": "2026-12-31T03:46:15+00:00",
+   "newest": "2026-12-31T03:46:17+00:00",
    "refresh_days": 7,
    "source": "NOAA CO-OPS metadata API (api.tidesandcurrents.noaa.gov/mdapi): tide prediction stations"
   },

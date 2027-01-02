@@ -12,10 +12,10 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 |---|---|
 | [tests/Boat.md](tests/Boat.md) | The boat and its polar (7 results) |
 | [tests/Timing.md](tests/Timing.md) | The timing (9 results) |
-| [tests/Weather.md](tests/Weather.md) | The weather sources (5 results) |
+| [tests/Weather.md](tests/Weather.md) | The weather sources (6 results) |
 | [tests/TidesAndCurrents.md](tests/TidesAndCurrents.md) | Tides and currents (14 results) |
 | [tests/Charts.md](tests/Charts.md) | Charts and depths (17 results) |
-| [tests/Routing.md](tests/Routing.md) | The route finding (5 results) |
+| [tests/Routing.md](tests/Routing.md) | The route finding (6 results) |
 | [tests/Passes.md](tests/Passes.md) | The narrow passes and their stored lines (11 results) |
 | [tests/Bridges.md](tests/Bridges.md) | Bridges and cables (6 results) |
 | [tests/Checks.md](tests/Checks.md) | The checks after the timing (1 result) |
@@ -45,7 +45,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 ## Re-running the checks
 **A full test pass** (the user, 2026-12-26) is the test cases, the automatic check, then every sample plan. The last two run under the sampling profiler, always and without being asked (on a Mac without it, only timed), and their times are compared with the earlier ones kept on this computer; other trials need no profiler.
 
-**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 1,629 in about a minute, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection beyond this computer an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
+**The test cases** (`uv run --group test pytest`, tests/; the user, 2026-12-30; 1,707 in about a minute, pytest): the rules one by one, each case with its own made-up input, so the answer is the same every time and at every limit. No network: `conftest.py` makes any connection beyond this computer an error, and `the_boat` is the one the answers are for, passed to what is tested. pytest is in a group of its own in pyproject.toml, so it is not fetched for planning. The safety rules came first:
 - test_depth.py: the chart's depth areas, land, rocks, wrecks and soundings; the most detailed chart decides; the depth grid with a gap, a shallow point and its datum; no chart is never a pass.
 - test_safe_water.py: the one rule for safe water at every depth a chart can write; and the same made-up chart, each kind of danger as a point, area or line, given to the leg check and to the path finder's grid, US and Canadian: the four must agree.
 - test_chart_grid.py: the US charts painted for the path finder: every cell a shoal, land or a rock's 100 m reaches is closed, the most detailed chart decides, holes, no chart; and a real piece of chart around Blakely Rock (tests/data/, NOAA's answers cut to 30 x 30 cells, not for navigation).
@@ -59,6 +59,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - test_currents.py: the model server's answer, the newest run with the hour, the nearest element, speed and set between two hours, an element fallen dry, a file or the whole server down; NOAA's and CHS's stations between two predictions, in a gap and where only slack and maximum are published (against NOAA's Tidal Current Tables), a pass's current kept in its pass, slack listed once.
 - test_wind.py: the most precise model for each hour, between two hours, what is asked and counted of Open-Meteo, the wind kept from earlier plans (how old, how near), a broken store.
 - test_crosscheck.py: every limit of the warnings: two forecasts that differ, wind against current, a wind that changes fast, a change of model; the NWS answer read by the hour.
+- test_environment_canada.py: the border against every station and US marine zone, every Canadian anchorage and station against the official forecast areas, both sides of the lines between them, what a forecast page says, and a gale in one area only, followed to the plan and the choice of departure.
 - test_tide_heights.py: the height at every hour from NOAA's and CHS's answers, datum and units, where two requests meet, every low water of a trip of days, the night's lowest tide, a failed station never replaced by another without a word, the reference levels of bridges, the minus tide note.
 - test_sun.py: sunrise, sunset and civil twilight at three places on six days, within a minute of the US Naval Observatory's.
 - test_anchorages.py: an hour's rating at every limit of wind, gusts and fetch, an open spot never above a sheltered one; the worst hour of the night, the depth at its lowest tide, the entrance on arrival; which boat a park buoy takes and what it helps; the way by water around land, through a narrow entrance, not through a pass the track does not take; which anchorages a plan lists; the records checked against the pilots.
