@@ -1,6 +1,6 @@
 # Passage planning
 
-Part of the project instructions (AGENTS.md points here). Read before making a plan. route.py applies every rule below by itself; what is left to you is under "What you do". How each rule is worked out is in design/ (Timing, Checks, Routing, AnchoragesAndMarinas, Charts).
+Part of the project instructions (AGENTS.md points here). Read before making a plan. route.py applies every rule below by itself; what is left to you is under "What you do". How each rule is worked out is in design/ (Timing, Checks, Routing, Anchorages, Marinas, Charts).
 
 ### What you do
 - Route: in US waters, find the waypoints with `route.py --find` (the path finder) rather than picking them by hand; give via points to choose a pass or a side of an island. Check the result on the map: it is the shortest deep-water path, so it passes headlands at about 0.3 nm and may not be the best sailing line.

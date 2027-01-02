@@ -16,14 +16,15 @@ Two tools share the work:
 - `tools/pathfinder.py` **finds** a route: waypoints from start to end through water at least the minimum depth (see ["Path finder"](design/Routing.md)).
 - `tools/route.py` **times and checks** a route: it takes the waypoints, from the path finder (`--find`) or picked by hand, checks every leg for land and depth, and works out the ETA from wind, tidal current and the polar. Where a check fails, the agent moves a waypoint or adds one around the hazard and runs it again, until every leg passes.
 
-The numbered sections follow a plan from start to end: 1 in Routing (with Passes and Bridges), 2–5 in Timing, 6 in Checks (with Departure and Bridges), 7 and 9 in Report (the map page and the PDF in Map), 8 in Weather.
+The numbered sections follow a plan from start to end: 1 in Routing (with Passes and Bridges), 2–5 in Timing, 6 in Checks (with Departure and Bridges), 7 and 9 in Report (the map page in Map, the PDF in PdfAndTrips), 8 in Weather.
 
 ## The design files
 
 | File | What it covers |
 |---|---|
 | [design/Routing.md](design/Routing.md) | 1. The path finder: search area, chart grid and tiles, point hazards, the search, waypoints |
-| [design/Passes.md](design/Passes.md) | Narrow passes: their channels and stored lines, how the lines are made and followed, and each pass, US and Canadian |
+| [design/Passes.md](design/Passes.md) | Narrow passes: their channels and stored lines, how the lines are made and followed |
+| [design/PassList.md](design/PassList.md) | Each pass, US and Canadian: how its line was found, what it keeps, and the passes without a line |
 | [design/Bridges.md](design/Bridges.md) | Bridges and cables: closed to the path finder when too low; in the plan the clearance at passing, the margin, pilot records, opening spans |
 | [design/Timing.md](design/Timing.md) | 2–5. Legs and steps, the simulation (wind, boat speed, tacking and gybing, motoring, headwind, current, waves), the three passes, the polar |
 | [design/Checks.md](design/Checks.md) | 6. After the timing: room for boards, turns, current either side, minus tides, water under the keel, survey grades, tidal gates, times past midnight |
@@ -32,10 +33,12 @@ The numbered sections follow a plan from start to end: 1 in Routing (with Passes
 | [design/TidesAndCurrents.md](design/TidesAndCurrents.md) | Choosing the source per point and hour, SSCOFS, the stations in the narrow passes, tides and datums, stations by water |
 | [design/Weather.md](design/Weather.md) | 8. The crosschecks, and the Environment Canada marine forecasts |
 | [design/Report.md](design/Report.md) | 7. The per-leg table, 9. the warnings and notes |
-| [design/Map.md](design/Map.md) | The map page, the PDF and the summary of a trip: the route map, arrows, labels, pass boxes, legend, printing |
+| [design/Map.md](design/Map.md) | The map page: the chart, the header and the sections, what is drawn on the map (track, arrows, labels, pass boxes) |
+| [design/PdfAndTrips.md](design/PdfAndTrips.md) | The PDF, its map pictures and label placement, printing, and the summary of a trip of several days |
 | [design/NoticesToMariners.md](design/NoticesToMariners.md) | The Notices to Mariners section: the US and Canadian Coast Guard sources, the filter, the line, caching and outages |
 | [design/Boat.md](design/Boat.md) | The boat file |
-| [design/AnchoragesAndMarinas.md](design/AnchoragesAndMarinas.md) | Anchorages for shelter, park buoys, marinas, the crawler |
+| [design/Anchorages.md](design/Anchorages.md) | Anchorages for shelter and park buoys: the records, the rating, the depth, the distance by water, in the plan |
+| [design/Marinas.md](design/Marinas.md) | Marinas: the list, the pilots, the crawler of their web sites, in the plan; other VHF channels |
 | [design/Caching.md](design/Caching.md) | What is kept in `.cache/`, for how long, chart updates, the first plan |
 | [design/Servers.md](design/Servers.md) | Servers: request limits, time limits, retries, slow mode, what happens when one is down |
 | [design/BackgroundJobs.md](design/BackgroundJobs.md) | The background download, the refresh of data due, the setup fill, what a Claude session opening starts |
@@ -51,25 +54,25 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 
 | Tool | Design files |
 |---|---|
-| route.py | Timing, Checks, Departure, Bridges, Passes, Report, Map, Routing, Weather, TidesAndCurrents, AnchoragesAndMarinas, Charts, NoticesToMariners, Caching, Servers, Performance, Limitations, Testing |
-| pathfinder.py | Routing, Passes, Bridges, Caching, Performance, Limitations, Testing |
-| lineeditor.py | Passes, Testing |
+| route.py | Timing, Checks, Departure, Bridges, Passes, Report, Map, PdfAndTrips, Routing, Weather, TidesAndCurrents, Anchorages, Marinas, Charts, NoticesToMariners, Caching, Servers, Performance, Limitations, Testing |
+| pathfinder.py | Routing, Passes, PassList, Bridges, Caching, Performance, Limitations, Testing |
+| lineeditor.py | Passes, PassList, Testing |
 | depth.py | Charts, Routing, Passes, Bridges, Checks, Caching, Testing |
 | safewater.py | Charts, Routing, Testing |
 | chs.py | Charts, Routing, Passes, Bridges, Caching, Servers, Checks, Performance, Map, Testing |
-| map.py | Map, Report, Checks, Passes, Testing |
-| pdf.py | Map, Testing |
-| multiday.py | Map, Testing |
+| map.py | Map, PdfAndTrips, Report, Checks, Passes, Testing |
+| pdf.py | PdfAndTrips, Map, Testing |
+| multiday.py | PdfAndTrips, Map, Testing |
 | tides.py | TidesAndCurrents, Checks, Bridges, Routing, Testing |
 | currents.py | TidesAndCurrents, Caching, Servers, Testing |
-| gates.py | Checks, Departure, Passes, Timing, AnchoragesAndMarinas |
+| gates.py | Checks, Departure, Passes, PassList, Timing, Anchorages |
 | water.py | TidesAndCurrents, Charts, Checks, Map, Caching, Performance |
 | stationmap.py | TidesAndCurrents, Routing, Caching, Performance |
 | wind.py | TidesAndCurrents, Caching, Servers, Testing |
 | crosscheck.py | Weather |
 | ecmarine.py | Weather, Testing |
-| anchorages.py | AnchoragesAndMarinas, Bridges, Passes, Report, Caching, Testing |
-| marinas.py, crawler.py | AnchoragesAndMarinas, Caching, Testing |
+| anchorages.py | Anchorages, Bridges, Passes, Report, Caching, Testing |
+| marinas.py, crawler.py | Marinas, Caching, Testing |
 | boat.py, polar.py | Boat, Timing, Testing |
 | covered.py, profiles.py | Testing, Performance |
 | replay.py | tests/Replay, Testing, Security |
@@ -104,4 +107,4 @@ The plan speaks one set of units, whatever each source uses: depths, heights and
 
 - **Electronic charts are always in metres.** An S-57 ENC stores depths and heights in metres whatever its paper chart shows, so the old Canadian and US charts drawn in fathoms or fathoms and feet need no special case: the planner never reads a paper chart's units.
 - **Datums differ, not only units.** NOAA depths and tides are above MLLW, CHS depths and tides above chart datum (LLWLT, below MLLW); depth plus tide is only added within one datum (see ["Tides and datums"](design/TidesAndCurrents.md)).
-- **The chart images under the map** are drawn by the chart services, which choose the units of the soundings shown: both are asked for feet (display parameter `DisplayDepthUnits` 2, see ["Route map"](design/Map.md)), and the map credits name the units, so a "6" on the US side and a figure on the Canadian side mean the same. A Canadian image that came back in metres is named so.
+- **The chart images under the map** are drawn by the chart services, which choose the units of the soundings shown: both are asked for feet (display parameter `DisplayDepthUnits` 2, see ["The page and its chart"](design/Map.md)), and the map credits name the units, so a "6" on the US side and a figure on the Canadian side mean the same. A Canadian image that came back in metres is named so.
