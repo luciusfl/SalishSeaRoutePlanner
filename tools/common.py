@@ -1609,7 +1609,6 @@ def forecast_bytes(url: str, params: dict | None = None, timeout: float | None =
     an answer that fails it is returned but not kept. The fetch time of every answer used is recorded
     for forecast_retrieved()."""
     import hashlib
-    import os
     key = hashlib.sha1((url + "?" + json.dumps(params or {}, sort_keys=True)).encode()).hexdigest()
     folder = FORECAST_CACHE
     with _key_lock(key):

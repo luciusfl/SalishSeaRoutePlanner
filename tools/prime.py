@@ -179,10 +179,6 @@ FILL_JOB = Job("prime", "chart fill", "tools.prime")                       # uv 
 BACKGROUND_JOB = Job("background", "background download", "tools.prime")   # uv run -m tools.prime --background
 
 
-def background_running() -> bool:
-    return BACKGROUND_JOB.running()
-
-
 def start_background() -> str:
     """Start the background download as its own process (jobs.Job.start), its output in
     .cache/busy/background.log; nothing when one runs already. Returns what was done."""

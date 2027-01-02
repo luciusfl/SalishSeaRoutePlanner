@@ -2,7 +2,6 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-import numpy as np
 import pytest
 
 from tools import common, route

@@ -69,12 +69,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import (SERVER_DOWN, CACHE_DIR, LOCAL_TZ, destination, distance_m, every_page, http_json, local_str,
-                     position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
+from .common import (SERVER_DOWN, CACHE_DIR, LOCAL_TZ, distance_m, every_page, http_json, position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
 from .units import feet_from_metres, metres_from_nm, nm_from_metres
 from .services import NOAA_CHARTS
 
-ROOT = Path(__file__).resolve().parent.parent
 DATA = CACHE_DIR / "anchorages.json"
 PILOTS = CACHE_DIR / "pilots"     # the PDFs as downloaded: local only (.gitignore), only their text is in git
 # US Coast Pilot 10 by chapter, from NOAA (7: Strait of Juan de Fuca and Georgia, 8: Puget Sound)
@@ -503,7 +501,6 @@ def named_waters() -> list[dict]:
     """Named bays, coves and passages (ENC sea areas), cached in .cache/enc_named_waters.json (in git)
     and fetched again when the file is older than NAMED_WATERS_MAX_AGE_DAYS (by its modification
     time); if that fails (offline, server down), the old file is used."""
-    import time
     path = CACHE_DIR / "enc_named_waters.json"
     from .common import is_fresh, record_fetch
     if is_fresh(path, NAMED_WATERS_MAX_AGE_DAYS):     # age from .cache/fetch_cycle.json (the file is in git)
@@ -609,7 +606,6 @@ def noaa_coverage(south: float, west: float, north: float, east: float, nr: int,
     from PIL import Image, ImageDraw
     from . import chs
     dlat, dlon = (north - south) / nr, (east - west) / nc
-    env = {"xmin": west, "ymin": south, "xmax": east, "ymax": north, "spatialReference": {"wkid": 4326}}
     cov = Image.new("1", (nc, nr), 0)
     cd = ImageDraw.Draw(cov)
     for svc in scales:
@@ -636,7 +632,6 @@ def land_raster(south: float, west: float, north: float, east: float,
     dlat = nm_from_metres(cell_m) / 60
     dlon = dlat / c
     nr, nc = int((north - south) / dlat) + 1, int((east - west) / dlon) + 1
-    env = {"xmin": west, "ymin": south, "xmax": east, "ymax": north, "spatialReference": {"wkid": 4326}}
     def to_cell(la, lo):
         return int((north - la) / dlat), int((lo - west) / dlon)
     img = Image.new("1", (nc, nr), 0)
@@ -1049,7 +1044,7 @@ def build_buoys() -> dict:
     each park tied to the pilot's anchorage within BUOY_LINK_NM, and one without such an anchorage
     given its own fetch, so it can be rated as a shelter. No depth: a park's buoys lie in water deep
     enough for any boat they take (45 ft over all)."""
-    from .common import http_json, record_fetch
+    from .common import record_fetch
     old = json.loads(BUOYS.read_text(encoding="utf-8")) if BUOYS.exists() else {"parks": []}
     feats = every_page(lambda start: http_json(WA_BUOYS, {"where": "1=1", "outFields": "AreaName,BuoyNumber", "outSR": 4326,
                                                           "resultOffset": start, "resultRecordCount": 1000, "f": "json"}),

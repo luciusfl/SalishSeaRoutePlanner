@@ -24,11 +24,10 @@ Official advisories (NWS, Environment Canada) are not read here: route.py reads 
 """
 from __future__ import annotations
 
-import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
-from .common import LOCAL_TZ, clock, clock_span, UTC, angle_diff, distance_m, forecast_bytes
+from .common import clock, clock_span, UTC, angle_diff, distance_m, forecast_bytes
 from .services import NWS_POINT as NWS
 
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"

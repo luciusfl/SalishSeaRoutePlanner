@@ -23,7 +23,7 @@ from __future__ import annotations
 import random
 import threading
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 JITTER = 0.1                 # each wait between 90 and 100 % of its value
 
@@ -45,9 +45,6 @@ class Policy:
         """The wait before retry n + 1 (n retries made before): first_s x 2^n, at most max_s."""
         d = min(self.max_s, self.first_s * 2 ** min(n, 40))
         return d * random.uniform(1 - JITTER, 1)
-
-    def with_first(self, first_s: float | None) -> "Policy":
-        return self if first_s is None else replace(self, first_s=max(self.first_s, first_s))
 
 
 PLAN = Policy(first_s=1.0, max_s=60.0, tries=2)          # one retry, then go on without it
@@ -77,11 +74,6 @@ def say(message: str) -> None:
 
 def background() -> bool:
     return _state["background"]
-
-
-def server_policy() -> Policy:
-    """The policy for a server that does not answer, in this process."""
-    return BACKGROUND if _state["background"] else PLAN
 
 
 def sleep(seconds: float) -> None:

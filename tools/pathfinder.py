@@ -486,13 +486,6 @@ def classify(d: dict, min_m: float):
     return cls, safewater.dangers_block(d["haz"], m)
 
 
-def chart_grid(grid: Grid, min_m: float):
-    """(cls, hazard, n) of a grid for one minimum depth (chart_depths, then classify)."""
-    d = chart_depths(grid)
-    cls, hazard = classify(d, min_m)
-    return cls, hazard, d["n"]
-
-
 def _tile_file(ti: int, tj: int, cell_m: float):
     return GRID_CACHE / f"v{GRID_VERSION}_{cell_m:g}m_{HAZARD_M:g}h_{ti}_{tj}.npz"
 
@@ -680,7 +673,6 @@ def _channel_hazards(grid: Grid, out: dict, log=print) -> None:
     Canadian hazards (the CHS server down) is not kept: the older painting is used, or else the tiles' own
     values, at the wider HAZARD_M, stay in that channel."""
     import hashlib
-    import os
     import numpy as np
     from . import depth as depth_mod
     hm = depth_mod.PASS_BUFFER_M
@@ -1017,7 +1009,6 @@ def straighten(path, dist, band, lookahead=60):
     if n <= 2:
         return greedy
     cand = sorted(set(range(0, n, CANDIDATE_STEP)) | set(greedy) | {n - 1})
-    pos = {c: k for k, c in enumerate(cand)}
     # running minimum clearance and band along the path, for any stretch i..j
     clr = [int(dist[p]) for p in path]
     bnd = [bool(band[p]) for p in path]
@@ -1162,7 +1153,6 @@ def low_crossings(grid, air: float, log=print):
     its west approach, a gangway), and a fixed bridge or footbridge with no clearance on any scale and no
     pilot figure or opening span within 300 m (UNCHARTED_SHUT: roads and paths over creeks and lagoon
     outlets, gangways). Returns (mask, [(name, why, GeoJSON geometry, lat, lon)])."""
-    import numpy as np
     from . import depth, tides
     from .route import BRIDGE_MATCH_M, NO_PASSAGE_M, _opens, bridge_records
     env = grid.envelope()

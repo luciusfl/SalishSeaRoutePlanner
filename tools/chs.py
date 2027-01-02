@@ -364,24 +364,6 @@ def named_waters_at(lat: float, lon: float) -> list[str]:
                    and x["geometry"].get("rings") and point_in_rings(lat, lon, x["geometry"]["rings"])})
 
 
-def sea_area(name: str, lat: float, lon: float, radius_m: float = 6000) -> dict | None:
-    """The charted sea area of that name nearest the point (Esri geometry, rings), or None."""
-    from .common import distance_m
-    best = None
-    for x in objects_near(lat, lon, LAYER_NAMES, radius_m):
-        a = x["attributes"]
-        if a.get("objectType") != "SEAARE" or (a.get("OBJNAM") or "").lower() != name.lower():
-            continue
-        g = x["geometry"]
-        pts = [p for r in g.get("rings", []) for p in r] or ([[g["x"], g["y"]]] if "x" in g else [])
-        if not pts:
-            continue
-        d = min(distance_m(lat, lon, p[1], p[0]) for p in pts)
-        if best is None or d < best[0]:
-            best = (d, x)
-    return best[1] if best else None
-
-
 def chart_depth_m(lat: float, lon: float, radius_m: float = 50) -> dict:
     """The charted depth at a point, in m above chart datum (LLWLT): "area" = the shallow limit
     (DRVAL1) of the depth or dredged area of the most detailed chart there (negative: dries),
@@ -693,7 +675,6 @@ def _nonna_square(i: int, j: int):
     (common.PLAN) a kept square past its age is used as kept and put on the background download's list
     (_want); elsewhere it is fetched again, and kept if the service does not answer. A square not had
     is None for this run, noted in _nonna_failed (the leg's warning says so) and data_missing."""
-    import io
     import numpy as np
     key = (i, j)
     with _nonna_lock:

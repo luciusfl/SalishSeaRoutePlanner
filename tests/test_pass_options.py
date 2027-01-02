@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tools import common, route, settings
+from tools import route, settings
 from tools.common import LOCAL_TZ
 from tools.tides import Tide
 

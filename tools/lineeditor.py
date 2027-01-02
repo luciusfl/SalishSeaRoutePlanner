@@ -41,7 +41,7 @@ from datetime import date
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import CACHE_DIR, distance_m, record_path, records_from, utf8_console, write_atomic
+from .common import distance_m, record_path, records_from, utf8_console, write_atomic
 from .units import metres_from_feet, nm_from_metres
 
 PAGE = Path(__file__).with_name("lineeditor.html")

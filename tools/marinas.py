@@ -28,7 +28,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import time
 import urllib.parse
 from datetime import date, datetime
 from pathlib import Path
@@ -453,13 +452,6 @@ def load() -> dict:
     return json.loads(DATA.read_text(encoding="utf-8"))
 
 
-def entry_depth_ft(r: dict) -> float | None:
-    """The least depth the record gives for getting in and lying alongside (ft, at the source's
-    datum: MLLW in the US, chart datum in Canada), or the marina's stated max draft."""
-    vals = [v for v in (r.get("depth_entrance_ft"), r.get("depth_alongside_ft"), r.get("max_draft_ft")) if v is not None]
-    return min(vals) if vals else None
-
-
 def can_enter(r: dict, draft_ft: float, margin_ft: float, tide_ft: float | None = None) -> tuple[bool | None, str]:
     """Whether the boat can get in: draft + margin over the least depth in the entrance and
     alongside (+ the tide above the datum, when given), and its draft no more than the marina's
@@ -589,7 +581,7 @@ def along_route(start: tuple[float, float], end: tuple[float, float], track: lis
         if hit is None:
             continue
         row = _row(r, "along", fuel_type, draft_ft, margin_ft)
-        if (nt := transient_note(r)):
+        if transient_note(r):
             continue
         if row["depth_ok"] is False:
             out["skipped"].append({**row, "why": row["depth_text"]})
@@ -668,7 +660,6 @@ def make_record(c: dict, old: dict | None = None, crawl: bool = True, today: dat
     """A record from an OSM candidate (see candidates()): the facts of the marina's own site first,
     then of the pilot paragraph that names it in full, then of the OSM tags. Every fact keeps its
     source in "evidence". Fields set by hand in the old record's "manual" are kept and win."""
-    from . import crawler
     today = today or date.today()
     old = old or {}
     r = {"id": old.get("id") or _slug(c["name"], c["osm"]), "name": c["name"], "country": _country(c["lat"], c["lon"]),

@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from .common import (CACHE_DIR, utf8_console, SERVER_DOWN, data_missing, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
+from .common import (utf8_console, SERVER_DOWN, data_missing, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
 from .units import feet_from_metres
 from .services import COOPS

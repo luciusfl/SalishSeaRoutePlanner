@@ -130,7 +130,7 @@ def test_the_buoy_list_built_again(monkeypatch, tmp_path):
                            (("Clark ", near), ("Clark", [48.01, -123.0]), ("Saltwater", far))], "exceededTransferLimit": True},
              {"features": [{"attributes": {"AreaName": "Clark"}, "geometry": None}]}]
     asked = []
-    monkeypatch.setattr(common, "http_json", lambda url, p: asked.append(p["resultOffset"]) or pages[len(asked) - 1])
+    monkeypatch.setattr(an, "http_json", lambda url, p: asked.append(p["resultOffset"]) or pages[len(asked) - 1])
     monkeypatch.setattr(common, "record_fetch", lambda *a, **k: None)
     monkeypatch.setattr(an, "BUOYS", file)
     monkeypatch.setattr(an, "load", lambda: {"anchorages": [rec(), rec(id="far", lat=48.5), rec(id="shoal", kind="avoid", lat=near[0])]})
@@ -141,7 +141,7 @@ def test_the_buoy_list_built_again(monkeypatch, tmp_path):
     assert [clark["lat"], clark["lon"]] in clark["buoys"] and "fetch_nm" not in clark
     assert salt["day_use_only"] and salt["anchorage"] is None and salt["fetch_nm"] == [round(far[0], 3)]
     assert ca == hand
-    monkeypatch.setattr(common, "http_json", lambda url, p: {"features": []})
+    monkeypatch.setattr(an, "http_json", lambda url, p: {"features": []})
     before = file.read_text(encoding="utf-8")
     with pytest.raises(RuntimeError, match="kept"):
         an.build_buoys()

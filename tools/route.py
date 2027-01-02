@@ -1931,7 +1931,6 @@ def warnings(cfg: Settings, wps, legs, depart, extra: list[str] | None = None, b
     then the ones found here (departure before sunrise, strong wind and gusts, depth failures, air
     draft, no progress). An arrival in the dark is shown next to the ETA, not here."""
     out = list(extra or [])
-    arrive = legs[-1].end
     rise = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date()).sunrise
     if not cfg.night_ok and depart < rise:
         light = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date()).first_light

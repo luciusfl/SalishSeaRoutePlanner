@@ -23,8 +23,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
-                     distance_m, local_str, nearest, now_utc, parse_time, prediction_json, vec_dir)
+from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, distance_m, local_str, now_utc, parse_time, prediction_json, vec_dir)
 from .units import knots_from_ms
 
 THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
@@ -669,15 +668,6 @@ def currents_at(queries: list[tuple[float, float, datetime | str]]) -> list[Curr
     q = [(la, lo, parse_time(t)) for la, lo, t in queries]
     res = sscofs_currents(q)
     return [r if r is not None else station_current(la, lo, t) for r, (la, lo, t) in zip(res, q)]
-
-
-def station_currents(queries: list[tuple[float, float, datetime | str]]) -> list[Current | None]:
-    """Station predictions only (tide only, no SSCOFS), per (lat, lon, time)."""
-    return [station_current(la, lo, parse_time(t)) for la, lo, t in queries]
-
-
-def current_at(lat: float, lon: float, t: datetime | str) -> Current | None:
-    return currents_at([(lat, lon, t)])[0]
 
 
 def along_course(c: Current, course_deg: float) -> float:

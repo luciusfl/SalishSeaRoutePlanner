@@ -706,7 +706,7 @@ def _draw(img, xy, data: dict, full: bool = True, page_no: str | None = None) ->
             col = RATING_COLOR.get(a["rating"], "#5b6670")
             d.ellipse((x - 12, y - 12, x + 12, y + 12), fill=col, outline="white", width=3)
             d.text((x, y), str(a["n"]), font=small, fill="white", anchor="mm")
-    boxes, k = [], 0
+    boxes = []
     # the pass boxes first (the largest, they need the most room), then the waypoint labels, then one
     # "tacking" / "gybing" per stretch, placed the same way; the boxes may go farther out to reach land
     items = [(b, "\n".join(b["lines"]), PASS_BOX, (1.2, 1.8, 2.6, 3.6, 5)) for b in data.get("pass_boxes", [])] + \
@@ -1318,7 +1318,7 @@ def build_map(route: dict, title: str | None = None, legs_opt: bool | None = Non
             f"<td class='wx'>{windy(x)}</td><td>{_md(c['notes'])}</td></tr>"
             for x in anc["offered"] for c in [x["cells"]])
         skipped = "; ".join(f"{x['name']} ({x['rating']}: {x['reason']})" for x in anc["not_offered"])
-        anc_html = (f"<h2 style='margin-top:24px'>Anchorages along route</h2>"
+        anc_html = ("<h2 style='margin-top:24px'>Anchorages along route</h2>"
                     + (f"<div class='scroll'><table class='stack'><thead><tr><th>#</th><th>Anchorage</th>"
                        f"<th>Rating</th><th>Wind over the stay</th><th>Why</th><th>Minus tide</th><th class='wx'>Weather</th><th>Notes</th>"
                        f"</tr></thead><tbody>{arow}</tbody></table></div>" if arow else "<p>None suitable.</p>")
