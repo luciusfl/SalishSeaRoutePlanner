@@ -111,7 +111,7 @@
   "magvar/": {
    "oldest": "2026-12-17T02:10:29+00:00",
    "newest": "2026-12-19T18:15:24+00:00",
-   "refresh": "computed for each new year (WMM2025); the old year's file is deleted",
+   "refresh": "computed for each new year (WMM2025); old years go with refresh --ship",
    "source": "World Magnetic Model WMM2025 (NOAA NCEI and BGS), computed with pygeomag"
   },
   "marinas.json": {

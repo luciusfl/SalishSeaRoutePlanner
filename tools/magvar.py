@@ -51,7 +51,7 @@ def build(year: int) -> dict:
     _file(year).parent.mkdir(parents=True, exist_ok=True)
     _file(year).write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     from .common import record_fetch
-    record_fetch(_file(year), refresh="computed for each new year (WMM2025); the old year's file is deleted")
+    record_fetch(_file(year), refresh="computed for each new year (WMM2025); old years go with refresh --ship")
     return data
 
 
@@ -59,12 +59,18 @@ def _grid(year: int) -> dict:
     if year not in _grids:
         f = _file(year)
         _grids[year] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else build(year)
-        for old in (CACHE_DIR / "magvar").glob("*.json"):     # older years are no longer needed
-            if old.name != f.name and old.stem < str(year):
-                old.unlink(missing_ok=True)
-                from .common import forget_fetch
-                forget_fetch(old)
     return _grids[year]
+
+
+def drop_old_years() -> list[str]:
+    """Deletes the grids of the years gone by; their names. Only by tools.refresh --ship, before a commit: the files
+    are in git, so a plan that deleted one would show as a change on every computer (the user, 2027-01-01)."""
+    from .common import forget_fetch
+    gone = [f for f in sorted((CACHE_DIR / "magvar").glob("*.json")) if f.stem < str(now_utc().year)]
+    for f in gone:
+        f.unlink(missing_ok=True)
+        forget_fetch(f)
+    return [f.name for f in gone]
 
 
 def variation(lat: float, lon: float, t: datetime | None = None) -> float:

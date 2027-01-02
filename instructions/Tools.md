@@ -34,7 +34,7 @@ Changing a tool: the rule in AGENTS.md ("Working on the tools": read Design.md, 
 | tools/notices.py | Notices to Mariners on the track: `along_route(points)` -> (lines, failures). route.py starts their download with the plan (`Reading`, 20 s at most) unless `--no-notices`. |
 | tools/progress.py | What a plan says while it is made ("Comparing departure times …"), for the user to see, and its log: `tell(text)` for a line the user should see; a plain `print` goes to the log only. |
 | tools/sun.py | `sun_times(lat, lon, day)`: `.first_light`, `.sunrise`, `.sunset`, `.last_light` in UTC (civil twilight, the sun 6° below the horizon). Worked out, nothing fetched. |
-| tools/magvar.py | `variation(lat, lon, time)`, `magnetic(true_deg, lat, lon, time)` (WMM2025, .cache/magvar/<year>.json). CLI: `lat lon [--time T]`; `--build`. |
+| tools/magvar.py | `variation(lat, lon, time)`, `magnetic(true_deg, lat, lon, time)` (WMM2025, .cache/magvar/<year>.json; old years are deleted by `tools.refresh --ship`, not by plans). CLI: `lat lon [--time T]`; `--build`. |
 | tools/services.py | One class per server: its request limit, tries and quirks. CLI: every server's settings. |
 | tools/retry.py | Every retry: in a plan once at most, then the plan goes on; in the background download a server is waited for, 2 s doubling to an hour, then hourly. |
 | tools/jobs.py | Jobs run as their own process at idle priority (the fill and the background download): `Job(name, title, module)`, `low_priority()`, `Job.status()`; files in .cache/busy/. |

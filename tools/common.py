@@ -855,7 +855,7 @@ FAMILIES = {
     "passes.json": (365, "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)", None),
     "bridges.json": (365, "written by hand; checked yearly by the background download (refresh.py: anchorages.check_bridge_quotes against the current pilot text; a quote not found is listed in .cache/busy/records_to_review.json)", None),
     "mooring_buoys.json": (365, "fetched again yearly by the background download (refresh.py: anchorages.build_buoys, the Washington State Parks list); the Canadian parks written by hand from the BC Parks and Parks Canada pages", None),
-    "magvar/": (None, "computed for each new year (WMM2025); the old year's file is deleted", None),
+    "magvar/": (None, "computed for each new year (WMM2025); old years go with refresh --ship", None),
     "sscofs_grid.npz": (None, "fetched again when the SSCOFS mesh changes (element count)", None),
     "leaflet/": (None, "never: a fixed version", None),
     "fonts/": (None, "never: a fixed version", None),

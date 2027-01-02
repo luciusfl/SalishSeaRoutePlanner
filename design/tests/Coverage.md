@@ -49,3 +49,5 @@ All sample plans made again for 2 to 4 Jan: tracks, times and depths the same as
 **The sources line and the CHS notice**, 2027-01-01: 22 cases added (test_credits.py): 1,568 cases, 53.4 % of the code, credits 100 %. 12 rules broken in copies: 11 caught at first, the last after a case was added. In all sample plans the line is the last text of the PDF, and the notice is in the PDF and the page of the six that read Canadian predictions and of no other.
 
 **The water level forecast**, 2027-01-01: 46 cases added (test_surge.py): 1,614 cases, 54.7 % of the code, surge 92 %. 36 rules broken in copies: 35 caught at first, the last after a case was sharpened. The cases found two mistakes before the code was used: a missing import that would have ended the background fetch, and a check that did nothing.
+
+**End of 2027-01-01**: 1,629 cases, 55.1 % of the code (test_magvar.py new, and cases for why a departure in twilight is proposed and for a depth grid that refuses).

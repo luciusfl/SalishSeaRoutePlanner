@@ -20,7 +20,8 @@ NONNA step (chs.nonna_wanted).
     uv run -m tools.refresh            what is due (nothing fetched)
     uv run -m tools.refresh --run      refresh it now, in this window
     uv run -m tools.refresh --ship     before committing refreshed files: bring this computer's fetch times
-                                       (fetch_cycle_local.json) into fetch_cycle.json, which is in git
+                                       (fetch_cycle_local.json) into fetch_cycle.json, which is in git, and
+                                       delete the magnetic variation of years gone by
 """
 from __future__ import annotations
 
@@ -182,6 +183,9 @@ def main() -> None:
                     help="bring this computer's fetch times into fetch_cycle.json, before committing refreshed files")
     a = ap.parse_args()
     if a.ship:
+        from . import magvar
+        if gone := magvar.drop_old_years():
+            print("deleted, commit that too: magvar/" + ", magvar/".join(gone))
         names = common.ship_fetch_times()
         print("fetch_cycle.json updated, commit it with the refreshed files: " + ", ".join(names) if names
               else "fetch_cycle.json is up to date")
