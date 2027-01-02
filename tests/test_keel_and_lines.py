@@ -55,6 +55,30 @@ def test_legs_with_a_check_of_their_own_are_left_to_it(tide, the_boat, monkeypat
     assert route.keel_warnings(the_boat, [leg(9.0)]) == []
 
 
+LLWLT = "chart datum (LLWLT)"
+
+
+def at_sea(l, lat, lon):
+    for i, st in enumerate(l.steps):
+        st.lat, st.lon = lat + i * 0.005, lon
+    return l
+
+
+@pytest.mark.parametrize("height, warned", [(-2.0, False), (-2.1, True)])
+def test_a_canadian_tide_counts_in_canadian_water(tide, the_boat, height, warned):
+    """Chart and tide are both above LLWLT there (Trincomali Channel)."""
+    tide([height] * 3, LLWLT)
+    found = route.keel_warnings(the_boat, [at_sea(leg(12.0), 48.95, -123.55)])
+    assert bool(found) == warned
+    assert all("12.0 ft at chart datum" in text and "MLLW" not in text for text in found)
+
+
+def test_a_canadian_tide_is_not_added_to_a_us_depth(tide, the_boat):
+    """Two datums: the depth is above MLLW, the height above the lower LLWLT, so the sum would be too deep."""
+    tide([-2.5] * 3, LLWLT)
+    assert route.keel_warnings(the_boat, [leg(12.0)]) == []
+
+
 # ---------------------------------------------------------------- pass lines drawn by hand
 
 LINE = [[48.0, -123.0], [48.01, -123.0], [48.02, -123.0]]

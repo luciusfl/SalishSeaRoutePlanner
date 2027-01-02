@@ -2035,7 +2035,10 @@ def keel_warnings(boat: boat_mod.Boat, legs) -> list[str]:
     the least depth known on it (the depth grid's minimum, else the depth the leg was checked to keep:
     the minimum depth, or the pass depth in a pass's channel) plus the lowest predicted tide while on it
     leaves less than KEEL_MIN_FT under the keel: where (the grid minimum's position, else the leg's middle)
-    and why (a minus tide, a shallow spot on the grid)."""
+    and why (a minus tide, a shallow spot on the grid). Tide and depth are added within one datum only: a
+    Canadian tide (above LLWLT) counts in Canadian water, whose charts are above it too; a US one (above MLLW)
+    everywhere, as MLLW is the higher, so it errs to the safe side on a Canadian chart."""
+    from .ecmarine import canadian
     out = []
     for l in legs:
         if not l.depth or l.depth.get("status") != "PASS" or l.narrow or not l.steps:
@@ -2049,7 +2052,7 @@ def keel_warnings(boat: boat_mod.Boat, legs) -> list[str]:
         lows = []
         for st in (l.steps[0], l.steps[len(l.steps) // 2], l.steps[-1]):
             t = tide_mod.tide_at(st.lat, st.lon, st.t)
-            if t is not None and t.datum == "MLLW":
+            if t is not None and (t.datum == "MLLW" or canadian(st.lat, st.lon)):
                 lows.append((t.height_ft, st))
         if not lows:
             continue
@@ -2062,7 +2065,7 @@ def keel_warnings(boat: boat_mod.Boat, legs) -> list[str]:
         if h < 0:
             why.append(f"{'an extreme ' if h <= -2 else 'a '}minus tide ({h:+.1f} ft at {clock(st.t)})")
         if least is not None and least < boat.min_depth_ft + 2:
-            why.append(f"a shallow spot of {least:.1f} ft at MLLW on the depth grid")
+            why.append(f"a shallow spot of {least:.1f} ft at {'chart datum' if canadian(st.lat, st.lon) else 'MLLW'} on the depth grid")
         out.append(f"{l.a.name or 'start'} → {l.b.name or 'end'}: only {keel:.1f} ft under the keel "
                    f"([here]({position_link(at[0], at[1], 'Least water under the keel')})), "
                    f"{base + h:.1f} ft of water for the {boat.draft_ft:g} ft draft"
