@@ -102,6 +102,12 @@ def test_a_gust_not_forecast_is_not_made_up(service):
     assert between(service, (10.0, 90.0, None), (10.0, 90.0, 20.0), 0.5).gust_kn is None
 
 
+@pytest.mark.parametrize("next_gust", [None, 40.0])
+def test_on_the_hour_the_gust_is_that_hours(service, next_gust):
+    w = between(service, (10.0, 90.0, 18.0), (10.0, 90.0, next_gust), 0)
+    assert w.gust_kn == 18
+
+
 def test_past_the_forecast_there_is_no_wind(service):
     service()
     assert wind.wind_at(*HERE, h(24 * 7 - 1)) is not None and wind.wind_at(*HERE, h(24 * 7 + 1)) is None
