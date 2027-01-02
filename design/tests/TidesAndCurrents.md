@@ -46,3 +46,8 @@ Part of [Testing](../Testing.md): the results of the tests of [TidesAndCurrents]
 - SSCOFS's heights are above the model's own geoid, 3.1 (Neah Bay) to 5.9 ft (Tacoma) over MLLW, not NAVD88 (2.3 ft at Seattle). Set by the gauges they need no VDatum; its web service was tried and gave no answer for these levels.
 - SSCOFS alone is less safe for depths than the tables.
 - All of 2026, hourly: the difference from the tables averaged over 25 h was below 0 in 6 % of the hours at Seattle (lowest −0.37 ft) and 13 % at Friday Harbor (−0.73 ft); single hours 1 % below −0.4 and −0.55 ft, 1 % above +1.9. So for depths the tables are seldom too high, and the depth margins cover it; above them the 3 ft in the bridge margin do. Not tested: how well SSCOFS foresees water below the tables (December had none), and Canadian gauges.
+
+**Station currents against NOAA's tables** (`gates.events`, `currents.between_slack_and_max`), 2027-01-01, 8 stations (Agate Passage, Tacoma Narrows, Admiralty Inlet, Deception Pass, Rosario Strait, Cattle Pass, Turn Point, Guemes Channel), 2–8 Jan 2027, NOAA's own slack and maximum tables beside its half-hourly values:
+- Slacks worked out from the half-hourly values: 196 of NOAA's 197 found, at most 3.4 min off, the median under a minute; the one missing is an hour in Rosario Strait at 0.04 kn that does not turn.
+- Speed between slack and maximum against the half-hourly values, RMS: a straight line, as it was, 0.24–0.96 kn; the sine 0.10–0.24 kn.
+- A prediction of exactly 0.00 kn gave the same slack twice, in about a quarter of the kept half-hourly series: now once.

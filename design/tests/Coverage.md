@@ -34,3 +34,12 @@ Not run or not checked, by what a mistake would mean on the water:
 Still not run by a case: fetching the marinas from OpenStreetMap, rebuilding all records, the crawler, and what the commands print.
 
 **Sunrise, sunset and twilight** (test_sun.py), 2027-01-01: 93 cases added: 1,257 cases, 44.9 % of the code, sun 100 % (the US Naval Observatory's times: [Departure](Departure.md)). All sample plans made again for 2 to 4 Jan with nothing running beside them: the same tracks and depth results as just before the change, at most a minute's difference in departure and arrival, 12 to 37 s a plan, the files' sizes the same.
+
+**Currents, wind and the crosscheck**, 2027-01-01: 126 cases added (test_currents.py, test_wind.py, test_crosscheck.py): 1,383 cases, 49.2 % of the code; currents 19.3 to 84.5 %, wind 26.5 to 91.7 %, crosscheck 14.5 to 95.9 %. 78 rules broken one at a time in copies: 73 caught at first, 77 after the cases were sharpened; the last changes no answer (a forecast hour before the run's start is refused a second time by the list of files). Mistakes found, all put right:
+- A NOAA station that publishes only slack and maximum (38 in the region) was read as a straight line between them: up to 1 kn off; now NOAA's own curve ([TidesAndCurrents](TidesAndCurrents.md)).
+- A predicted speed of exactly 0.00 kn gave the same slack twice.
+- On a full hour the gust and the model named were the next hour's when that was the stronger or the coarser.
+- A gap in a station's predictions was bridged as if the current ran on evenly.
+- A mesh element of SSCOFS fallen dry (found reading NOAA's documents, not by a case) gave slack water instead of no value.
+
+All sample plans made again for 2 to 4 Jan: tracks, times and depths the same as before. A passage a week ahead, on the stations alone (Port Angeles to Spencer Spit, 9 Jan): arrival half a minute later than with straight lines.

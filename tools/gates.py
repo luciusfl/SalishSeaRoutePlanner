@@ -75,13 +75,15 @@ def _zero(t0, v0, t1, v1) -> datetime:
 
 
 def events(series: list[tuple[datetime, float, float]], noaa: bool) -> list[Event]:
-    """Slack (sign change, interpolated) and the strongest current between two slacks
-    (parabola through the three samples around the largest one)."""
+    """Slack (sign change, interpolated; a predicted 0.00 kn is the slack itself, a row of them one slack,
+    at its middle) and the strongest current between two slacks (parabola through the three samples around
+    the largest one). Nothing is read into a gap in the series (currents.MAX_GAP)."""
+    from .currents import MAX_GAP
     out: list[Event] = []
     seg: list[tuple[datetime, float, float]] = []
 
     def close_segment():
-        if len(seg) < 2:
+        if len(seg) < 2 or not any(v for _, v, _ in seg):
             return
         i = max(range(len(seg)), key=lambda k: abs(seg[k][1]))
         t, v, d = seg[i]
@@ -95,14 +97,26 @@ def events(series: list[tuple[datetime, float, float]], noaa: bool) -> list[Even
         kind = ("max flood" if v > 0 else "max ebb") if noaa else "max"
         out.append(Event(kind, t, abs(v), d))
 
-    for (t0, v0, d0), (t1, v1, d1) in zip(series, series[1:]):
-        seg.append((t0, v0, d0))
-        if v0 == 0 or (v0 > 0) != (v1 > 0):
+    i = 0
+    while i < len(series):
+        t, v, d = series[i]
+        if i and t - series[i - 1][0] > MAX_GAP:
             close_segment()
             seg = []
-            out.append(Event("slack", _zero(t0, v0, t1, v1) if v0 != v1 else t0))
-    if series:
-        seg.append(series[-1])
+        elif i and v * series[i - 1][1] < 0:
+            close_segment()
+            seg = []
+            out.append(Event("slack", _zero(*series[i - 1][:2], t, v)))
+        seg.append((t, v, d))
+        if v == 0:
+            j = i
+            while j + 1 < len(series) and series[j + 1][1] == 0 and series[j + 1][0] - series[j][0] <= MAX_GAP:
+                j += 1
+            close_segment()
+            seg = [series[j]]
+            out.append(Event("slack", t + (series[j][0] - t) / 2))
+            i = j
+        i += 1
     close_segment()
     return out
 

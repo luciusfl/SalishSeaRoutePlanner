@@ -298,7 +298,7 @@ def wind_at(lat: float, lon: float, t: datetime | str) -> Wind | None:
     series = _cache[_key(lat, lon)]
     t0 = floor_hour(t)
     a, b = series.get(t0), series.get(t0 + hours(1))
-    if a is None or b is None:
+    if a is None or b is None or t == t0:      # on the hour that hour's alone, model and gust too
         return a or b
     f = (t - t0).total_seconds() / 3600
     ua, va = _uv(a.speed_kn, a.dir_from)

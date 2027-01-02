@@ -429,6 +429,9 @@ def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Curren
             out.append(None)
             continue
         elem, parts, cyc = p
+        if any(_uv[url][elem] == (0.0, 0.0) for url, _ in parts):   # fallen dry in the model (wet_cells 0): it
+            out.append(None)                                        # gives exactly 0, 0 there, which is no current
+            continue                                                # known, not slack; the station is asked
         u = sum(_uv[url][elem][0] * w for url, w in parts)
         v = sum(_uv[url][elem][1] * w for url, w in parts)
         out.append(Current(parse_time(t), math.hypot(u, v) * KN_PER_MS,
@@ -460,7 +463,8 @@ def _current_stations() -> list[dict]:
     for s in noaa["stations"]:
         if _in_bbox(s["lat"], s["lng"]) and s["id"] not in seen:
             seen.add(s["id"])
-            out.append({"id": s["id"], "name": s["name"], "lat": s["lat"], "lng": s["lng"], "agency": "NOAA"})
+            out.append({"id": s["id"], "name": s["name"], "lat": s["lat"], "lng": s["lng"], "agency": "NOAA",
+                        "table": s.get("type") == "S"})        # publishes only slack and strongest current
     for s in chs_stations():
         codes = {t["code"] for t in s.get("timeSeries", [])}
         if "wcsp1" in codes and _in_bbox(s["latitude"], s["longitude"]):
@@ -474,6 +478,7 @@ def chs_stations() -> list[dict]:
 
 
 _station_cache: dict[tuple[str, int], list[tuple[datetime, float, float, float]]] = {}
+MAX_GAP = timedelta(hours=1)                     # predictions further apart than this (every 30 or 15 min) have a gap: no current in it
 BLOCK_DAYS = 3                                   # station predictions fetched in 3-day blocks: one request per passage
 _BLOCK_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
@@ -482,15 +487,46 @@ def _block(t: datetime) -> int:
     return (t - _BLOCK_EPOCH).days // BLOCK_DAYS
 
 
-def _noaa_series(sid: str, block: int) -> list[tuple[datetime, float, float, float]]:
-    """(time, signed speed kn: flood +, ebb -, flood dir, ebb dir) every 30 min for one 3-day UTC block (+ 1 h)."""
+TABLE_MARGIN = timedelta(hours=12)               # asked either side of a block where only slack and maximum are published
+TABLE_STEP = timedelta(minutes=10)
+
+
+def between_slack_and_max(t0: datetime, v0: float, t1: datetime, v1: float, t: datetime) -> float:
+    """The signed speed at t between two entries of a slack and maximum table: a quarter of a sine from
+    slack to maximum, as NOAA's Tidal Current Tables give it (table 3 A, "Speed of current at any time");
+    between two maxima without a slack a half cosine from one to the other."""
+    f = (t - t0) / (t1 - t0)
+    if v0 == 0:
+        return v1 * math.sin(math.pi / 2 * f)
+    if v1 == 0:
+        return v0 * math.cos(math.pi / 2 * f)
+    return v0 + (v1 - v0) * (1 - math.cos(math.pi * f)) / 2
+
+
+def _from_table(rows: list[tuple[datetime, float, float, float]]) -> list[tuple[datetime, float, float, float]]:
+    """A series every TABLE_STEP out of a slack and maximum table."""
+    out = []
+    for (t0, v0, fl, eb), (t1, v1, _, _) in zip(rows, rows[1:]):
+        t = datetime.fromtimestamp(math.ceil(t0.timestamp() / TABLE_STEP.total_seconds()) * TABLE_STEP.total_seconds(), UTC)
+        while t < t1:
+            out.append((t, between_slack_and_max(t0, v0, t1, v1, t), fl, eb))
+            t += TABLE_STEP
+    return out
+
+
+def _noaa_series(sid: str, block: int, table: bool = False) -> list[tuple[datetime, float, float, float]]:
+    """(time, signed speed kn: flood +, ebb -, flood dir, ebb dir) every 30 min for one 3-day UTC block (+ 1 h).
+    table: a station that publishes only slack and maximum, whatever interval is asked (NOAA's type S):
+    every 10 min out of its table, asked TABLE_MARGIN wider, as its entries are hours apart."""
     key = (sid, block)
     if key not in _station_cache:
-        start = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
+        first = _BLOCK_EPOCH + timedelta(days=block * BLOCK_DAYS)
+        last = first + timedelta(hours=24 * BLOCK_DAYS + 1)
+        start, end = (first - TABLE_MARGIN, last + TABLE_MARGIN) if table else (first, last)
         try:
             d = prediction_json(NOAA_DATA, {"station": sid, "product": "currents_predictions", "time_zone": "gmt",
                                       "units": "english", "format": "json", "interval": "30",
-                                      "begin_date": start.strftime("%Y%m%d 00:00"), "range": str(24 * BLOCK_DAYS + 1)})
+                                      "begin_date": start.strftime("%Y%m%d %H:%M"), "range": str(round((end - start) / timedelta(hours=1)))})
         except SERVER_DOWN:                    # the server down: no prediction there (SSCOFS kept, or no current)
             data_missing("the tidal current predictions of the NOAA stations", NOAA_DATA)
             d = {}
@@ -500,9 +536,11 @@ def _noaa_series(sid: str, block: int) -> list[tuple[datetime, float, float, flo
         for r in cp if isinstance(cp, list) else []:
             if not isinstance(r, dict):
                 continue
-            v = float(r["Velocity_Major"])
+            v = 0.0 if r.get("Type") == "slack" else float(r["Velocity_Major"])      # a table's slack is given as up to ±0.03 kn
             t = datetime.strptime(r["Time"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
             rows.append((t, v, float(r["meanFloodDir"]), float(r["meanEbbDir"])))
+        if table:
+            rows = [r for r in _from_table(rows) if first <= r[0] <= last]
         _station_cache[key] = rows
     return _station_cache[key]
 
@@ -535,7 +573,7 @@ def station_series(st: dict, t0: datetime, t1: datetime) -> list[tuple[datetime,
     rows, seen = [], set()
     for b in range(_block(t0), _block(t1) + 1):
         if st["agency"] == "NOAA":
-            for t, v, fl, eb in _noaa_series(st["id"], b):
+            for t, v, fl, eb in _noaa_series(st["id"], b, st.get("table", False)):
                 if t0 <= t <= t1 and t not in seen:
                     seen.add(t)
                     rows.append((t, v, fl if v >= 0 else eb))
@@ -600,16 +638,17 @@ def station_value(st: dict, t: datetime | str, dist: float | None = None) -> Cur
     t = parse_time(t)
     label = f"{st['agency']} {st['name']}" + (f" ({dist / 1000:.1f} km by water)" if dist is not None else "")
     if st["agency"] == "NOAA":
-        rows = _noaa_series(st["id"], _block(t))
+        rows = _noaa_series(st["id"], _block(t), st.get("table", False))
         for (t0, v0, fl, eb), (t1, v1, _, _) in zip(rows, rows[1:]):
-            if t0 <= t <= t1:
+            if t0 <= t <= t1 and t1 - t0 <= MAX_GAP:
                 v = v0 + (v1 - v0) * (t - t0) / (t1 - t0)
                 return Current(t, abs(v), fl if v >= 0 else eb, label)
     else:
         rows = _chs_series(st["id"], _block(t))
         if rows:
-            r = min(rows, key=lambda r: abs((r[0] - t).total_seconds()))
-            return Current(t, r[1], r[2], label)
+            r = min(rows, key=lambda r: abs(r[0] - t))
+            if abs(r[0] - t) <= MAX_GAP / 2:
+                return Current(t, r[1], r[2], label)
     return None
 
 
@@ -618,7 +657,7 @@ def flood_dir(st: dict, t: datetime | str) -> float | None:
     names no flood or ebb), to call another source's current at the station flood or ebb."""
     if st["agency"] != "NOAA":
         return None
-    rows = _noaa_series(st["id"], _block(parse_time(t)))
+    rows = _noaa_series(st["id"], _block(parse_time(t)), st.get("table", False))
     return rows[0][2] if rows else None
 
 
