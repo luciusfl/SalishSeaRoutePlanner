@@ -41,7 +41,8 @@ from datetime import date
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, record_path, records_from, utf8_console, write_atomic
+from .common import CACHE_DIR, distance_m, record_path, records_from, utf8_console, write_atomic
+from .units import metres_from_feet, nm_from_metres
 
 PAGE = Path(__file__).with_name("lineeditor.html")
 MAX_PX, MIN_M_PX, TILE_PX, MARGIN_M = 6_000_000, 2.5, 2000, 300
@@ -173,7 +174,7 @@ def check(boat: boat_mod.Boat, drawn: dict[str, list], depths: dict[str, float] 
         for keep_ft in tries:
             legs, grid, where = [], [], {}
             for k, (a, b) in enumerate(zip(line, line[1:])):
-                r = depth.check_at(*a, *b, keep_ft / FT_PER_M, buf)
+                r = depth.check_at(*a, *b, metres_from_feet(keep_ft), buf)
                 legs.append((k + 1, r.status, "; ".join(r.reasons)))
                 where[k + 1] = (list(r.grid_min_at) if r.grid_min_at and r.status != "PASS"
                                 else [round((a[0] + b[0]) / 2, 5), round((a[1] + b[1]) / 2, 5)])
@@ -186,7 +187,7 @@ def check(boat: boat_mod.Boat, drawn: dict[str, list], depths: dict[str, float] 
         res[name] = {"ok": ok and not bad, "legs": legs, "route": route, "keep_ft": keep_ft, "buffer_m": buf,
                      "depth_set": not shallow and keep_ft != float(rec.get("line_depth_ft") or 20),
                      "least_grid_ft": min(grid) if grid else None, "where": where,
-                     "nm": round(sum(distance_m(*a, *b) for a, b in zip(line, line[1:])) / M_PER_NM, 2)}
+                     "nm": round(nm_from_metres(sum(distance_m(*a, *b) for a, b in zip(line, line[1:]))), 2)}
         log(f"{name}: {len(line)} points, {res[name]['nm']} nm: "
             + ("OK, " + route if res[name]["ok"] else
                "; ".join(f"leg {k} {s}: {w[:120]}" for k, s, w in bad) if bad else route))

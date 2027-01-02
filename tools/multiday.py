@@ -24,7 +24,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .common import LOCAL_TZ, M_PER_NM, distance_m
+from .common import LOCAL_TZ, distance_m
+from .units import nm_from_metres
 from .map import PRINT_PAGE
 from .sun import sun_times
 
@@ -100,7 +101,7 @@ def night(j: dict, until: datetime | None = None) -> dict | None:
     if berth:
         return {"text": f"{berth} (marina)", "wind": None, "tide": _tide(_low({**marina, "arrive": j["arrive"]}, j, until))}
     near = [a for a in anch.get("offered", [])
-            if distance_m(a["lat"], a["lon"], end["lat"], end["lon"]) / M_PER_NM <= NEAR_NM]
+            if nm_from_metres(distance_m(a["lat"], a["lon"], end["lat"], end["lon"])) <= NEAR_NM]
     if not near:
         return None
     a = min(near, key=lambda x: distance_m(x["lat"], x["lon"], end["lat"], end["lon"]))

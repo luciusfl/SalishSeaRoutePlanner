@@ -22,8 +22,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
-                     http_json, every_page, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
+from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, cached_json, distance_m, http_bytes,
+                     http_json, every_page, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, off_line_m)
+from .units import feet_from_metres, metres_from_feet, nm_from_metres
 from . import common, retry, safewater
 from .services import NOAA_CHARTS
 from .tides import datums
@@ -157,7 +158,7 @@ def _query(svc: str, layer: int, line: dict, buffer_m: float = 0, geometry: bool
 
 
 def _ft(m) -> str:
-    return f"{m * FT_PER_M:.0f} ft" if m is not None else "?"
+    return f"{feet_from_metres(m):.0f} ft" if m is not None else "?"
 
 
 def _query_all(line: dict, buffer_m: float, skip: tuple[str, ...] = ()) -> dict[tuple[str, str], list]:
@@ -528,7 +529,7 @@ _ungraded: tuple | None = None                       # (cells, west edge, north 
 def survey_error_ft(catzoc: int, depth_ft: float) -> float:
     """How far a charted depth may be off (S-57's zones of confidence, 95 %): C 2 m + 5 % of the depth. D is
     "worse than C" and U not assessed, without a figure: taken as twice C, as is water without a grade (0)."""
-    e = 2 * FT_PER_M + 0.05 * depth_ft
+    e = feet_from_metres(2) + 0.05 * depth_ft
     return e if catzoc == 4 else 2 * e
 
 
@@ -983,7 +984,7 @@ def chart_check(lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M
                 continue                       # outside the US list's box: ENC Direct answered above
             q[k] = [{**f["attributes"], "_frac": _frac_along(f, lat1, lon1, lat2, lon2)}
                     for f in _near(feats, lat1, lon1, lat2, lon2, 30, raw=True)]
-    r = LegCheck(buffer_m=buffer_m, need_ft=round(min_m * FT_PER_M, 1))
+    r = LegCheck(buffer_m=buffer_m, need_ft=round(feet_from_metres(min_m), 1))
     undecided, any_depth = [], False
     decision = next((s for s in SCALES if _covers(q.get((s, "coverage"), []), pts)), None)
     r.decision_chart = (decision or "none").removeprefix("enc_")
@@ -1020,20 +1021,20 @@ def chart_check(lat1, lon1, lat2, lon2, min_m: float, buffer_m: float = BUFFER_M
             for a in q.get((svc, key), []):
                 clr = charted_clearance(key, a)
                 r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
-                                     "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
+                                     "category": a.get("CATBRG"), "clearance_ft": round(feet_from_metres(clr), 1) if clr else None,
                                      "datum_code": a.get("VERDAT"), "chart": scale, "frac": a.get("_frac")})
     for key in CLEARANCES:                     # the Canadian charts' (above HHWLT)
         for a in q.get(("chs", key), []):
             clr = charted_clearance(key, a)
             r.clearances.append({"type": "cable" if key == "cable" else "bridge", "name": a.get("OBJNAM"),
-                                 "category": a.get("CATBRG"), "clearance_ft": round(clr * FT_PER_M, 1) if clr else None,
+                                 "category": a.get("CATBRG"), "clearance_ft": round(feet_from_metres(clr), 1) if clr else None,
                                  "clearance_m": clr, "datum_code": a.get("VERDAT"), "chart": "CHS", "frac": a.get("_frac")})
     if not any_depth and r.status != "FAIL":
         r.status = "NO CHART DATA"
         r.reasons.append("no NOAA depth areas (outside US charts? use CHS charts)")
     elif undecided and r.status != "FAIL":
         r.status = "UNDECIDED"
-        r.reasons.append(f"depth band spans {min_m * FT_PER_M:.0f} ft: " + ", ".join(sorted(set(undecided))))
+        r.reasons.append(f"depth band spans {feet_from_metres(min_m):.0f} ft: " + ", ".join(sorted(set(undecided))))
     return r
 
 
@@ -1310,7 +1311,7 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = 
         for p, e in zip(pts, elev):
             if e is None:
                 continue
-            depth_ft = -e * FT_PER_M - navd_above_mllw
+            depth_ft = feet_from_metres(-e) - navd_above_mllw
             if best is None or depth_ft < best[0]:
                 best = (depth_ft, p, name)
     r.grid_source = " + ".join(n for n, _ in series) + f"; NAVD88→MLLW {navd_above_mllw} ft from {off['station']}"
@@ -1318,7 +1319,7 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = 
         r.reasons.append("no grid data along leg")
         return
     r.grid_min_ft_mllw, r.grid_min_at = round(best[0], 1), best[1]
-    need = min_m * FT_PER_M
+    need = feet_from_metres(min_m)
     if r.status == "UNDECIDED":
         if best[0] < need:
             r.status = "FAIL"
@@ -1333,9 +1334,9 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = 
 def check_leg(lat1, lon1, lat2, lon2, boat, grid: str = "ncei") -> LegCheck:
     """A course line for the boat: her minimum depth (draft + depth margin, e.g. 17 ft = 5.182 m), BUFFER_M from
     dangers; in a pass's channel the pass depth (draft + pass margin, 12 ft) where that is less, PASS_BUFFER_M."""
-    min_m, buffer_m = boat.min_depth_ft / FT_PER_M, BUFFER_M
+    min_m, buffer_m = metres_from_feet(boat.min_depth_ft), BUFFER_M
     if in_pass_channel(lat1, lon1, lat2, lon2):
-        min_m, buffer_m = min(min_m, boat.pass_depth_ft / FT_PER_M), PASS_BUFFER_M
+        min_m, buffer_m = min(min_m, metres_from_feet(boat.pass_depth_ft)), PASS_BUFFER_M
     return check_at(lat1, lon1, lat2, lon2, min_m, buffer_m, grid)
 
 
@@ -1389,7 +1390,7 @@ def canada_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, buffer_m: fl
     r.shallowest_chart_m = c["min_m"]
     if c["nonna_min_m"] is not None:
         r.grid_source = "NONNA"
-        r.grid_min_ft_mllw = round(c["nonna_min_m"] * FT_PER_M, 1)   # chart datum, below MLLW
+        r.grid_min_ft_mllw = round(feet_from_metres(c["nonna_min_m"]), 1)   # chart datum, below MLLW
     if c["status"] == "FAIL":
         r.land = any("land" in x for x in c["reasons"])
 
@@ -1416,7 +1417,7 @@ def bridges_overview() -> list[dict]:
             g["lons"].append(lon)
             g["scales"].add(svc.removeprefix("enc_"))
             if clr:
-                g["clearances_ft"].add(round(clr * FT_PER_M, 1))
+                g["clearances_ft"].add(round(feet_from_metres(clr), 1))
     out = []
     for g in groups.values():
         lat, lon = sum(g["lats"]) / len(g["lats"]), sum(g["lons"]) / len(g["lons"])
@@ -1464,7 +1465,7 @@ def main() -> None:
     boat_mod.add_argument(ap)
     a = ap.parse_args()
     boat = boat_mod.chosen(a.boat)
-    min_m = boat.min_depth_ft / FT_PER_M
+    min_m = metres_from_feet(boat.min_depth_ft)
     if a.bridges:
         print_bridges(boat.air_draft_ft)
         return
@@ -1477,7 +1478,7 @@ def main() -> None:
         r = undecided_in_canada(r, a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.buffer)
     elif r.status == "NO CHART DATA":
         canada_check(r, a.lat1, a.lon1, a.lat2, a.lon2, min_m, a.buffer)
-    nm = distance_m(a.lat1, a.lon1, a.lat2, a.lon2) / M_PER_NM
+    nm = nm_from_metres(distance_m(a.lat1, a.lon1, a.lat2, a.lon2))
     print(f"Leg {nm:.2f} nm: {r.status}  (depth decision from {r.decision_chart} chart)")
     for why in r.reasons:
         print(f"  - {why}")

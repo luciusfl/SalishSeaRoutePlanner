@@ -33,7 +33,8 @@ import urllib.parse
 from datetime import date, datetime
 from pathlib import Path
 
-from .common import CACHE_DIR, FT_PER_M, M_PER_NM, distance_m, is_fresh, position_link, record_fetch, utf8_console
+from .common import CACHE_DIR, distance_m, is_fresh, position_link, record_fetch, utf8_console
+from .units import feet_as_published, metres_from_nm, nm_from_metres
 from .services import OVERPASS
 
 DATA = CACHE_DIR / "marinas.json"
@@ -148,10 +149,10 @@ def pilot_facts(text: str) -> dict:
         before = re.split(r"[.,;]", text[max(0, m.start() - 30):m.start()])[-1]
         if NO_DEPTH.search(before) or NO_DEPTH.search(m.group(4)):
             continue
-        v = shallowest(m.group(1), m.group(2)) * (FT_PER_M if m.group(3) == "m" else 1)
+        v = feet_as_published(shallowest(m.group(1), m.group(2)), m.group(3))
         depths.append({"ft": round(v, 1), "where": m.group(5)})
     for m in PILOT_DEPTH.finditer(text):
-        v = shallowest(m.group(1), m.group(2)) * (FT_PER_M if m.group(3) == "m" else 1)
+        v = feet_as_published(shallowest(m.group(1), m.group(2)), m.group(3))
         if not any(abs(d["ft"] - v) < 0.05 for d in depths):
             depths.append({"ft": round(v, 1), "where": "depth"})
     if depths:
@@ -350,7 +351,7 @@ def site_facts(pages: list[dict], name: str = "", own: bool = False) -> dict:
     depths = []
     for url, line, m in _lines_with(pages, SITE_DEPTH):
         lo, hi, u = m.group(2, 3, 4) if m.group(3) else m.group(5, 6, 7)
-        ft = shallowest(lo, hi) * (FT_PER_M if u.lower().startswith("m") else 1)
+        ft = feet_as_published(shallowest(lo, hi), u)
         if 2 <= ft <= 60:
             kind = "max_draft" if re.search(r"draft", m.group(0), re.I) else "depth"
             depths.append((ft, kind))
@@ -484,7 +485,7 @@ def can_enter(r: dict, draft_ft: float, margin_ft: float, tide_ft: float | None 
 
 def nearest(lat: float, lon: float, max_nm: float = 3.0, n: int = 1) -> list[tuple[float, dict]]:
     """The n records nearest a point within max_nm (straight line): [(nm, record)]."""
-    rs = [(distance_m(lat, lon, r["lat"], r["lon"]) / M_PER_NM, r) for r in load()["marinas"]]
+    rs = [(nm_from_metres(distance_m(lat, lon, r["lat"], r["lon"])), r) for r in load()["marinas"]]
     return sorted([x for x in rs if x[0] <= max_nm], key=lambda x: x[0])[:n]
 
 
@@ -563,7 +564,7 @@ def along_route(start: tuple[float, float], end: tuple[float, float], track: lis
            "need_ft": draft_ft + margin_ft}
     used = set()
     for role, (la, lo) in (("departure", start), ("destination", end)):
-        near = sorted((distance_m(la, lo, r["lat"], r["lon"]) / M_PER_NM, i) for i, r in enumerate(rs))
+        near = sorted((nm_from_metres(distance_m(la, lo, r["lat"], r["lon"])), i) for i, r in enumerate(rs))
         for nm, i in near:
             if nm > end_nm:
                 break
@@ -582,9 +583,9 @@ def along_route(start: tuple[float, float], end: tuple[float, float], track: lis
             continue
         if CLUB.search(r["name"]):                      # members and reciprocal clubs only
             continue
-        if min(distance_m(r["lat"], r["lon"], p[0], p[1]) for p in pts[::5] + pts[-1:]) > (along_nm + 0.3) * M_PER_NM:
+        if min(distance_m(r["lat"], r["lon"], p[0], p[1]) for p in pts[::5] + pts[-1:]) > metres_from_nm(along_nm + 0.3):
             continue
-        hit = water.to_track(r["lat"], r["lon"], pts, along_nm * M_PER_NM)
+        hit = water.to_track(r["lat"], r["lon"], pts, metres_from_nm(along_nm))
         if hit is None:
             continue
         row = _row(r, "along", fuel_type, draft_ft, margin_ft)
@@ -594,7 +595,7 @@ def along_route(start: tuple[float, float], end: tuple[float, float], track: lis
             out["skipped"].append({**row, "why": row["depth_text"]})
             continue
         t = track[hit[1]][2]
-        out["along"].append({**row, "off_nm": round(hit[0] / M_PER_NM, 1), "i": hit[1],
+        out["along"].append({**row, "off_nm": round(nm_from_metres(hit[0]), 1), "i": hit[1],
                              "abeam": t.isoformat() if hasattr(t, "isoformat") else t})
     out["along"].sort(key=lambda x: x["i"])
     d = out["destination"]
@@ -653,7 +654,7 @@ def _osm_facts(c: dict) -> dict:
         f["pumpout"] = True
     if t.get("maxdraft"):
         try:
-            f["max_draft_ft"] = float(re.sub(r"[^\d.]", "", t["maxdraft"])) * (1 if "ft" in t["maxdraft"] or "'" in t["maxdraft"] else FT_PER_M)
+            f["max_draft_ft"] = feet_as_published(float(re.sub(r"[^\d.]", "", t["maxdraft"])), "ft" if "ft" in t["maxdraft"] or "'" in t["maxdraft"] else "m")
         except ValueError:
             pass
     return f

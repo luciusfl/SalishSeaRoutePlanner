@@ -18,7 +18,8 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .common import utf8_console, clock, distance_m, parse_time, LOCAL_TZ, M_PER_NM
+from .common import utf8_console, clock, distance_m, parse_time, LOCAL_TZ
+from .units import metres_from_nm
 
 WINDOW_H = 10         # slack and max events are searched this far either side of the passing time
 
@@ -55,7 +56,7 @@ def narrow_passes() -> list[dict]:
             g = p.get("gate")
             if g and g["radius_nm"] <= NARROW_GATE_NM and g["station"] in sts:
                 s = sts[g["station"]]
-                out.append({"name": p["name"], "lat": s["lat"], "lon": s["lng"], "radius_m": g["radius_nm"] * M_PER_NM})
+                out.append({"name": p["name"], "lat": s["lat"], "lon": s["lng"], "radius_m": metres_from_nm(g["radius_nm"])})
             if p.get("areas"):
                 out.append({"name": p["name"], "areas": p["areas"]})
         _narrow = out
@@ -132,7 +133,7 @@ def narrow_stations() -> list[tuple[str, dict, float]]:
         for name, sid, r_nm in GATES:
             st = _station(sid) if r_nm <= NARROW_GATE_NM else None
             if st is not None:
-                out.append((name, st, r_nm * M_PER_NM))
+                out.append((name, st, metres_from_nm(r_nm)))
         _narrow_st = out
     return _narrow_st
 
@@ -163,10 +164,10 @@ def along_route(steps: list[dict]) -> list[dict]:
             continue
         i = min(range(len(steps)), key=lambda k: distance_m(st["lat"], st["lng"], steps[k]["lat"], steps[k]["lon"]))
         s = steps[i]
-        if distance_m(st["lat"], st["lng"], s["lat"], s["lon"]) > r_nm * M_PER_NM:
+        if distance_m(st["lat"], st["lng"], s["lat"], s["lon"]) > metres_from_nm(r_nm):
             continue
         # by water: a track on the far side of a point or island has not passed through the gate
-        if water.distance(st["lat"], st["lng"], s["lat"], s["lon"], r_nm * M_PER_NM * 1.5) is None:
+        if water.distance(st["lat"], st["lng"], s["lat"], s["lon"], metres_from_nm(r_nm) * 1.5) is None:
             continue
         t = parse_time(s["t"])
         series = currents.station_series(st, t - timedelta(hours=WINDOW_H), t + timedelta(hours=WINDOW_H))

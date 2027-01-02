@@ -9,6 +9,7 @@ import pytest
 
 from tools import anchorages, chs, common, depth, encupdates
 from tools import pathfinder as pf
+from tools.units import metres_from_feet
 
 quiet = lambda m: None
 
@@ -187,9 +188,9 @@ def test_the_boats_pass_depth_holds_in_the_channel_only(channel, monkeypatch):
     monkeypatch.setattr(pf, "window_depths", lambda g, log: {k: (np.full(v.shape, 400, dtype=np.int16) if k == "band" else np.full(v.shape, pf.NO_LIMIT, dtype=np.int16) if k == "haz" else v)
                                                              for k, v in channel.look().items()})
     in_pass = channel.look()["channel"]
-    cls, _ = pf.window(channel.grid, 17 / common.FT_PER_M, 12 / common.FT_PER_M, quiet)
+    cls, _ = pf.window(channel.grid, metres_from_feet(17), metres_from_feet(12), quiet)
     assert (cls[in_pass] == pf.OPEN).all() and (cls[~in_pass] == pf.SHOAL).all()
-    cls, _ = pf.window(channel.grid, 12 / common.FT_PER_M, 17 / common.FT_PER_M, quiet)        # never stricter than open water
+    cls, _ = pf.window(channel.grid, metres_from_feet(12), metres_from_feet(17), quiet)        # never stricter than open water
     assert (cls == pf.OPEN).all()
 
 

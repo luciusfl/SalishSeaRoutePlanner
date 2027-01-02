@@ -35,6 +35,7 @@ from pathlib import Path
 from . import boat as boat_mod
 from . import common
 from .common import CACHE_DIR, LOCAL_TZ, UTC
+from .units import metres_from_feet
 from .settings import Settings
 
 TIMES = CACHE_DIR / "check_times.json"     # computer -> check -> its last KEEP times (s), local only
@@ -487,7 +488,7 @@ def grid_gap():
         n = len(depth.points_along(*leg, depth.GRID_STEP_M))
         with _put(depth, _ncei_guarded=lambda pts: [-50.0] * (n // 2) + [ncei] + [-50.0] * (n - n // 2 - 1),
                   bluetopo_elevations=lambda pts: [bt] * len(pts), _bt_gaps_ok=True):
-            depth.grid_check(r, *leg, her().boat.min_depth_ft / common.FT_PER_M)
+            depth.grid_check(r, *leg, metres_from_feet(her().boat.min_depth_ft))
         return r.status
     out = [f"{what}: {got}, not {want}" for what, a, b, want in (
         ("no gap", -50.0, None, "PASS"), ("a gap neither source fills", None, None, "UNDECIDED"),
@@ -513,7 +514,7 @@ def minimum_depth():
     # cells (band: an area's shallow edge, shoal: its deep edge): 18-30 ft, 0-18 ft, 5.3-9.1 m, and a sounding of 18 ft (5.4 m) and of 5.3 m in deep water
     water = {"base": np.full(5, pathfinder.WATER), "band": np.array([540, 0, 530, 3000, 3000]),
              "shoal": np.array([910, 540, 910, 9000, 9000]), "haz": np.array([3000, 3000, 3000, 540, 530])}
-    cls, haz = pathfinder.classify(water, 18 / 3.28084)
+    cls, haz = pathfinder.classify(water, metres_from_feet(18))
     want = [pathfinder.OPEN, pathfinder.SHOAL, pathfinder.BAND, pathfinder.OPEN, pathfinder.OPEN]
     if list(cls) != want or list(haz) != [False, False, False, False, True]:
         return f"cells {list(cls)} (want {want}), hazards {list(haz)}"

@@ -7,6 +7,7 @@ import pytest
 
 from tools import chs, depth, safewater as sw
 from tools import pathfinder as pf
+from tools.units import metres_from_feet
 
 MIN_M = 5.1                                      # 17 ft as a chart writes it
 DEPTHS = [None, -2.0, 0.0, 1.8, 3.6, 5.0, 5.1, 5.2, 9.1, 20.0, 400.0]
@@ -92,7 +93,7 @@ def put(monkeypatch, country, areas, dangers):
         monkeypatch.setattr(depth, "_query_all", lambda *a, **k: {
             key: v if key[1] == "coverage" else depth._near([depth._prep(f) for f in v], *leg, 100 if key[1] in depth.HAZARD_LAYERS else 0)
             for key, v in layers.items()})
-        status = depth.chart_check(*leg, 17 / depth.FT_PER_M).status
+        status = depth.chart_check(*leg, metres_from_feet(17)).status
     else:
         text = lambda v: "" if v is None else str(v)
         def obj(kind, g, n=itertools.count(), **attrs):

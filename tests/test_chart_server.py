@@ -8,6 +8,7 @@ import pytest
 
 from tools import chs, common, depth, encupdates
 from tools.services import NOAA_CHARTS
+from tools.units import metres_from_feet
 
 pytestmark = pytest.mark.filterwarnings("ignore:Use `@` matmul")
 
@@ -371,7 +372,7 @@ def settled(monkeypatch, ncei, bluetopo, station="Test", source="ncei"):
     monkeypatch.setattr(depth, "bluetopo_elevations", grid(bluetopo))
     monkeypatch.setattr(depth, "_bt_gaps_ok", True)
     r = depth.LegCheck(status="UNDECIDED")
-    depth.grid_check(r, *LEG, 17 / depth.FT_PER_M, source)
+    depth.grid_check(r, *LEG, metres_from_feet(17), source)
     return r
 
 

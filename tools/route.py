@@ -61,8 +61,9 @@ from . import progress
 from . import tides as tide_mod
 from . import water
 from . import wind as wind_mod
-from .common import (FT_PER_M, clock, clock_span, set_trip, LOCAL_TZ, M_PER_NM, angle_diff, bearing_deg, destination, distance_m,
+from .common import (clock, clock_span, set_trip, LOCAL_TZ, angle_diff, bearing_deg, destination, distance_m,
                      local_str, now_utc, position_link, parse_time, points_along, utf8_console, M_PER_DEG_LAT)
+from .units import feet_as_published, metres_from_nm, ms_from_knots, nm_from_metres
 from . import boat as boat_mod
 from . import common
 from . import settings
@@ -198,8 +199,8 @@ def sailing_wave_speed_loss(wind_speed_kt: float, twa_deg: float, k: float = 0.3
     """Fractional sailing speed loss due to waves (the user's rule, 2026-12-18), 0 to cap. Assumes a fixed
     fetch of 5 nm, waves running with the wind, the loss setting in smoothly above 5 kn of wind; TWA 0 is
     straight into the waves, 180 following waves; at most 35 %."""
-    U = max(0.0, wind_speed_kt) * 0.514444            # the full wind speed makes the waves, m/s
-    F = 5.0 * 1.852                                    # fixed fetch: 5 nm, in km
+    U = ms_from_knots(max(0.0, wind_speed_kt))         # the full wind speed makes the waves, m/s
+    F = metres_from_nm(5.0) / 1000                     # fixed fetch: 5 nm, in km
     Ua = 0.71 * U ** 1.23                              # fetch-limited wave estimate
     Hs = 0.01616 * Ua * math.sqrt(F)
     activation = 1.0 - math.exp(-(max(0.0, wind_speed_kt - 5.0) / 5.0) ** 2)
@@ -256,14 +257,14 @@ def sail(cfg: Settings, polar, tws: float, twd: float, course: float):
 def build_legs(wps: list[Waypoint]) -> list[Leg]:
     legs = []
     for a, b in zip(wps, wps[1:]):
-        d = distance_m(a.lat, a.lon, b.lat, b.lon) / M_PER_NM
+        d = nm_from_metres(distance_m(a.lat, a.lon, b.lat, b.lon))
         leg = Leg(a, b, bearing_deg(a.lat, a.lon, b.lat, b.lon), d)
         leg.narrow = next((p["name"] for p in pass_records() if p.get("line") and _on_line(a.lat, a.lon, p)
                            and _on_line(b.lat, b.lon, p)), "")
-        pts = points_along(a.lat, a.lon, b.lat, b.lon, STEP_NM * M_PER_NM)
+        pts = points_along(a.lat, a.lon, b.lat, b.lon, metres_from_nm(STEP_NM))
         for (la0, lo0), (la1, lo1) in zip(pts, pts[1:]):
             leg.steps.append(Step((la0 + la1) / 2, (lo0 + lo1) / 2, None,
-                                  distance_m(la0, lo0, la1, lo1) / M_PER_NM))
+                                  nm_from_metres(distance_m(la0, lo0, la1, lo1))))
         for s in leg.steps:
             s.in_pass = leg.narrow or narrow_pass_at(s.lat, s.lon)
             s.no_room = _step_key(s) in NO_ROOM
@@ -493,7 +494,7 @@ def _zig_path(p0, run_nm: float, hf, hs, of, os_, ef: float, es: float, p1) -> t
     assert abs(sum(d for _, d in seq[::2]) - bf) < 1e-6 and abs(sum(d for _, d in seq[1::2]) - bs) < 1e-6
     pts, (la, lo) = [list(p0)], p0
     for h, d in seq:
-        la, lo = destination(la, lo, h, d * M_PER_NM)
+        la, lo = destination(la, lo, h, metres_from_nm(d))
         pts.append([la, lo])
     pts[-1] = list(p1)          # rounding of the path ends exactly at the end of the piece
     return pts, len(seq) - 1
@@ -532,8 +533,8 @@ def zigzag(boat: boat_mod.Boat, leg: Leg, grid: str | None) -> None:
             ps, pe = start + (end - start) * k / n, start + (end - start) * (k + 1) / n
             own = [s for s in steps if ps - 1e-6 <= mid[id(s)] <= pe + 1e-6]
             h1, h2, o1, o2 = (own and _headings(own, leg.course)) or hd_all
-            p0 = destination(leg.a.lat, leg.a.lon, leg.course, ps * M_PER_NM)
-            p1 = destination(leg.a.lat, leg.a.lon, leg.course, pe * M_PER_NM) if pe < leg.dist_nm - 1e-6 \
+            p0 = destination(leg.a.lat, leg.a.lon, leg.course, metres_from_nm(ps))
+            p1 = destination(leg.a.lat, leg.a.lon, leg.course, metres_from_nm(pe)) if pe < leg.dist_nm - 1e-6 \
                 else (leg.b.lat, leg.b.lon)
             tries = [t for e1, e2 in _lanes() for t in ((h1, h2, o1, o2, e1, e2), (h2, h1, o2, o1, e2, e1))]
             first = z = None
@@ -729,7 +730,7 @@ def bridge_records() -> list[dict]:
 
 def as_ft(figure: dict) -> float:
     """A published height {"value", "unit": "ft" or "m"} in feet."""
-    return figure["value"] * (FT_PER_M if figure["unit"] == "m" else 1.0)
+    return feet_as_published(figure["value"], figure["unit"])
 
 
 def published(figure: dict | None) -> str:
@@ -1125,7 +1126,7 @@ def current_sides(boat: boat_mod.Boat, legs, grid: str | None) -> list[dict]:
                 t = s.t + timedelta(hours=s.dt_h / 2)
                 for side, turn in (("left", -90), ("right", 90)):
                     for d in (SIDE_NM, SIDE_NM / 2):
-                        p = destination(s.lat, s.lon, (leg.course + turn) % 360, d * M_PER_NM)
+                        p = destination(s.lat, s.lon, (leg.course + turn) % 360, metres_from_nm(d))
                         ok = (depth_mod.check_leg(s.lat, s.lon, *p, boat, grid).status == "PASS" if grid
                               else water.is_land(*p) is False)
                         if ok:
@@ -2902,7 +2903,7 @@ def pass_options(cfg: Settings, wps, legs, depart, anchor=None) -> list[str]:
                        f"still with too little water" + (f" (tide {x['at']:+.1f} ft)." if x["at"] is not None else "."))
         # 3. anchor near it and go through the next morning
         near = [y for y in ((anchor or {}).get("offered") or []) if y["rating"] in ("great", "good")
-                and distance_m(y["lat"], y["lon"], c["lat"], c["lon"]) <= OPTION_ANCHOR_NM * M_PER_NM
+                and distance_m(y["lat"], y["lon"], c["lat"], c["lon"]) <= metres_from_nm(OPTION_ANCHOR_NM)
                 and _when(y.get("abeam")) is not None and _when(y["abeam"]) <= c["t1"]]
         if near:
             y = min(near, key=lambda y: ({"great": 0, "good": 1}[y["rating"]],
@@ -2919,7 +2920,7 @@ def pass_options(cfg: Settings, wps, legs, depart, anchor=None) -> list[str]:
                     go = t
                     break
                 t += timedelta(minutes=10)
-            nm = distance_m(y["lat"], y["lon"], c["lat"], c["lon"]) / M_PER_NM
+            nm = nm_from_metres(distance_m(y["lat"], y["lon"], c["lat"], c["lon"]))
             if go:
                 out.append(f"Or anchor overnight at [{y['name']}]({y['link']}) ({y['rating']}, {nm:.1f} nm from {name}) "
                            f"and go through it from {go.astimezone(LOCAL_TZ):%a} {clock(go, zone=True).split()[-2]} "

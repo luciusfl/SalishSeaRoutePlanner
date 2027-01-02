@@ -57,6 +57,7 @@ One file per design topic, in design/tests/. Before changing a tool, read the re
 - test_departure.py: what rules a departure out, every limit of wind, gusts, slack and dark, safety before speed; which sunset an arrival missed.
 - test_swinomish_and_deception.py: the two passes the user asked special care for, against NOAA's charts, tables and the Coast Pilot: every bridge and cable over them, the channel's 8.5 ft and the tide it needs, for other drafts and masts too, Deception Pass's slacks, flood and ebb, the pilots' cautions, and the pass south of Pass Island.
 - test_proposals.py: the departure proposed and the window under the plan on a made-up passage: the fastest of equally safe ones, what is impossible passed over, days too short, timed to a pass's slack, the finished plan against its proposal.
+- test_units.py: every conversion of units by its definition, there and back, and that no tool writes one out itself.
 - test_shared_rules.py: rules written once and used in several places: an answer fetched page by page to its end (`common.every_page`), the box the hazards are asked for (`pathfinder._hazard_box`), the parts of a notice's area, and the station that publishes the heights needed (`tides._publishes`).
 - test_pass_options.py: the ways through a shallow pass reached too late: earlier, motoring, or a night at anchor near it.
 - test_gates.py: which tidal gates a track goes through, the slacks and the maximum round the passing, a station without predictions, critical passes, when each of the pilots' cautions applies.

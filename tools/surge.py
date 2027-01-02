@@ -34,7 +34,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from . import common, currents
-from .common import FT_PER_M, UTC, distance_m, http_bytes, http_json, now_utc, prediction_json, write_atomic
+from .common import UTC, distance_m, http_bytes, http_json, now_utc, prediction_json, write_atomic
+from .units import feet_from_metres
 
 FILE = common.CACHE_DIR / "surge.json"
 # NOAA's gauges whose level SSCOFS gives too, tried in design/tests/TidesAndCurrents.md
@@ -124,7 +125,7 @@ def _model(run: datetime) -> dict[str, dict[datetime, float]]:
         dist, i = min((distance_m(la, lo, float(y), float(x) - 360 if x > 180 else float(x)), i)
                       for i, (x, y) in enumerate(zip(d["lon"], d["lat"])))
         if dist <= MAX_POINT_M:
-            out[g] = {t: float(z) * FT_PER_M for t, z in zip(times, d["zeta"][:, i])}
+            out[g] = {t: feet_from_metres(float(z)) for t, z in zip(times, d["zeta"][:, i])}
     return out
 
 

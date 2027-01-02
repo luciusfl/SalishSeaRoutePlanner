@@ -69,8 +69,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import (SERVER_DOWN, CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, every_page, http_json, local_str,
+from .common import (SERVER_DOWN, CACHE_DIR, LOCAL_TZ, destination, distance_m, every_page, http_json, local_str,
                      position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
+from .units import feet_from_metres, metres_from_nm, nm_from_metres
 from .services import NOAA_CHARTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -574,7 +575,7 @@ def _chs_fetch_nm(lat: float, lon: float) -> list[float] | None:
     stops a ray: "no Canadian chart" is US water near the border, or inland."""
     import numpy as np
     from . import chs
-    step_nm = 25 / M_PER_NM
+    step_nm = nm_from_metres(25)
     t = np.arange(1, int(FETCH_MAX_NM / step_nm) + 1) * step_nm
     th = np.radians(np.arange(FETCH_DIRS) * 360 / FETCH_DIRS)
     c = math.cos(math.radians(lat))
@@ -632,7 +633,7 @@ def land_raster(south: float, west: float, north: float, east: float,
     from PIL import Image, ImageDraw
     from . import chs
     c = math.cos(math.radians((south + north) / 2))
-    dlat = cell_m / (M_PER_NM * 60)
+    dlat = nm_from_metres(cell_m) / 60
     dlon = dlat / c
     nr, nc = int((north - south) / dlat) + 1, int((east - west) / dlon) + 1
     env = {"xmin": west, "ymin": south, "xmax": east, "ymax": north, "spatialReference": {"wkid": 4326}}
@@ -680,7 +681,7 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
     anchorage and the track within max_nm (shared by all anchorages of a route), else one is
     fetched around the anchorage."""
     import heapq
-    near = [(i, p) for i, p in enumerate(track) if distance_m(lat, lon, p[0], p[1]) / M_PER_NM <= max_nm]
+    near = [(i, p) for i, p in enumerate(track) if nm_from_metres(distance_m(lat, lon, p[0], p[1])) <= max_nm]
     if not near:
         return None
     mask, to_cell, nr, nc = land if land is not None else _land_mask(lat, lon, max_nm + 0.3)
@@ -697,7 +698,7 @@ def water_distance(lat: float, lon: float, track: list[tuple[float, float, datet
         if not cand:
             return None
         _, r0, c0 = min(cand)
-    step = WATER_CELL_M / M_PER_NM
+    step = nm_from_metres(WATER_CELL_M)
     limit = max_nm / step
     sq_r2 = (SQUEEZE_NM / step) ** 2
     # A* on flat cell numbers (row * nc + col) and a bytes mask (numpy element access in this loop
@@ -788,7 +789,7 @@ def lattice_distances(points: list, cand: list[dict], radius_nm: float) -> dict:
     if not water.any():
         return {}
     closures = pass_closures(points, (~water, grid.cell, grid.nrow, grid.ncol), cell_m=sm.CELL_M)
-    reach_m = radius_nm * M_PER_NM
+    reach_m = metres_from_nm(radius_nm)
     k = math.ceil(reach_m / sm.CELL_M) + 2
     out = {}
 
@@ -829,7 +830,7 @@ def lattice_distances(points: list, cand: list[dict], radius_nm: float) -> dict:
                 best = (m, i)
         if best is None or best[0] > reach_m:
             return r["id"], None
-        return r["id"], (round(best[0] / M_PER_NM, 1), best[1])
+        return r["id"], (round(nm_from_metres(best[0]), 1), best[1])
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         for rid, v in ex.map(one, cand):
@@ -944,7 +945,7 @@ def build() -> dict:
             inside = sorted(set(inside) | set(chs.named_waters_at(r["lat"], r["lon"])))
             cd = chs.chart_depth_m(r["lat"], r["lon"])
             vals = [v for v in (cd["area"], cd["sounding"]) if v is not None]
-            chk["chart_depth_ft"] = round(min(vals) * FT_PER_M, 1) if vals else None
+            chk["chart_depth_ft"] = round(feet_from_metres(min(vals)), 1) if vals else None
             chk["chart"] = "CHS ENC: depth area (DRVAL1) and least sounding within 50 m, ft above chart datum"
             chk["on_land"] = cd["land"]
         chk["named_water"] = inside
@@ -953,7 +954,7 @@ def build() -> dict:
             if c.get("rings") and point_in_rings(r["lat"], r["lon"], c["rings"]):
                 near.append((0.0, c))
             elif "rings" not in c:
-                d = distance_m(r["lat"], r["lon"], c["lat"], c["lon"]) / M_PER_NM
+                d = nm_from_metres(distance_m(r["lat"], r["lon"], c["lat"], c["lon"]))
                 if d <= 0.5:
                     near.append((d, c))
         near.sort(key=lambda x: x[0])
@@ -962,7 +963,7 @@ def build() -> dict:
         if e is not None:
             try:
                 dat = datums(r["lat"], r["lon"], need=("NAVD88", "MLLW"))
-                chk["grid_depth_ft_mllw"] = round(-e * FT_PER_M - dat["NAVD88"], 1)
+                chk["grid_depth_ft_mllw"] = round(feet_from_metres(-e) - dat["NAVD88"], 1)
                 chk["grid"] = f"{grid_src}; NAVD88→MLLW {dat['NAVD88']} ft from {dat['station']}"
             except LookupError:
                 chk["grid_depth_ft_mllw"] = None
@@ -1080,7 +1081,7 @@ def build_buoys() -> dict:
             p["lat"], p["lon"] = min(p["buoys"], key=lambda x: distance_m(la, lo, *x))   # a buoy, not between two bays
         if p.get("anchorage_set_by_hand"):
             continue
-        near = [(min(distance_m(*b, r["lat"], r["lon"]) for b in p["buoys"]) / M_PER_NM, r) for r in recs
+        near = [(nm_from_metres(min(distance_m(*b, r["lat"], r["lon"]) for b in p["buoys"])), r) for r in recs
                 if r["kind"] in OFFERED] if p.get("buoys") else []
         near = [x for x in near if x[0] <= BUOY_LINK_NM]
         p["anchorage"] = min(near, key=lambda x: x[0])[1]["id"] if near else None
@@ -1323,13 +1324,13 @@ def along_route(boat: boat_mod.Boat, points: list[tuple[float, float, datetime]]
     # distance along the track back to the start from each point
     back = [0.0] * len(points)
     for i in range(1, len(points)):
-        back[i] = back[i - 1] + distance_m(*points[i - 1][:2], *points[i][:2]) / M_PER_NM
+        back[i] = back[i - 1] + nm_from_metres(distance_m(*points[i - 1][:2], *points[i][:2]))
     cand = []
     for r in records:
         if r.get("dries") and not include_shallow:
             continue
-        straight = min(distance_m(la, lo, r["lat"], r["lon"]) for la, lo, _ in points) / M_PER_NM
-        at_end = distance_m(*points[-1][:2], r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM
+        straight = nm_from_metres(min(distance_m(la, lo, r["lat"], r["lon"]) for la, lo, _ in points))
+        at_end = nm_from_metres(distance_m(*points[-1][:2], r["lat"], r["lon"])) <= AT_END_NM
         if straight <= radius_nm and not at_end:
             cand.append(r)
 
@@ -1426,7 +1427,7 @@ def at_destination(boat: boat_mod.Boat, lat: float, lon: float, arrive: datetime
     for the night from arrival like those along the route, best first: the night's stop of one day of
     a trip of several days (route.py --day, tools/multiday.py)."""
     records, park_of = _records()
-    here = [r for r in records if distance_m(lat, lon, r["lat"], r["lon"]) / M_PER_NM <= AT_END_NM]
+    here = [r for r in records if nm_from_metres(distance_m(lat, lon, r["lat"], r["lon"])) <= AT_END_NM]
     _fetch_wind(here)
     order = {"great": 0, "good": 1, "acceptable": 2, "unknown": 3, "not advised": 4, "unusable": 5}
     out = [_entry(r, 0.0, arrive, arrive, assess(boat, r, arrive, hours, park_of.get(r["id"])), park_of) for r in here]

@@ -2,6 +2,7 @@
 import pytest
 
 from tools import depth
+from tools.units import metres_from_feet
 
 LEG = (47.60, -122.45, 47.61, -122.45)          # US waters, south of the Canadian charts' region
 H, C = "enc_harbour", "enc_coastal"
@@ -15,7 +16,7 @@ def chart(monkeypatch, the_boat):
         monkeypatch.setattr(depth, "_in_salish_box", lambda *a: False)
         monkeypatch.setattr(depth, "_query_all", lambda *a, **k: answers)
         monkeypatch.setattr(depth, "_covers", lambda feats, pts: bool(feats))
-        return depth.chart_check(*LEG, the_boat.min_depth_ft / depth.FT_PER_M)
+        return depth.chart_check(*LEG, metres_from_feet(the_boat.min_depth_ft))
     return check
 
 
@@ -85,7 +86,7 @@ def grid(monkeypatch, the_boat):
         monkeypatch.setattr(depth, "bluetopo_elevations", series(bluetopo))
         monkeypatch.setattr(depth, "_bt_gaps_ok", True)
         r = depth.LegCheck(status=status)
-        depth.grid_check(r, *LEG, the_boat.min_depth_ft / depth.FT_PER_M)
+        depth.grid_check(r, *LEG, metres_from_feet(the_boat.min_depth_ft))
         return r.status
     return check
 

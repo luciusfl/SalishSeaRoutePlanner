@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from tools import crawler, marinas, route, water
-from tools.common import M_PER_NM, destination
+from tools.common import destination
+from tools.units import metres_from_nm
 
 NOON = datetime(2027, 6, 21, 19, tzinfo=timezone.utc)
 
@@ -18,6 +19,7 @@ NOON = datetime(2027, 6, 21, 19, tzinfo=timezone.utc)
     ("with wharfside depths from 1 to 5 m and a channel", 3.3, "depth"),       # Port Renfrew
     ("have depths of 4.6 to 8.2 m alongside", 15.1, "alongside"),               # Maple Bay
     ("depths 2–3 m alongside", 6.6, "alongside"),
+    ("DEPTHS OF 3 M", 9.8, "depth"),                                            # a capital M was read as feet
     ("between 7 and 11 feet in the entrance", 7.0, "in the entrance"),
     ("12 to 8 feet alongside", 8.0, "alongside"),
     ("20 feet at the fuel dock and 8 feet alongside", 8.0, "alongside"),
@@ -187,7 +189,7 @@ START, END = (47.60, -122.45), (47.80, -122.45)
 
 
 def at(name, point, bearing=90, nm=0.2, **k):
-    la, lo = destination(*point, bearing, nm * M_PER_NM)
+    la, lo = destination(*point, bearing, metres_from_nm(nm))
     return {"id": name.lower().replace(" ", "-"), "name": name, "lat": la, "lon": lo, "depth_entrance_ft": 20, **k}
 
 

@@ -8,6 +8,7 @@ import pytest
 
 from tools import common, currents, depth, gates, route, water
 from tools.common import distance_m
+from tools.units import nm_from_metres
 from tools.tides import Tide
 
 NOON = datetime(2027, 3, 2, 20, tzinfo=UTC)            # 12:00 PST
@@ -23,7 +24,7 @@ def legs_along(points, kn=6.0, start=NOON):
     """The track through these points as the plan has it: a step every 0.1 nm."""
     out, t = [], start
     for a, b in zip(points, points[1:]):
-        nm = distance_m(*a, *b) / common.M_PER_NM
+        nm = nm_from_metres(distance_m(*a, *b))
         n = max(1, round(nm / 0.1))
         steps = []
         for k in range(n):

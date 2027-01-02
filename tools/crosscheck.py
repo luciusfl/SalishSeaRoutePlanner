@@ -28,7 +28,7 @@ import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
-from .common import LOCAL_TZ, clock, clock_span, M_PER_NM, UTC, angle_diff, distance_m, forecast_bytes
+from .common import LOCAL_TZ, clock, clock_span, UTC, angle_diff, distance_m, forecast_bytes
 from .services import NWS_POINT as NWS
 
 NWS_POINT = "https://forecast.weather.gov/MapClick.php"

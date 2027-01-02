@@ -35,8 +35,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import wind as wind_mod
-from .common import (CACHE_DIR, bearing_deg, merc, unmerc, clock, set_trip, LOCAL_TZ, M_PER_NM, destination, distance_m, http_bytes, local_str, now_utc, position_link,
+from .common import (CACHE_DIR, bearing_deg, merc, unmerc, clock, set_trip, LOCAL_TZ, destination, distance_m, http_bytes, local_str, now_utc, position_link,
                      utf8_console, SERVER_DOWN)
+from .units import metres_from_nm
 from .services import NOAA_CHARTS, blank_image
 
 LEAFLET_VERSION = "1.9.4"
@@ -271,7 +272,7 @@ def map_winds(route: dict) -> list[dict]:
     winds, pts = [], []
     for row, s in enumerate(_every(track, WIND_SPACING_NM)):
         for side in (-90, 90):
-            pts.append((destination(s["lat"], s["lon"], (s["course"] + side) % 360, WIND_OFFSET_NM * M_PER_NM), s, row))
+            pts.append((destination(s["lat"], s["lon"], (s["course"] + side) % 360, metres_from_nm(WIND_OFFSET_NM)), s, row))
     wind_mod.fetch([wind_mod.grid(la, lo) for (la, lo), _, _ in pts])
     for (la, lo), s, row in pts:
         w = wind_mod.wind_at(*wind_mod.grid(la, lo), _t(s["t"]))
@@ -346,7 +347,7 @@ def map_data(route: dict) -> dict:
     for l in legs:
         a, b = l["from"], l["to"]
         crs, dist = bearing_deg(a["lat"], a["lon"], b["lat"], b["lon"]), l.get("dist_nm") or 0.0
-        at = lambda nm: ([b["lat"], b["lon"]] if nm >= dist - 1e-6 else list(destination(a["lat"], a["lon"], crs, nm * M_PER_NM)))
+        at = lambda nm: ([b["lat"], b["lon"]] if nm >= dist - 1e-6 else list(destination(a["lat"], a["lon"], crs, metres_from_nm(nm))))
         runs = []
         for z in l.get("zigzag", []):
             if z.get("clear") is False:
@@ -365,7 +366,7 @@ def map_data(route: dict) -> dict:
             track_pts.append(at(e))
             mid = at((s + e) / 2)
             # one label for stretches of the same kind close together (short reaches between gybes)
-            near = [z for z in zz_labels if z["text"] == what and distance_m(z["lat"], z["lon"], *mid) < ZZ_LABEL_GAP_NM * M_PER_NM]
+            near = [z for z in zz_labels if z["text"] == what and distance_m(z["lat"], z["lon"], *mid) < metres_from_nm(ZZ_LABEL_GAP_NM)]
             if not near:
                 zz_labels.append({"lat": mid[0], "lon": mid[1], "text": what})
         if track_pts[-1] != [b["lat"], b["lon"]]:
@@ -855,11 +856,11 @@ def _atlas_pages(data: dict, m_per_px: float = DETAIL_M_PER_PX) -> list[tuple[fl
     pts = []
     tr = data["track"]
     for (la0, lo0), (la1, lo1) in zip(tr, tr[1:]):          # every ~0.5 nm, so a long leg can span pages
-        n = max(1, math.ceil(distance_m(la0, lo0, la1, lo1) / (0.5 * M_PER_NM)))
+        n = max(1, math.ceil(distance_m(la0, lo0, la1, lo1) / (metres_from_nm(0.5))))
         pts += [(la0 + (la1 - la0) * i / n, lo0 + (lo1 - lo0) * i / n) for i in range(n)]
     pts.append(tuple(tr[-1]))
     xy = [merc(*p) for p in pts]
-    pad = STATIC_PAD_NM * M_PER_NM
+    pad = metres_from_nm(STATIC_PAD_NM)
     pages, i = [], 0
     while True:
         k = 1 / math.cos(math.radians(pts[i][0]))           # ground m -> Mercator m at this latitude
@@ -922,7 +923,7 @@ def static_image(data: dict, tiles: list[dict]) -> list[tuple[str, int, int]] | 
     cos = math.cos(math.radians((lat0 + lat1) / 2))
     ground_px = max((cx1 - cx0) / STATIC_W, (cy1 - cy0) / STATIC_MAX_H) * cos   # ground m per px, one picture
     (sa, so), (ea, eo) = data["track"][0], data["track"][-1]
-    atlas = ground_px > DETAIL_M_PER_PX * ATLAS_FROM or distance_m(sa, so, ea, eo) >= ONE_PICTURE_NM * M_PER_NM
+    atlas = ground_px > DETAIL_M_PER_PX * ATLAS_FROM or distance_m(sa, so, ea, eo) >= metres_from_nm(ONE_PICTURE_NM)
     static_image.atlas = atlas
 
     img = chart.crop(box)

@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from tools import anchorages as an, common, gates, pathfinder, stationmap, tides, wind
-from tools.common import LOCAL_TZ, M_PER_DEG_LAT, M_PER_NM
+from tools.common import LOCAL_TZ 
+from tools.units import metres_from_feet, nm_from_metres
 
 T0 = datetime(2027, 1, 15, 15, 20, tzinfo=LOCAL_TZ)          # the arrival
 BAY = {"id": "bay", "name": "The Bay", "lat": 48.0, "lon": -123.0, "kind": "anchorage", "country": "US", "exposed_to": ["S"], "sheltered_from": ["N"],
@@ -260,7 +261,7 @@ CELL = 50.0
 def chart(*rows):
     """A land raster drawn in text, 50 m cells: # land. Returns (land, position of a cell)."""
     mask = np.array([[c == "#" for c in r] for r in rows])
-    dlat = CELL / (M_PER_NM * 60)
+    dlat = nm_from_metres(CELL) / 60
     dlon = dlat / math.cos(math.radians(48))
 
     def to_cell(la, lo):
@@ -274,7 +275,7 @@ def way(rows, a, track, max_nm=5):
 
 
 def nm(cells):
-    return round(cells * CELL / M_PER_NM, 1)
+    return round(nm_from_metres(cells * CELL), 1)
 
 
 OPEN = ["." * 60] * 30
@@ -379,7 +380,7 @@ def test_the_same_way_from_the_kept_map(lattice):
     at = lattice(*(["." * 100] * 40))
     a = rec(lat=at(20, 10)[0], lon=at(20, 10)[1])
     track = [(*at(20, c), None) for c in (90, 70, 95)]
-    assert an.lattice_distances(track, [a], 4) == {"bay": (pytest.approx(60 * 75 / M_PER_NM, abs=0.06), 1)}
+    assert an.lattice_distances(track, [a], 4) == {"bay": (pytest.approx(nm_from_metres(60 * 75), abs=0.06), 1)}
     assert an.lattice_distances(track, [a], 2) == {"bay": None}              # not within 2 nm
     assert an.lattice_distances(track, [], 4) == {}
 
@@ -513,7 +514,7 @@ def checked(pilots, monkeypatch, tmp_path):
 
     def use(r, depth_ft=35.0, ncei_down=False):
         an.DATA.write_text(json.dumps({"anchorages": [r]}))
-        elevation = None if depth_ft is None else -(depth_ft + 2.0) / common.FT_PER_M     # NAVD88 lies 2 ft above MLLW here
+        elevation = None if depth_ft is None else metres_from_feet(-(depth_ft + 2.0))     # NAVD88 lies 2 ft above MLLW here
 
         def ncei(pts):
             if ncei_down:

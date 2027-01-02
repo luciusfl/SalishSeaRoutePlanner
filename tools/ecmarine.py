@@ -16,7 +16,8 @@ import json
 import re
 
 from . import common
-from .common import LOCAL_TZ, M_PER_NM, html_text, utf8_console
+from .common import LOCAL_TZ, html_text, utf8_console
+from .units import metres_from_nm
 
 PAGE = "https://weather.gc.ca/marine/forecast_e.html?mapID=02&siteID={site}"
 ZONES_API = "https://api.weather.gc.ca/collections/marine-standard-forecast-zones/items"
@@ -47,7 +48,7 @@ def canadian(la: float, lo: float) -> bool:
 
 
 NEAR_DEG = 0.05        # this near a dividing line (3 nm of latitude, 2 of longitude) both parts count
-NEARLY_M = M_PER_NM    # water in no outline: an area this little farther than the nearest counts too
+NEARLY_M = metres_from_nm(1)    # water in no outline: an area this little farther than the nearest counts too
 
 
 def _fuca(la, lo):

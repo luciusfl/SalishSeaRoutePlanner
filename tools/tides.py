@@ -15,8 +15,9 @@ import math
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from .common import (CACHE_DIR, utf8_console, SERVER_DOWN, data_missing, FT_PER_M, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
+from .common import (CACHE_DIR, utf8_console, SERVER_DOWN, data_missing, UTC, cached_json, distance_m, floor_hour, hours, local_str, nearest, now_utc,
                      parse_time, prediction_json)
+from .units import feet_from_metres
 from .services import COOPS
 from . import currents, surge
 from .currents import CHS_API, NOAA_DATA, NOAA_MDAPI, _in_bbox, chs_stations
@@ -102,7 +103,7 @@ def _chs_block(sid: str, block: int) -> list[tuple[datetime, float]]:
         except SERVER_DOWN as ex:
             data_missing("the tide predictions of the CHS stations", CHS_API)
             raise LookupError(str(ex)) from ex
-        _chs_blocks[key] = [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), float(r["value"]) * FT_PER_M)
+        _chs_blocks[key] = [(datetime.fromisoformat(r["eventDate"].replace("Z", "+00:00")), feet_from_metres(float(r["value"])))
                             for r in rows]
     return _chs_blocks[key]
 
@@ -364,7 +365,7 @@ def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_k
     dist, st, _ = found
     vals = _chs_heights(st["id"])
     return {"station": st["name"] + label, "distance_km": round(dist / 1000, 1),
-            **{n: round(vals[n] * FT_PER_M, 2) for n in need}}
+            **{n: round(feet_from_metres(vals[n]), 2) for n in need}}
 
 
 def _chs_heights(sid: str) -> dict:

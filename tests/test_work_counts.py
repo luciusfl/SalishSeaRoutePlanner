@@ -11,6 +11,7 @@ import pytest
 
 from tools import chs, common, depth, encupdates
 from tools import pathfinder as pf
+from tools.units import metres_from_feet
 
 
 # ---------------------------------------------------------------- the path finder's chart tiles
@@ -46,7 +47,7 @@ def test_water_planned_before_is_not_painted_again(tiles):
 def test_another_boat_paints_nothing_again(tiles):
     g = pf.Grid(3 * pf.TILE, 4 * pf.TILE, 40, 40)
     for feet in (9, 17, 25):
-        pf.window(g, feet / common.FT_PER_M, (feet - 5) / common.FT_PER_M, log=lambda m: None)
+        pf.window(g, metres_from_feet(feet), metres_from_feet(feet - 5), log=lambda m: None)
     assert sum(tiles.values()) == 1
 
 

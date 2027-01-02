@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from tools import chs, common, depth, lineeditor, route, tides
+from tools.units import feet_from_metres, metres_from_feet
 
 NOON = datetime(2027, 6, 21, 19, tzinfo=timezone.utc)
 FROM, TO = route.Waypoint(47.60, -122.45, "Alki"), route.Waypoint(47.62, -122.45, "West Point")
@@ -98,7 +99,7 @@ def editor(monkeypatch, tmp_path, the_boat):
         asked = []
 
         def check_at(la1, lo1, la2, lo2, min_m, buffer_m):
-            ft = round(min_m * common.FT_PER_M, 1)
+            ft = round(feet_from_metres(min_m), 1)
             k = LINE.index([la1, lo1])
             asked.append((ft, buffer_m))
             r = depth.LegCheck()
@@ -174,7 +175,7 @@ def us_reasons(monkeypatch, answers):
     monkeypatch.setattr(depth, "_in_salish_box", lambda *a: False)
     monkeypatch.setattr(depth, "_query_all", lambda *a, **k: {("enc_harbour", "coverage"): [1], **{("enc_harbour", k): v for k, v in answers.items()}})
     monkeypatch.setattr(depth, "_covers", lambda feats, pts: bool(feats))
-    return depth.chart_check(*LINE[0], *LINE[1], 17 / common.FT_PER_M).reasons
+    return depth.chart_check(*LINE[0], *LINE[1], metres_from_feet(17)).reasons
 
 
 def canadian_reasons(monkeypatch, areas, points, nonna=None):
@@ -183,7 +184,7 @@ def canadian_reasons(monkeypatch, areas, points, nonna=None):
                                                           [{"x": -123.5, "y": 49.0, "name": "", **p} for p in points]))
     monkeypatch.setattr(chs, "classes", lambda la, lo: np.full(la.shape, chs.WATER))
     monkeypatch.setattr(chs, "nonna_depths", lambda pts, radius_m=0: [nonna] * len(pts))
-    return chs.leg_check(48.999, -123.5, 49.001, -123.5, 12 / common.FT_PER_M, 30)["reasons"]
+    return chs.leg_check(48.999, -123.5, 49.001, -123.5, metres_from_feet(12), 30)["reasons"]
 
 
 # read from what the checks really write: the skipper's exception is warned of, and its tide checked, on this depth

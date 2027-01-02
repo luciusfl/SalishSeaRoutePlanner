@@ -21,7 +21,8 @@ from datetime import datetime
 
 from . import common
 from .common import (FORECAST_CACHE, utf8_console, distance_m, floor_hour, hours, local_str, now_utc,
-                     parse_time, record_forecast_time, stale_used, UTC, M_PER_DEG_LAT, M_PER_NM, vec_dir)
+                     parse_time, record_forecast_time, stale_used, UTC, M_PER_DEG_LAT, vec_dir)
+from .units import metres_from_nm
 from .services import OPEN_METEO, WindUnavailable
 
 API = "https://api.open-meteo.com/v1/gfs"
@@ -44,7 +45,7 @@ SOON_H = 18.0
 KEPT = FORECAST_CACHE / "wind"
 STORE = "kept.sqlite"
 KEEP_DAYS = 3
-NEAR_M = 5 * M_PER_NM          # 5 nm
+NEAR_M = metres_from_nm(5)          # 5 nm
 _kept_lock = threading.Lock()
 _store_ready = None              # the folder whose store this run has made ready
 OFF = False                      # route.py --no-wind: ask no wind forecast at all; every point has none

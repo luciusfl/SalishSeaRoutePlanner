@@ -27,7 +27,8 @@ import time
 from pathlib import Path
 
 from . import safewater
-from .common import charted_m, CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, FT_PER_M, M_PER_DEG_LAT, M_PER_NM
+from .common import charted_m, CACHE_DIR, atomic_file, http_json, is_fresh, merc, record_fetch, save_npz, unmerc, write_atomic, M_PER_DEG_LAT
+from .units import feet_from_metres, metres_from_nm
 
 MCS = ("https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer"
        "/exts/MaritimeChartService/MapServer")
@@ -639,7 +640,7 @@ def depth_classes_along(pts: list[tuple[float, float]], min_m: float, objects=No
     return out
 
 
-def land_name_near(lat: float, lon: float, radius_m: float = M_PER_NM) -> str:
+def land_name_near(lat: float, lon: float, radius_m: float = metres_from_nm(1)) -> str:
     """The nearest named land on the Canadian chart (LNDRGN: points, heads, islands) within
     radius_m, by nearest vertex or label point; "" when none."""
     from .common import distance_m
@@ -885,7 +886,7 @@ def leg_check(lat1: float, lon1: float, lat2: float, lon2: float, min_m: float, 
     objs = depth_objects(min(lat1, lat2) - pad, min(lon1, lon2) - padx, max(lat1, lat2) + pad, max(lon1, lon2) + padx)
     chart_m = charted_m(min_m)                   # NONNA below against the exact depth
     dc = depth_classes_along(pts, chart_m, objs)
-    ft = lambda m: f"{m * FT_PER_M:.0f} ft"
+    ft = lambda m: f"{feet_from_metres(m):.0f} ft"
     if (cl == LAND).any():
         res["status"] = "FAIL"
         res["reasons"].append("crosses land (Canadian chart)")

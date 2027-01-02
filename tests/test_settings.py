@@ -10,6 +10,7 @@ import pytest
 
 from tools import boat, depth, polar, route, settings, wind
 from tools.settings import Settings
+from tools.units import feet_from_metres
 
 T0 = datetime(2027, 6, 21, 17, tzinfo=timezone.utc)          # 10:00 PDT
 A, B = route.Waypoint(47.70, -122.44, "A"), route.Waypoint(47.80, -122.44, "B")
@@ -193,7 +194,7 @@ def kept(monkeypatch):
         monkeypatch.setattr(depth, "check_at", lambda *a: got.append(a[4:6]))
         depth.check_leg(47.6, -122.4, 47.7, -122.4, b)
         (m, buffer_m), = got
-        return round(m * depth.FT_PER_M, 6), buffer_m
+        return round(feet_from_metres(m), 6), buffer_m
     return ask
 
 

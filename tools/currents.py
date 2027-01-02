@@ -23,8 +23,9 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, KN_PER_MS, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
+from .common import (utf8_console, SERVER_DOWN, data_missing, CACHE_DIR, UTC, cached_json, floor_hour, forecast_bytes, hours, http_bytes, http_json,
                      distance_m, local_str, nearest, now_utc, parse_time, prediction_json, vec_dir)
+from .units import knots_from_ms
 
 THREDDS = "https://opendap.co-ops.nos.noaa.gov/thredds"
 SSCOFS_PATH = "NOAA/SSCOFS/MODELS"
@@ -434,7 +435,7 @@ def sscofs_currents(queries: list[tuple[float, float, datetime]]) -> list[Curren
             continue                                                # known, not slack; the station is asked
         u = sum(_uv[url][elem][0] * w for url, w in parts)
         v = sum(_uv[url][elem][1] * w for url, w in parts)
-        out.append(Current(parse_time(t), math.hypot(u, v) * KN_PER_MS,
+        out.append(Current(parse_time(t), knots_from_ms(math.hypot(u, v)),
                            vec_dir(u, v), f"SSCOFS run {cyc:%m-%d %H}z"))
     return out
 

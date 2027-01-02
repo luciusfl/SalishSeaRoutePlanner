@@ -6,9 +6,10 @@ import pytest
 
 from tools import anchorages, common, depth, route, tides
 from tools import pathfinder as pf
+from tools.units import metres_from_feet
 
 LAT, LON = 47.6, -122.45
-FT = 1 / common.FT_PER_M
+FT = metres_from_feet(1)
 
 
 @pytest.fixture

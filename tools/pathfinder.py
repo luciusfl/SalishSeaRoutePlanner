@@ -47,8 +47,9 @@ from dataclasses import dataclass, field
 
 from . import boat as boat_mod
 from . import common, safewater
-from .common import (charted_m, CACHE_DIR, ENC_MAX_AGE_DAYS, FT_PER_M, M_PER_NM, distance_m, position_link, point_in_rings,
+from .common import (charted_m, CACHE_DIR, ENC_MAX_AGE_DAYS, distance_m, position_link, point_in_rings,
                      utf8_console, M_PER_DEG_LAT)
+from .units import feet_from_metres, metres_from_feet, metres_from_nm, nm_from_metres
 from .safewater import ALWAYS, BAND, NO_LIMIT, OPEN, SHOAL
 
 CELL_M = 75                # grid cell
@@ -647,7 +648,7 @@ def charted_depths_ft(points: list[tuple[float, float]]) -> list[float | None]:
             tiles[k] = tile(*k, CELL_M, log=lambda m: None)
         t, i, j = tiles[k], r - k[0] * TILE, c - k[1] * TILE
         cm = int(t["band"][i, j])
-        out.append(None if t["base"][i, j] != WATER or cm == NO_LIMIT else 0.0 if cm == ALWAYS else cm / 100 * FT_PER_M)
+        out.append(None if t["base"][i, j] != WATER or cm == NO_LIMIT else 0.0 if cm == ALWAYS else feet_from_metres(cm / 100))
     return out
 
 
@@ -1098,7 +1099,7 @@ def _land_name(lat, lon, names):
     """Nearest named land within NAME_NM (nearest vertex; the smaller feature on a near tie)."""
     best = None
     for n, pts, size in names:
-        d = min(distance_m(lat, lon, y, x) for x, y in pts[::max(1, len(pts) // 400)]) / M_PER_NM
+        d = nm_from_metres(min(distance_m(lat, lon, y, x) for x, y in pts[::max(1, len(pts) // 400)]))
         if d <= NAME_NM and (best is None or d < best[0] - 0.1 or (abs(d - best[0]) <= 0.1 and size < best[2])):
             best = (d, n, size)
     return best[1] if best else ""
@@ -1175,7 +1176,7 @@ def low_crossings(grid, air: float, log=print):
             a = f["raw"]["attributes"]
             clr = depth.charted_clearance(key, a)
             f["scale"] = scale                       # "chs": a Canadian chart's, above HHWLT
-            feats.append((key, f, None if clr is None else clr * FT_PER_M, a.get("CATBRG") or ""))
+            feats.append((key, f, None if clr is None else feet_from_metres(clr), a.get("CATBRG") or ""))
     records = bridge_records()
 
     def near(f, la, lo):
@@ -1500,7 +1501,7 @@ def _water_for(boat: boat_mod.Boat, grid: Grid, log) -> _Water:
     """Where in the box this boat can go: deep enough, away from hazards, under no crossing too low for
     her, and along the stored lines through the passes."""
     import numpy as np
-    cls, hazard = window(grid, boat.min_depth_ft / FT_PER_M, boat.pass_depth_ft / FT_PER_M, log)
+    cls, hazard = window(grid, metres_from_feet(boat.min_depth_ft), metres_from_feet(boat.pass_depth_ft), log)
     low, low_items = low_crossings(grid, boat.air_draft_ft, log)
     blocked = (cls == NODATA) | (cls == SHOAL) | (cls == LAND) | hazard | low
     dist = clearance(blocked)
@@ -1518,13 +1519,13 @@ def _into_water(w: _Water, points: list[Point], min_ft: float) -> tuple[list, di
     moved, cells = {}, []
     for k, p in enumerate(points):
         r, c = w.grid.cell(p.lat, p.lon)
-        at = nearest_water(w.dist, r, c, int(2 * M_PER_NM / w.grid.cell_m))
+        at = nearest_water(w.dist, r, c, int(metres_from_nm(2) / w.grid.cell_m))
         if at is None:
             raise LookupError(f"{p.name or p.lat}: no water of {min_ft:.0f} ft within 2 nm on the charts")
         if at != (r, c):
             la, lo = w.grid.latlon(*at)
             moved[k] = (f"{p.name or f'point {k + 1}'} is in water shallower than {min_ft:.0f} ft MLLW "
-                        f"(or on land); the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away in deep "
+                        f"(or on land); the route starts/ends {nm_from_metres(distance_m(p.lat, p.lon, la, lo)):.2f} nm away in deep "
                         f"enough water. Use the marked channel for the rest.")
         cells.append(at)
     return cells, moved
@@ -1559,14 +1560,14 @@ def _joined_only_under_a_bridge(w: _Water, points: list[Point]) -> None:
 def _out_of_pockets(w: _Water, points: list[Point], cells: list, moved: dict[int, str], min_ft: float) -> bool:
     """Moves the points that lie in water closed off from the rest to the nearest water joined to it
     (reconnect), in cells and moved. True if any was."""
-    moves = reconnect(w.dist, cells, [w.grid.cell(p.lat, p.lon) for p in points], int(2 * M_PER_NM / w.grid.cell_m))
+    moves = reconnect(w.dist, cells, [w.grid.cell(p.lat, p.lon) for p in points], int(metres_from_nm(2) / w.grid.cell_m))
     for k, at in moves.items():
         p = points[k]
         la, lo = w.grid.latlon(*at)
         moved.pop(k, None)
         moved[k] = (f"{p.name or f'point {k + 1}'} lies in water closed off from the rest of the route by "
                     f"depths under {min_ft:.0f} ft MLLW (a shallow entrance, bar or dredged "
-                    f"channel){' or a bridge too low for the boat' if w.low.any() else ''}; the route starts/ends {distance_m(p.lat, p.lon, la, lo) / M_PER_NM:.2f} nm away, in the "
+                    f"channel){' or a bridge too low for the boat' if w.low.any() else ''}; the route starts/ends {nm_from_metres(distance_m(p.lat, p.lon, la, lo)):.2f} nm away, in the "
                     f"nearest deep enough water connected to the rest. Use the marked channel for the rest, "
                     f"at a tide that gives the depth needed.")
         cells[k] = at
@@ -1646,7 +1647,7 @@ def _place_name(la: float, lo: float, lands: list, waters: list) -> str:
     land = _land_name(la, lo, lands)
     if not land and chs.REGION[0] <= la < chs.REGION[2] and chs.REGION[1] <= lo < chs.REGION[3]:
         try:                                       # in Canadian waters: the Canadian chart's names
-            land = chs.land_name_near(la, lo, NAME_NM * M_PER_NM)
+            land = chs.land_name_near(la, lo, metres_from_nm(NAME_NM))
         except Exception:
             land = ""
     w = _water_name(la, lo, waters)
@@ -1696,9 +1697,9 @@ def _number_names(wps: list[Point], given: set[str]) -> None:
 def _result(wps: list[Point], status: list, moved: list[str]) -> Result:
     """The route handed over: its legs with their checks, and a note on each leg that does not pass."""
     out = Result(wps, moved=moved)
-    out.path_nm = sum(distance_m(a.lat, a.lon, b.lat, b.lon) for a, b in zip(wps, wps[1:])) / M_PER_NM
+    out.path_nm = nm_from_metres(sum(distance_m(a.lat, a.lon, b.lat, b.lon) for a, b in zip(wps, wps[1:])))
     for r, a, b in zip(status, wps, wps[1:]):
-        leg = {"from": a.name, "to": b.name, "nm": round(distance_m(a.lat, a.lon, b.lat, b.lon) / M_PER_NM, 2)}
+        leg = {"from": a.name, "to": b.name, "nm": round(nm_from_metres(distance_m(a.lat, a.lon, b.lat, b.lon)), 2)}
         if r == "stored line":
             out.legs.append({**leg, "status": "stored line", "reasons": ["the pass's line in .cache/passes.json"]})
             continue

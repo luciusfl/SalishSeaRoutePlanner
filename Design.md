@@ -87,7 +87,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | profiles.py, progress.py, selftest.py | Performance, Testing |
 
 ## Units
-The plan speaks one set of units, whatever each source uses: depths, heights and clearances in feet, distances in nautical miles, speeds in knots, directions in degrees (true inside the tools, magnetic for the headings to steer). Inside the tools, positions and distances are in metres; the constants are in common.py (`FT_PER_M` 3.28084, `M_PER_NM` 1852, `KN_PER_MS` 1.94384).
+The plan speaks one set of units, whatever each source uses: depths, heights and clearances in feet, distances in nautical miles, speeds in knots, directions in degrees (true inside the tools, magnetic for the headings to steer). Inside the tools, positions and distances are in metres; every conversion is a named function of units.py (`feet_from_metres`, `metres_from_feet`, `nm_from_metres`, `metres_from_nm`, `knots_from_ms`, `ms_from_knots`, and `feet_as_published` for a figure that comes with its unit), and no tool writes a factor out itself, which a test case checks: a multiplication where a division belongs makes a depth in metres one in feet.
 
 | Source | Its unit | Converted |
 |---|---|---|

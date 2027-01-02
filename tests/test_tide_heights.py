@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from tools import currents, route, stationmap, tides, water
-from tools.common import FT_PER_M, LOCAL_TZ, distance_m
+from tools.common import LOCAL_TZ, distance_m
+from tools.units import feet_from_metres
 
 T0 = datetime(2027, 3, 1, tzinfo=UTC)
 HERE = (48.0, -123.0)
@@ -99,7 +100,7 @@ def test_noaa_is_asked_for_feet_above_mllw_in_utc(sea):
 def test_a_canadian_height_in_feet_above_chart_datum(sea):
     sea({"id": "sidney", "agency": "CHS", "height": lambda t: 3.0})
     t = tides.tide_at(*HERE, h(3))
-    assert t.height_ft == pytest.approx(3 * FT_PER_M) and t.datum == "chart datum (LLWLT)" and t.station.startswith("CHS Sidney (")
+    assert t.height_ft == pytest.approx(feet_from_metres(3)) and t.datum == "chart datum (LLWLT)" and t.station.startswith("CHS Sidney (")
 
 
 @pytest.mark.parametrize("minutes", [-31, -1, 0, 1, 31])
@@ -107,7 +108,7 @@ def test_a_canadian_height_where_two_requests_meet(sea, minutes):
     sea({"id": "sidney", "agency": "CHS", "height": lambda t: wave(t, 2, 1)})
     edge = currents._BLOCK_EPOCH + timedelta(days=currents.BLOCK_DAYS * (currents._block(T0) + 1))
     t = edge + timedelta(minutes=minutes)
-    assert tides.tide_at(*HERE, t).height_ft == pytest.approx(wave(t, 2, 1) * FT_PER_M, abs=0.03)
+    assert tides.tide_at(*HERE, t).height_ft == pytest.approx(feet_from_metres(wave(t, 2, 1)), abs=0.03)
 
 
 def test_a_far_station_is_named_as_in_a_straight_line(sea):
@@ -133,7 +134,7 @@ def lows(found):
 @pytest.mark.parametrize("agency", ["NOAA", "CHS"])
 def test_every_low_water_of_a_trip_of_days(sea, agency):
     sea({"id": "port", "agency": agency, "height": (lambda t: wave(t, 2, 1)) if agency == "CHS" else wave})
-    least = round(1 * FT_PER_M, 1) if agency == "CHS" else -1.0
+    least = round(feet_from_metres(1), 1) if agency == "CHS" else -1.0
     assert lows(tides.low_waters([HERE], h(0), h(96))) == [("Port", [(6.0 + 12 * k, least) for k in range(8)])]
 
 
