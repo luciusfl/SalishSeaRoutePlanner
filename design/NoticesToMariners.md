@@ -14,7 +14,7 @@ Both are official and machine-readable; neither publishes a request limit (datas
 
 ## The filter
 `along_route(points)` takes every step's position and time and keeps a notice only if all of these hold:
-1. **Near the track:** its point, line or area lies within 0.5 nm of the track (`NEAR_NM`; an area the track crosses counts as 0).
+1. **Near the track:** its point, line or area lies within 0.5 nm of the track (`NEAR_NM`; an area the track crosses counts as 0). A notice of several separate points, lines or areas is measured to each of them: the water between them is not part of it, nor is a hole in an area (`_parts`).
 2. **In force when the boat passes:** at the time the boat is nearest to it, between its begin and end dates (a NAVWARN's `valid_until`).
 3. **A kind that changes the passage.** Left out:
    - permanent and proposed changes, advance notices (they become chart corrections), corrections (an aid back in order), space operations, and the families with no notices for the region (`US_SKIP`);

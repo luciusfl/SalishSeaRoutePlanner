@@ -283,6 +283,21 @@ def low_waters(points: list[tuple[float, float]], start: datetime, end: datetime
     return list(out.values())
 
 
+_publishes_kept: dict = {}
+
+
+def _publishes(agency: str, need: tuple[str, ...]):
+    """ok(station) -> whether a station of the agency ("NOAA" or "CHS") publishes every height of `need`. The same
+    function each time it is asked for, as the search by water keeps its answers by it."""
+    key = (agency, tuple(need))
+    if key not in _publishes_kept:
+        def ok(st):
+            vals = (_datum_values if agency == "NOAA" else _chs_heights)(st["id"])
+            return all(n in vals for n in need)
+        _publishes_kept[key] = ok
+    return _publishes_kept[key]
+
+
 def datums(lat: float, lon: float, need: tuple[str, ...] = ("MHHW", "MHW", "MLLW", "NAVD88"),
            max_km: float = 80.0, straight_km: float | None = None) -> dict:
     """Datums (ft above MLLW) from the nearest NOAA station that publishes all of `need`.
@@ -296,21 +311,16 @@ def datums(lat: float, lon: float, need: tuple[str, ...] = ("MHHW", "MHW", "MLLW
     Returns e.g. {"station": ..., "distance_km": ..., "MHHW": 11.36, "MHW": 10.5, "NAVD88": 2.34}.
     """
     from . import stationmap, water
-    key = tuple(need)
-    if key not in _datum_ok:
-        def ok(st, need=need):
-            vals = _datum_values(st["id"])
-            return all(n in vals for n in need)
-        _datum_ok[key] = ok
+    ok = _publishes("NOAA", need)
     noaa = _noaa_tide_stations()
-    found = water.nearest(noaa, lat, lon, max_km * 1000, ok=_datum_ok[key], kind=stationmap.kind_of("noaa", need))
+    found = water.nearest(noaa, lat, lon, max_km * 1000, ok=ok, kind=stationmap.kind_of("noaa", need))
     line = ""
     if found is None:
         # a channel narrower than the raster's cells (Swinomish Channel) closes it: the nearest in a
         # straight line within DATUM_STRAIGHT_KM, so labelled, as tide_at does
         near = sorted((distance_m(lat, lon, st["lat"], st["lng"]), i) for i, st in enumerate(noaa))
         near = [noaa[i] for d, i in near if d <= (straight_km or DATUM_STRAIGHT_KM) * 1000][:MAX_STRAIGHT]
-        st = next((x for x in near if _datum_ok[key](x)), None)
+        st = next((x for x in near if ok(x)), None)
         if st is None:
             raise LookupError("No NOAA station with those datums nearby by water (Canadian waters?)")
         found, line = (distance_m(lat, lon, st["lat"], st["lng"]), st, None), ", in a straight line"
@@ -325,9 +335,7 @@ DATUM_STRAIGHT_KM = 10      # datums() without a station by water: the nearest i
 MAX_STRAIGHT = 40
 
 
-_datum_ok: dict = {}
 _noaa_list: list = []
-_chs_heights_ok: dict = {}
 
 
 CHS_LINE_KM = 20          # chs_datums: a station this near in a straight line, when none is reachable by water
@@ -339,21 +347,16 @@ def chs_datums(lat: float, lon: float, need: tuple[str, ...] = ("HHWLT",), max_k
     (HHWLT), on the same datum as the CHS tide predictions. Returns e.g.
     {"station": "Point Atkinson", "distance_km": 3.1, "HHWLT": 16.4}."""
     from . import stationmap, water
-    key = tuple(need)
-    if key not in _chs_heights_ok:
-        def ok(st, need=need):
-            vals = _chs_heights(st["id"])
-            return all(n in vals for n in need)
-        _chs_heights_ok[key] = ok
+    ok = _publishes("CHS", need)
     chs = [s for s in tide_stations() if s["agency"] == "CHS"]
-    found = water.nearest(chs, lat, lon, max_km * 1000, ok=_chs_heights_ok[key], kind=stationmap.kind_of("chs", need))
+    found = water.nearest(chs, lat, lon, max_km * 1000, ok=ok, kind=stationmap.kind_of("chs", need))
     label = ""
     if found is None:
         # no way by water on the 50 m raster (a channel narrower than a cell, as under the Johnson Street
         # Bridge into Victoria's Upper Harbour): the nearest in a straight line within CHS_LINE_KM, so labelled;
         # HHWLT changes little over a few km
         near = sorted((distance_m(lat, lon, s["lat"], s["lng"]), i, s) for i, s in enumerate(chs))
-        near = [(d, s) for d, _, s in near if d <= CHS_LINE_KM * 1000 and _chs_heights_ok[key](s)][:1]
+        near = [(d, s) for d, _, s in near if d <= CHS_LINE_KM * 1000 and ok(s)][:1]
         if not near:
             raise LookupError("No CHS station with those heights nearby by water")
         found = (near[0][0], near[0][1], None)

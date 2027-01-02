@@ -1843,6 +1843,21 @@ def utf8_console() -> None:
             pass
 
 
+def every_page(ask, what: str) -> list[dict]:
+    """Every feature of an ArcGIS answer that comes in pages. ask(start) gives the page that begins at feature
+    `start`; pages are asked until one says it is the last, or is empty. An error in a page raises RuntimeError
+    naming `what`: an answer not whole is never taken for a whole one."""
+    out = []
+    while True:
+        d = ask(len(out))
+        if "error" in d:
+            raise RuntimeError(f"{what}: {d['error']}")
+        fs = d.get("features") or []
+        out += fs
+        if not d.get("exceededTransferLimit") or not fs:
+            return out
+
+
 def point_in_rings(lat: float, lon: float, rings: list[list[list[float]]]) -> bool:
     """Even-odd point-in-polygon test for Esri polygon rings ([[x=lon, y=lat], ...])."""
     inside = False

@@ -28,7 +28,7 @@ import time
 import urllib.error
 from datetime import datetime
 
-from .common import CACHE_DIR, UTC, clock, http_bytes, position_link, write_atomic, LOCAL_TZ
+from .common import CACHE_DIR, UTC, clock, http_bytes, point_in_rings, position_link, write_atomic, LOCAL_TZ
 from .sun import sun_times
 
 NEAR_NM = 0.5
@@ -266,10 +266,24 @@ def _coords(c):
             yield from _coords(z)
 
 
+def _parts(c):
+    """The separate points, lines or rings of a GeoJSON geometry's coordinates, each a list of positions."""
+    if isinstance(c[0], (int, float)):
+        yield [c]
+    elif isinstance(c[0][0], (int, float)):
+        yield c
+    else:
+        for z in c:
+            yield from _parts(z)
+
+
 def _nearest(geom, P, kx):
-    """(least nm from the track, the track point then) for a point, line or area."""
-    g = [(c[0] * kx, c[1] * 60) for c in _coords(geom["coordinates"])]
-    segs = list(zip(g, g[1:])) if len(g) > 1 else [(g[0], g[0])]
+    """(least nm from the track, the track point then) for a point, line or area. An area's holes are outside it;
+    nothing lies between the separate parts of a notice. P: the track's points (x, y in nm, the point)."""
+    c = geom["coordinates"]
+    parts = [[(q[0] * kx, q[1] * 60) for q in part]
+             for part in ([[q] for q in c] if geom["type"] == "MultiPoint" else _parts(c))]
+    segs = [s for g in parts for s in (zip(g, g[1:]) if len(g) > 1 else [(g[0], g[0])])]
     area = geom["type"] in ("Polygon", "MultiPolygon")
     best = (1e9, None)
     for x, y, pt in P:
@@ -279,12 +293,8 @@ def _nearest(geom, P, kx):
             L = dx * dx + dy * dy
             f = 0 if L == 0 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / L))
             d = min(d, math.hypot(x - ax - f * dx, y - ay - f * dy))
-        if area and d > 0:
-            inside = False
-            for (ax, ay), (bx, by) in segs:
-                if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
-                    inside = not inside
-            d = 0.0 if inside else d
+        if area and point_in_rings(y, x, parts):
+            d = 0.0
         if d < best[0]:
             best = (d, pt)
     return best

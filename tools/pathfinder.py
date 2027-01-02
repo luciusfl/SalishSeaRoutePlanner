@@ -233,6 +233,16 @@ def all_tiles(cell_m: float = CELL_M) -> list[tuple[int, int]]:
     return [(ti, tj) for ti in range(ti0, math.ceil(nr / TILE)) for tj in range(tj0, math.ceil(nc / TILE))]
 
 
+def _hazard_box(grid: Grid, hm: float, box=None):
+    """(south, west, north, east) of the grid, or of a box within it, widened by the blocked radius hm and two cells
+    on every side: the box to ask the hazards for, as a rock just outside still blocks cells inside."""
+    env = grid.envelope()
+    s, w, n, e = box or (env["ymin"], env["xmin"], env["ymax"], env["xmax"])
+    pad = (hm + 2 * grid.cell_m) / M_PER_DEG_LAT
+    padx = pad / math.cos(math.radians(env["ymax"]))        # at the grid's north edge, where a degree is shortest
+    return s - pad, w - padx, n + pad, e + padx
+
+
 def _noaa_hazards(s: float, w: float, n: float, e: float):
     """(obstruction and wreck areas [(polygon, cm or ALWAYS)], point hazards [(x, y, cm or ALWAYS)]) of
     the region's hazard list (depth.hazard_layers, kept locally) in the box."""
@@ -404,10 +414,9 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
     polys = noaa_polygons(grid)
     s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
     # point hazards, and obstruction and wreck areas, within the blocked radius of the window too: they reach into it
-    pad = (hm + 2 * grid.cell_m) / M_PER_DEG_LAT
-    padx = pad / math.cos(math.radians(n))
-    area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
-    for (svc, key), feats in depth_mod.hazards_in((s - pad, w - padx, n + pad, e + padx), ("obstruction_area", "wreck_area")).items():
+    reach = _hazard_box(grid, hm)
+    area_haz, coords = _noaa_hazards(*reach)
+    for (svc, key), feats in depth_mod.hazards_in(reach, ("obstruction_area", "wreck_area")).items():
         polys[(svc, "Obstruction_area" if key == "obstruction_area" else "Wreck_area")] = feats
     shape = (grid.nrow, grid.ncol)
     d = _no_depths(grid)
@@ -440,9 +449,8 @@ def chart_depths(grid: Grid, hazard_m: float | None = None) -> dict:
                 north_c, west_c = grid.north - r0 * grid.dlat, grid.west + c0 * grid.dlon
                 nr_, nc_ = r1 - r0, c1 - c0
                 try:
-                    # asked for the box widened by the hazard radius: a rock just outside still blocks cells inside
                     south_c, east_c = north_c - nr_ * grid.dlat, west_c + nc_ * grid.dlon
-                    objs = chs.depth_objects(south_c - pad, west_c - padx, north_c + pad, east_c + padx)
+                    objs = chs.depth_objects(*_hazard_box(grid, hm, (south_c, west_c, north_c, east_c)))
                     ca_d = _chs_depths(Grid(grid.r0 + r0, grid.c0 + c0, nr_, nc_, grid.cell_m), objs[0])
                 except Exception as ex:          # CHS service down: Canadian water stays blocked
                     grid.partial = f"Canadian charts not available ({str(ex)[:80]})"
@@ -651,12 +659,11 @@ def channel_hazards(grid: Grid, hm: float):
     whole = True
     env = grid.envelope()
     s, w, n, e = env["ymin"], env["xmin"], env["ymax"], env["xmax"]
-    pad = (hm + 2 * grid.cell_m) / M_PER_DEG_LAT
-    padx = pad / math.cos(math.radians(n))
-    area_haz, coords = _noaa_hazards(s - pad, w - padx, n + pad, e + padx)
+    reach = _hazard_box(grid, hm)
+    area_haz, coords = _noaa_hazards(*reach)
     if n > chs.REGION[0] and s < chs.REGION[2] and e > chs.REGION[1] and w < chs.REGION[3]:
         try:
-            areas, hz = chs.depth_objects(s - pad, w - padx, n + pad, e + padx)
+            areas, hz = chs.depth_objects(*reach)
         except Exception:                        # the CHS server down: not to be kept as if there were none
             areas, hz, whole = [], [], False
         coords += [(h["x"], h["y"], safewater.danger_cm(h["depth"])) for h in hz]

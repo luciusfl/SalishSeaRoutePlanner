@@ -58,7 +58,7 @@ def sea(monkeypatch):
         monkeypatch.setattr(tides, "prediction_json", chs)
         monkeypatch.setattr(tides, "tide_stations", lambda: listed)
         for name, empty in (("_series", {}), ("_hilo", {}), ("_chs_blocks", {}), ("_failed", set()), ("_empty", set()), ("_noaa_list", []),
-                            ("_datum_ok", {}), ("_chs_heights_ok", {})):
+                            ("_publishes_kept", {})):
             monkeypatch.setattr(tides, name, empty)
 
         def nearest(items, la, lo, limit, ok=None, kind=None):

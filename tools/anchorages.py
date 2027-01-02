@@ -69,7 +69,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import (SERVER_DOWN, CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
+from .common import (SERVER_DOWN, CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, every_page, http_json, local_str,
                      position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
 from .services import NOAA_CHARTS
 
@@ -429,25 +429,16 @@ def _enc_layer(svc: str, suffix: str) -> int | None:
 
 def _enc_query(svc: str, suffix: str, geom: dict, gtype: str, offset: float | None = None,
                any_age: bool = False) -> list[dict]:
-    from .depth import ENC
+    """Every feature of a chart layer in a shape (paged). offset: outlines thinned to this many degrees;
+    any_age: a kept answer is used whatever NOAA's chart updates."""
+    from .depth import ENC, _page_params
     lid = _enc_layer(svc, suffix)
     if lid is None:
         return []
-    out, start = [], 0
-    while True:
-        p = {"geometry": json.dumps(geom), "geometryType": gtype, "inSR": 4326, "outSR": 4326,
-             "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
-             "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
-        if offset:
-            p["maxAllowableOffset"] = offset
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", p, any_age=any_age)
-        if "error" in d:
-            raise RuntimeError(f"{svc} {suffix}: {d['error']}")
-        fs = d.get("features", [])
-        out += fs
-        start += len(fs)
-        if not d.get("exceededTransferLimit") or not fs:
-            return out
+    thin = {"maxAllowableOffset": offset} if offset else {}
+    return every_page(lambda start: NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query",
+                                                      {**_page_params(geom, start, gtype), **thin}, any_age=any_age),
+                      f"{svc} {suffix}")
 
 
 OUTLINE_TILE_DEG = {"Land_Area": 0.25, "Coverage_area": 1.0}   # fixed squares, so every route reuses them
@@ -1059,14 +1050,9 @@ def build_buoys() -> dict:
     enough for any boat they take (45 ft over all)."""
     from .common import http_json, record_fetch
     old = json.loads(BUOYS.read_text(encoding="utf-8")) if BUOYS.exists() else {"parks": []}
-    feats, off = [], 0
-    while True:
-        page = http_json(WA_BUOYS, {"where": "1=1", "outFields": "AreaName,BuoyNumber", "outSR": 4326,
-                                    "resultOffset": off, "resultRecordCount": 1000, "f": "json"})
-        feats += page.get("features", [])
-        if not page.get("exceededTransferLimit"):
-            break
-        off += 1000
+    feats = every_page(lambda start: http_json(WA_BUOYS, {"where": "1=1", "outFields": "AreaName,BuoyNumber", "outSR": 4326,
+                                                          "resultOffset": start, "resultRecordCount": 1000, "f": "json"}),
+                       "the Washington State Parks buoy list")
     if not feats:
         raise RuntimeError("the Washington State Parks buoy list came back empty; mooring_buoys.json kept")
     areas: dict[str, list] = {}

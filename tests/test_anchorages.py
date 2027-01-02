@@ -136,7 +136,7 @@ def test_the_buoy_list_built_again(monkeypatch, tmp_path):
     monkeypatch.setattr(an, "fetch_nm", lambda la, lo: [round(la, 3)])
     an.build_buoys()
     clark, salt, ca = json.loads(file.read_text(encoding="utf-8"))["parks"]
-    assert asked == [0, 1000] and (clark["count"], clark["name"], clark["url"], clark["anchorage"]) == (2, "Clark Island", "https://clark", "bay")
+    assert asked == [0, 3] and (clark["count"], clark["name"], clark["url"], clark["anchorage"]) == (2, "Clark Island", "https://clark", "bay")
     assert [clark["lat"], clark["lon"]] in clark["buoys"] and "fetch_nm" not in clark
     assert salt["day_use_only"] and salt["anchorage"] is None and salt["fetch_nm"] == [round(far[0], 3)]
     assert ca == hand

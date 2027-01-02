@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .common import (charted_m, write_atomic, is_fresh, record_fetch, CACHE_DIR, ENC_CACHE, ENC_MAX_AGE_DAYS, FT_PER_M, cached_json, distance_m, http_bytes,
-                     http_json, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
+                     http_json, every_page, position_link, point_in_rings, points_along, stored_json, utf8_console, M_PER_DEG_LAT, M_PER_NM, off_line_m)
 from . import common, retry, safewater
 from .services import NOAA_CHARTS
 from .tides import datums
@@ -259,8 +259,9 @@ class ChartArea:
         return out
 
 
-def _page_params(env: dict, start: int) -> dict:
-    return {"geometry": json.dumps(env), "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+def _page_params(geom: dict, start: int, gtype: str = "esriGeometryEnvelope") -> dict:
+    """What to ask NOAA's chart server for one page of a layer's features, with full geometry, in a box or other shape."""
+    return {"geometry": json.dumps(geom), "geometryType": gtype, "inSR": 4326, "outSR": 4326,
             "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "returnGeometry": "true",
             "resultOffset": start, "resultRecordCount": 1000, "f": "json"}
 
@@ -268,18 +269,11 @@ def _page_params(env: dict, start: int) -> dict:
 def _query_envelope(svc: str, lid: int, env: dict, starts: list | None = None) -> list[dict]:
     """Every feature of one layer in the box, with full geometry (paged). starts: filled with the
     offset of each page asked."""
-    out, start = [], 0
-    while True:
+    def page(start):
         if starts is not None:
             starts.append(start)
-        d = NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", _page_params(env, start))
-        if "error" in d:
-            raise RuntimeError(f"{svc}/{lid}: {d['error']}")
-        fs = d.get("features", [])
-        out += fs
-        start += len(fs)
-        if not d.get("exceededTransferLimit") or not fs:
-            return out
+        return NOAA_CHARTS.query(f"{ENC}/{svc}/MapServer/{lid}/query", _page_params(env, start))
+    return every_page(page, f"{svc}/{lid}")
 
 
 PREPARED_VERSION = 1      # the ready-to-use form's layout (_pack): a new one makes every square again
