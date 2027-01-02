@@ -24,8 +24,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .common import LOCAL_TZ, M_PER_NM, distance_m, sun_times
+from .common import LOCAL_TZ, M_PER_NM, distance_m
 from .map import PRINT_PAGE
+from .sun import sun_times
 
 NEAR_NM = 3.0          # without an anchorage at the destination: the nearest offered within this
 RED = "<span class='red'>%s</span>"
@@ -140,7 +141,7 @@ def day_box(j: dict, n: int, next_depart: datetime | None = None) -> dict:
     h = (arr - dep).total_seconds() / 3600
     motor = sum(s["dist_nm"] for l in legs for s in l.get("steps", []) if s.get("mode") == "motor")
     end = legs[-1]["to"]
-    sunset = sun_times(end["lat"], end["lon"], dep.date())[1].astimezone(LOCAL_TZ)   # the departure day's
+    sunset = sun_times(end["lat"], end["lon"], dep.date()).sunset.astimezone(LOCAL_TZ)   # the departure day's
     gap = (sunset - arr).total_seconds() / 3600
     sun = f"Sunset {sunset:%H:%M} · " + ("arrives right at sunset" if 0 <= gap < 1 else f"arrives {_hm(gap)} before it" if gap >= 0 else RED % f"arrives {_hm(-gap)} after it")
     if (j.get("boat") or {}).get("type") != "powerboat":

@@ -47,6 +47,7 @@ Plans sailing passages anywhere in the Salish Sea (Puget Sound, Hood Canal, Juan
 | tools/safewater.py | The one rule whether water is deep enough, for a leg and for the path finder's grid, US and Canadian charts: change it only there. |
 | tools/depth.py, encupdates.py, chs.py, water.py, stationmap.py | Leg depth and clearance check; chart update check; Canadian charts; distance by water; nearest station by water, read from a map. |
 | tools/anchorages.py, marinas.py, crawler.py | Anchorages and park buoys; marinas; marina web sites. |
+| tools/sun.py | `sun_times(lat, lon, day)`: first light, sunrise, sunset and last light (civil twilight). |
 | tools/notices.py, magvar.py, services.py, retry.py, jobs.py, refresh.py, profiles.py, selftest.py, covered.py, replay.py, progress.py, common.py | Notices to Mariners; magnetic variation; server limits; every retry (one in a plan; the background download waits for a server); jobs run as their own process at idle priority; the refresh of data due, which plans use as kept (the background download runs it); profiling and run times; the automatic check; how much of the code the test cases run; whole plans made again from recorded web answers; what a plan says while it is made (pass it on to the user) and its log; HTTP, caching, Web Mercator (`merc`, `unmerc`), `position_link()`. |
 
 ## Area and positions

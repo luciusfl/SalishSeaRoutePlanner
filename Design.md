@@ -75,6 +75,7 @@ A change to a tool can make a sentence untrue in any file that describes it: rea
 | replay.py | tests/Replay, Testing, Security |
 | settings.py | Boat, Timing, Departure, Testing |
 | magvar.py | Report |
+| sun.py | Departure, Testing |
 | encupdates.py | Caching, Testing |
 | notices.py | NoticesToMariners, Report, Caching, Servers, Limitations, Testing |
 | common.py, services.py, retry.py, jobs.py, prime.py, refresh.py | Caching, Servers, BackgroundJobs, Performance, and the files of the tools that call them |

@@ -28,7 +28,8 @@ import time
 import urllib.error
 from datetime import datetime
 
-from .common import CACHE_DIR, UTC, clock, http_bytes, position_link, sun_times, write_atomic, LOCAL_TZ
+from .common import CACHE_DIR, UTC, clock, http_bytes, position_link, write_atomic, LOCAL_TZ
+from .sun import sun_times
 
 NEAR_NM = 0.5
 KEEP_H = 6.0                  # an answer is used again for this long (the user, 2026-12-26)
@@ -290,7 +291,8 @@ def _nearest(geom, P, kx):
 
 
 def _dark(lat, lon, t) -> bool:
-    rise, sset = sun_times(lat, lon, t.astimezone(LOCAL_TZ).date())
+    sun = sun_times(lat, lon, t.astimezone(LOCAL_TZ).date())
+    rise, sset = sun.sunrise, sun.sunset
     return not (rise <= t <= sset)
 
 

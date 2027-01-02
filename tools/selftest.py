@@ -133,7 +133,9 @@ def tables():
 
 @check("sunrise 07:55 and sunset 16:20 in Seattle on 21 Dec 2026, within 2 minutes")
 def sun():
-    rise, sset = common.sun_times(47.6, -122.33, date(2026, 12, 21))
+    from .sun import sun_times
+    sun = sun_times(47.6, -122.33, date(2026, 12, 21))
+    rise, sset = sun.sunrise, sun.sunset
     for t, (h, m) in ((rise, (7, 55)), (sset, (16, 20))):
         if abs(t - datetime(2026, 12, 21, h, m, tzinfo=LOCAL_TZ)) > timedelta(minutes=2):
             return f"{t.astimezone(LOCAL_TZ):%H:%M}, not {h:02d}:{m:02d}"

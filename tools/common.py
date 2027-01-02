@@ -1744,31 +1744,6 @@ def angle_diff(a: float, b: float) -> float:
     return 180.0 if d == -180 else d
 
 
-SUNRISE_ZENITH, TWILIGHT_ZENITH = 90.833, 96.0     # the sun's distance from overhead, degrees: rising or setting; civil twilight
-
-
-def twilight_times(lat: float, lon: float, local_date) -> tuple[datetime, datetime]:
-    """First light and the end of the evening's light (UTC): civil twilight, the sun 6° below the horizon."""
-    return sun_times(lat, lon, local_date, TWILIGHT_ZENITH)
-
-
-def sun_times(lat: float, lon: float, local_date, zenith: float = SUNRISE_ZENITH) -> tuple[datetime, datetime]:
-    """Sunrise and sunset (UTC) for a local calendar date. NOAA approximation, ~1-2 min."""
-    n = local_date.timetuple().tm_yday
-    g = 2 * math.pi / 365 * (n - 1)
-    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
-                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
-    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
-            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
-    la = math.radians(lat)
-    ha = math.degrees(math.acos(math.cos(math.radians(zenith)) / (math.cos(la) * math.cos(decl))
-                                - math.tan(la) * math.tan(decl)))
-    midnight = datetime(local_date.year, local_date.month, local_date.day, tzinfo=UTC)
-    rise = midnight + timedelta(minutes=720 - 4 * (lon + ha) - eqt)
-    sset = midnight + timedelta(minutes=720 - 4 * (lon - ha) - eqt)
-    return rise, sset
-
-
 MERC_HALF_M = 20037508.342789         # half the width of the Web Mercator world (EPSG:3857), m
 MERC_R_M = 6378137.0                   # the sphere's radius in Web Mercator, m
 

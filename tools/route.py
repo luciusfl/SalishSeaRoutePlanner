@@ -61,12 +61,13 @@ from . import tides as tide_mod
 from . import water
 from . import wind as wind_mod
 from .common import (FT_PER_M, clock, clock_span, set_trip, LOCAL_TZ, M_PER_NM, angle_diff, bearing_deg, destination, distance_m,
-                     local_str, now_utc, position_link, parse_time, points_along, sun_times, utf8_console, M_PER_DEG_LAT)
+                     local_str, now_utc, position_link, parse_time, points_along, utf8_console, M_PER_DEG_LAT)
 from . import boat as boat_mod
 from . import common
 from . import settings
 from .polar import load as load_polar
 from .settings import Settings
+from .sun import sun_times
 
 STEP_NM = 0.1
 PASSES = 3
@@ -344,13 +345,14 @@ def missed_sunset(depart: datetime, end: datetime, lat: float, lon: float) -> da
     """The sunset an arrival at `end` (at lat, lon) comes after: the first since the departure, also when she sails
     through the night into the next daylight; for a departure after sunset, the arrival day's, or the evening
     before's for an arrival before dawn. None when it arrives in daylight."""
-    _, first = sun_times(lat, lon, depart.astimezone(LOCAL_TZ).date())
+    first = sun_times(lat, lon, depart.astimezone(LOCAL_TZ).date()).sunset
     if depart < first:
         return first if end > first else None
     day = end.astimezone(LOCAL_TZ).date()
-    srise, sset = sun_times(lat, lon, day)
+    sun = sun_times(lat, lon, day)
+    srise, sset = sun.sunrise, sun.sunset
     if end < srise:
-        _, sset = sun_times(lat, lon, day - timedelta(days=1))
+        sset = sun_times(lat, lon, day - timedelta(days=1)).sunset
     return sset if end > sset else None
 
 
@@ -855,9 +857,9 @@ def sunset_motoring(cfg: Settings, wps, legs, depart) -> dict | None:
     try:
         hi_legs = run(SUNSET_SOG_MAX)
         if hi_legs[-1].end > sset:
-            day = sun_times(wps[-1].lat, wps[-1].lon, sset.astimezone(LOCAL_TZ).date())
+            sun = sun_times(wps[-1].lat, wps[-1].lon, sset.astimezone(LOCAL_TZ).date())
             return {"possible": False, "arrive": hi_legs[-1].end, "sunset": sset,
-                    "longer": hi_legs[-1].end - depart >= day[1] - day[0],     # than the daylight, even motoring
+                    "longer": hi_legs[-1].end - depart >= sun.sunset - sun.sunrise,     # than the daylight, even motoring
                     "no_gain": not any(s.slow for l in hi_legs for s in l.steps)}   # nowhere faster than sailing
         lo, hi = (auto_sog(cfg) if auto_motored(cfg, legs) else cfg.motor_sog), SUNSET_SOG_MAX
         while hi - lo > SUNSET_SOG_STEP:
@@ -1870,7 +1872,8 @@ def dark_note(end, arrive) -> str:
     """"sunrise at 07:52 PST" for an arrival before sunrise, "sunset at 16:23 PST" for one after
     sunset, both on the arrival day at the destination; "" for an arrival in daylight. Shown next to
     the ETA instead of a warning."""
-    rise, sset = sun_times(end.lat, end.lon, arrive.astimezone(LOCAL_TZ).date())
+    sun = sun_times(end.lat, end.lon, arrive.astimezone(LOCAL_TZ).date())
+    rise, sset = sun.sunrise, sun.sunset
     if arrive < rise:
         return f"sunrise at {rise.astimezone(LOCAL_TZ):%H:%M %Z}"
     if arrive > sset:
@@ -1897,9 +1900,9 @@ def warnings(cfg: Settings, wps, legs, depart, extra: list[str] | None = None, b
     draft, no progress). An arrival in the dark is shown next to the ETA, not here."""
     out = list(extra or [])
     arrive = legs[-1].end
-    rise, _ = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())
+    rise = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date()).sunrise
     if not cfg.night_ok and depart < rise:
-        light = common.twilight_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())[0]
+        light = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date()).first_light
         out.append(f"Departure is before sunrise ({local_str(rise)})" + (", in twilight." if depart >= light else "."))
     leg_of = {id(s): l for l in legs for s in l.steps}
     where = lambda s: f"{leg_of[id(s)].a.name or 'start'} → {leg_of[id(s)].b.name or 'end'}"
@@ -2310,11 +2313,12 @@ def report(cfg: Settings, wps, legs, depart, warns: list[str] | None = None, ext
            f"**Depart: {day_str(depart)}**     **ETA: {day_str(arrive)}**{dark_tag(wps[-1], arrive)}, "
            f"{h} h {m:02d} min underway"]
     out.append("")
-    rise, _ = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date())
+    rise = sun_times(wps[0].lat, wps[0].lon, depart.astimezone(LOCAL_TZ).date()).sunrise
     aday = arrive.astimezone(LOCAL_TZ).date()
-    arise, sset = sun_times(wps[-1].lat, wps[-1].lon, aday)
+    sun = sun_times(wps[-1].lat, wps[-1].lon, aday)
+    arise, sset = sun.sunrise, sun.sunset
     if arrive < arise:                          # in before dawn: the sunset that mattered was the evening before
-        _, sset = sun_times(wps[-1].lat, wps[-1].lon, aday - timedelta(days=1))
+        sset = sun_times(wps[-1].lat, wps[-1].lon, aday - timedelta(days=1)).sunset
     if warns:
         out += ["**Warnings:**"] + [f"- ⚠ {w}" for w in warns] + [""]
     if marine:
@@ -2502,7 +2506,7 @@ def depart_row(boat: boat_mod.Boat, d: datetime, ls: list[Leg], depart: datetime
     ruled_out = bool(low) or any(not c["ok"] for c in passes)
     gates = [] if ruled_out else critical_passes(ls)   # the gates' predictions only for a possible one
     end = ls[-1].b
-    dusk = common.twilight_times(end.lat, end.lon, sset.astimezone(LOCAL_TZ).date())[1]
+    dusk = sun_times(end.lat, end.lon, sset.astimezone(LOCAL_TZ).date()).last_light
     return {"depart": d, "arrive": ls[-1].end, "minutes": (ls[-1].end - d).total_seconds() / 60,
             "after_sunset": max(0.0, (ls[-1].end - sset).total_seconds() / 60),
             "twilight_min": (dusk - sset).total_seconds() / 60,        # how long the light lasts after sunset
@@ -2567,7 +2571,8 @@ def in_light(r: dict) -> bool:
 def early_starts(wps, day: date) -> list[datetime]:
     """Sunrise and first light (civil twilight) at the start, to the next whole minute: the departures tried
     when none at a full hour arrives before sunset (the user's rule, 2026-12-27)."""
-    at = (sun_times(wps[0].lat, wps[0].lon, day)[0], common.twilight_times(wps[0].lat, wps[0].lon, day)[0])
+    sun = sun_times(wps[0].lat, wps[0].lon, day)
+    at = (sun.sunrise, sun.first_light)
     now = now_utc()
     return [t for t in (x.replace(second=0, microsecond=0) + timedelta(minutes=1) for x in at) if t >= now]
 
@@ -2673,8 +2678,8 @@ def departure_window(cfg: Settings, wps, legs, depart, bridges=None) -> dict | N
     arrive, minutes, after_sunset, wind, gust, shallow passes, planned/fastest/recommended. None when it
     offers no alternative to the planned departure."""
     day = depart.astimezone(LOCAL_TZ).date()
-    rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
-    _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
+    rise = sun_times(wps[0].lat, wps[0].lon, day).sunrise
+    sset = sun_times(wps[-1].lat, wps[-1].lon, day).sunset
     dur = legs[-1].end - depart
     dark = dur >= sset - rise                 # no departure after sunrise can arrive before sunset
     t = t0 = rise.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
@@ -2841,7 +2846,7 @@ def pass_options(cfg: Settings, wps, legs, depart, anchor=None) -> list[str]:
             d -= timedelta(minutes=30)
         if early:
             d, x, eta = early
-            rise, _ = sun_times(wps[0].lat, wps[0].lon, d.astimezone(LOCAL_TZ).date())
+            rise = sun_times(wps[0].lat, wps[0].lon, d.astimezone(LOCAL_TZ).date()).sunrise
             dark = f", {_dur((rise - d).total_seconds() / 60)} before sunrise" if d < rise else ""
             out.append(f"{head} Leave by {clock(d, zone=True)}{dark}: through {name} {clock_span(x['t0'], x['t1'])} "
                        f"with enough water, ETA {day_str(eta)}.")
@@ -2872,7 +2877,8 @@ def pass_options(cfg: Settings, wps, legs, depart, anchor=None) -> list[str]:
             y = min(near, key=lambda y: ({"great": 0, "good": 1}[y["rating"]],
                                           distance_m(y["lat"], y["lon"], c["lat"], c["lon"])))
             nxt = c["t0"].astimezone(LOCAL_TZ).date() + timedelta(days=1)
-            rise, sset = sun_times(c["lat"], c["lon"], nxt)
+            sun = sun_times(c["lat"], c["lon"], nxt)
+            rise, sset = sun.sunrise, sun.sunset
             span = c["t1"] - c["t0"] + timedelta(hours=PASS_SOON_H)
             t, go = rise, None
             while t + span <= sset:
@@ -3039,8 +3045,8 @@ def propose_departure(cfg: Settings, wps, day: date, bridges=None):
     light too (daylight_starts; the user's rule, 2026-12-27).
     -> (depart, note, warning or None, the settings to plan with: cfg, with the motoring that departure needs)."""
     cfg = replace(cfg, daylight_sog=0.0)
-    rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
-    _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
+    rise = sun_times(wps[0].lat, wps[0].lon, day).sunrise
+    sset = sun_times(wps[-1].lat, wps[-1].lon, day).sunset
     now = now_utc()
     tried: dict = {}
 
@@ -3141,7 +3147,7 @@ def proposal_holds(cfg: Settings, legs: list[Leg], depart: datetime, day: date) 
     can find stretches with no room to tack, which it then motors: an arrival just inside the light may not be.
     One in twilight never holds when the times moved, as its note gives the arrival."""
     end = legs[-1].b
-    now = depart_row(cfg.boat, depart, legs, depart, sun_times(end.lat, end.lon, day)[1])
+    now = depart_row(cfg.boat, depart, legs, depart, sun_times(end.lat, end.lon, day).sunset)
     was = {**PROPOSED, "bridges_low": []}
     kinds = lambda r: {k for k, _ in departure_factors(r, False, cfg.night_ok)}
     return kinds(now) == kinds(was) and not ("twilight" in kinds(now) and abs(now["minutes"] - was["minutes"]) >= 1)
@@ -3159,7 +3165,7 @@ def final_warning(cfg: Settings, warn: str, legs: list[Leg], depart: datetime, d
     if not warn.startswith(NO_SAFE_DEPARTURE.format(day=day)):
         return warn
     end = legs[-1].b
-    return safety_warning(depart_row(cfg.boat, depart, legs, depart, sun_times(end.lat, end.lon, day)[1]), day, cfg.night_ok)
+    return safety_warning(depart_row(cfg.boat, depart, legs, depart, sun_times(end.lat, end.lon, day).sunset), day, cfg.night_ok)
 
 
 NO_SAFE_DEPARTURE = "No departure on {day:%a %d %b} avoids every safety factor:"
@@ -3267,8 +3273,8 @@ def fetch_early(wps: list[Waypoint], day: date) -> None:
     the Environment Canada forecasts of the areas in the box. The steps that use them find them kept, or
     wait for the one on its way. A failure is left to them to tell."""
     pts = [(w.lat, w.lon) for w in wps]
-    rise, _ = sun_times(wps[0].lat, wps[0].lon, day)
-    _, sset = sun_times(wps[-1].lat, wps[-1].lon, day)
+    rise = sun_times(wps[0].lat, wps[0].lon, day).sunrise
+    sset = sun_times(wps[-1].lat, wps[-1].lon, day).sunset
     cur_mod.prefetch(pts, rise, sset + timedelta(hours=1))
 
     def weather():
@@ -3469,7 +3475,7 @@ def make_plan(a: argparse.Namespace) -> None:
     if a.depart:
         depart = parse_time(a.depart)
     else:
-        depart = sun_times(wps[0].lat, wps[0].lon, date.fromisoformat(a.date))[0]
+        depart = sun_times(wps[0].lat, wps[0].lon, date.fromisoformat(a.date)).sunrise
         depart = depart.replace(second=0, microsecond=0) + timedelta(minutes=1)
     if a.fresh:
         common.FORECAST_FRESH = True
