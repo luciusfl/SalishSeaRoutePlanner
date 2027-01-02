@@ -517,7 +517,7 @@ def checked(pilots, monkeypatch, tmp_path):
 
         def ncei(pts):
             if ncei_down:
-                raise RuntimeError("503")
+                raise ncei_down
             return [elevation for _ in pts]
         monkeypatch.setattr(depth, "ncei_elevations", ncei)
         monkeypatch.setattr(depth, "bluetopo_elevations", lambda pts: [elevation for _ in pts])
@@ -532,7 +532,8 @@ GOOD = rec(quote="good anchorage in 30 to 40 feet")
 def test_a_record_is_checked_against_pilot_and_grid(checked):
     c = checked(GOOD)
     assert c["problems"] == [] and c["quote_found"] and c["page"] == 12 and c["grid_depth_ft_mllw"] == 35.0 and [x["nm"] for x in c["charted"]] == [0.4]
-    assert checked(GOOD, ncei_down=True)["grid"].startswith("BlueTopo")
+    for down in (RuntimeError("503"), OSError("403")):
+        assert checked(GOOD, ncei_down=down)["grid"].startswith("BlueTopo")
 
 
 @pytest.mark.parametrize("change, depth_ft, problem", [

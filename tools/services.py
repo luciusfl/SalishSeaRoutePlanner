@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 
 from . import retry
-from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, QuotaUsed, Service, http_bytes, http_json,
+from .common import (ENC_CACHE, ENC_MAX_AGE_DAYS, SERVER_DOWN, QuotaUsed, Service, http_bytes, http_json,
                      prediction_json, register, stored_json, stored_old, utf8_console)
 
 
@@ -279,7 +279,7 @@ class Overpass(Service):
         for url in self.MIRRORS:
             try:
                 return json.loads(http_bytes(url, {"data": q}, timeout=timeout, post=True))
-            except (RuntimeError, ValueError) as ex:      # busy server, or an HTML error page
+            except SERVER_DOWN as ex:                     # busy or refusing server, or an HTML error page
                 last = ex
         raise RuntimeError(f"Overpass not available: {last}")
 

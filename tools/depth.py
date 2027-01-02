@@ -1245,7 +1245,7 @@ def _ncei_guarded(pts):
             if _ncei_ok is None:
                 try:
                     vals = ncei_elevations(pts)
-                except (RuntimeError, ValueError):
+                except common.SERVER_DOWN:
                     _ncei_ok = False
                     raise
                 _ncei_ok = True
@@ -1254,7 +1254,7 @@ def _ncei_guarded(pts):
         raise RuntimeError("NCEI DEM failed earlier in this run")
     try:
         return ncei_elevations(pts)
-    except (RuntimeError, ValueError):
+    except common.SERVER_DOWN:
         _ncei_ok = False
         raise
 
@@ -1285,7 +1285,7 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = 
     if source in ("ncei", "both"):
         try:
             series.append(("NCEI", _ncei_guarded(pts)))
-        except (RuntimeError, ValueError):     # NCEI service down: BlueTopo instead, and say so (not asked again)
+        except common.SERVER_DOWN:             # NCEI service down or refusing: BlueTopo instead, and say so (not asked again)
             if source == "ncei":
                 source = "bluetopo"
                 r.reasons.append("NCEI DEM unavailable; BlueTopo grid used instead")
@@ -1294,7 +1294,7 @@ def grid_check(r: LegCheck, lat1, lon1, lat2, lon2, min_m: float, source: str = 
     if source in ("bluetopo", "both"):
         try:
             series.append(("BlueTopo", bluetopo_elevations(pts)))
-        except RuntimeError as ex:             # the leg keeps its chart result (UNDECIDED), with the reason
+        except (LookupError, *common.SERVER_DOWN) as ex:   # the leg keeps its chart result (UNDECIDED), with the reason
             r.reasons.append(f"depth grid not available ({str(ex)[:100]})")
             if not series:
                 return

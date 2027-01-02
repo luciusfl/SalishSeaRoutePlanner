@@ -2,6 +2,7 @@
 "nothing there", the kept copies used only while good, and the same leg answered alike from the kept charts and the server."""
 import json
 import time
+import urllib.error
 
 import pytest
 
@@ -339,11 +340,17 @@ def test_old_samples_are_taken_again(samples, monkeypatch):
     assert depth.cached_samples("ncei", [(47.0, -122.4), (47.1, -122.4)], None) == [-8.0, -9.0]
 
 
-def test_a_depth_grid_that_is_down_is_asked_once_in_a_run(monkeypatch):
+REFUSED = urllib.error.HTTPError("https://example.gov", 404, "Not Found", {}, None)      # not a RuntimeError: once stopped the plan
+
+
+@pytest.mark.parametrize("error", [RuntimeError("down"), REFUSED, ValueError("no JSON")], ids=["down", "refused", "a web page"])
+def test_a_depth_grid_that_is_down_is_asked_once_in_a_run(monkeypatch, error):
     asked = []
     monkeypatch.setattr(depth, "_ncei_ok", None)
-    monkeypatch.setattr(depth, "ncei_elevations", lambda pts: (asked.append(1), (_ for _ in ()).throw(RuntimeError("down")))[1])
-    for _ in range(3):
+    monkeypatch.setattr(depth, "ncei_elevations", lambda pts: (asked.append(1), (_ for _ in ()).throw(error))[1])
+    with pytest.raises(type(error)):
+        depth._ncei_guarded([(47.0, -122.4)])
+    for _ in range(2):
         with pytest.raises(RuntimeError):
             depth._ncei_guarded([(47.0, -122.4)])
     assert len(asked) == 1
@@ -368,12 +375,12 @@ def settled(monkeypatch, ncei, bluetopo, station="Test", source="ncei"):
     return r
 
 
-def test_when_a_depth_grid_is_down_the_other_decides_or_the_leg_stays_undecided(monkeypatch):
-    down = RuntimeError("down")
+@pytest.mark.parametrize("down", [RuntimeError("down"), REFUSED, OSError("no tile")], ids=["down", "refused", "no file"])
+def test_when_a_depth_grid_is_down_the_other_decides_or_the_leg_stays_undecided(monkeypatch, down):
     r = settled(monkeypatch, down, -10.0)
     assert r.status == "PASS" and "BlueTopo grid used instead" in r.reasons[0]
     r = settled(monkeypatch, down, down)
-    assert r.status == "UNDECIDED" and "depth grid not available (down)" in r.reasons
+    assert r.status == "UNDECIDED" and f"depth grid not available ({down})" in r.reasons
     r = settled(monkeypatch, lambda i: None if i == 3 else -10.0, down)
     assert r.status == "UNDECIDED" and any("no depth on the grids for 1 of" in x for x in r.reasons)
 

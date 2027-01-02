@@ -69,7 +69,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import boat as boat_mod
-from .common import (CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
+from .common import (SERVER_DOWN, CACHE_DIR, FT_PER_M, LOCAL_TZ, M_PER_NM, destination, distance_m, http_json, local_str,
                      position_link, parse_time, point_in_rings, utf8_console, M_PER_DEG_LAT)
 from .services import NOAA_CHARTS
 
@@ -933,7 +933,7 @@ def build() -> dict:
     try:
         for i, e in zip(us, ncei_elevations(pts)):
             elev[i] = (e, "NCEI")
-    except RuntimeError as ex:                     # NCEI down (it answers 503 now and then): BlueTopo for all
+    except SERVER_DOWN as ex:                      # NCEI down (it answers 503 now and then): BlueTopo for all
         print(f"NCEI failed ({ex}); using BlueTopo", file=sys.stderr)
     missing = [i for i in us if elev[i][0] is None]
     if missing:                                    # NCEI has gaps (e.g. most of the San Juan Islands)
