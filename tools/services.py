@@ -250,8 +250,8 @@ class NwsPoint(Service):
             self.fails += 1
 
     def gave_up(self) -> bool:
-        """The site failed or ran out of time in this crosscheck (its answers missing for that, not for range)."""
-        return not self.available()
+        """The site failed, be it once, or ran out of time in this crosscheck (its answers missing for that, not for range)."""
+        return self.fails > 0 or not self.available()
 
 
 class NwsApi(Service):

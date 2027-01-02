@@ -172,8 +172,8 @@ def wind_vs_nws(legs, legs_of) -> tuple[list[str], list[str]]:
         return [], ["NWS point forecast not available for the passage (US waters only, about 7 days ahead): "
                     "the model wind could not be compared with it."]
     missing = [] if len(have) == len(rows) or not any(not p for p in fc) else [
-        f"NWS point forecast not available for {len(rows) - len(have)} of {len(rows)} hours of the passage "
-        "(US waters only, about 7 days ahead): the model wind not compared with it there."]
+        f"NWS point forecast {'did not answer in time' if NWS.gave_up() else 'not available'} for {len(rows) - len(have)} of {len(rows)} hours of the passage"
+        f"{'' if NWS.gave_up() else ' (US waters only, about 7 days ahead)'}: the model wind not compared with it there."]
 
     def differs(s, n):
         hi = max(s.tws, n[0])

@@ -94,6 +94,20 @@ def test_the_nws_answer_is_read_by_the_hour(monkeypatch):
     assert got == {T0: (12, None, 190, 2), T0 + timedelta(hours=2): (14, 25, 210, None)}      # no speed at 10:00: no hour
 
 
+@pytest.mark.parametrize("fails, hours, said", [
+    (1, 0, "did not answer in time: "), (3, 0, "did not answer in time: "), (0, 0, "not available for the passage (US waters only"),
+    (1, 1, "did not answer in time for 1 of 2 hours of the passage: "), (0, 1, "not available for 1 of 2 hours of the passage (US waters only")])
+def test_a_failed_server_is_not_a_forecast_that_does_not_reach_so_far(monkeypatch, fails, hours, said):
+    """One empty answer, for a passage tomorrow in US waters, was told as beyond the forecast's reach."""
+    monkeypatch.undo()
+    monkeypatch.setattr(x, "_nws", {})
+    monkeypatch.setattr(x.NWS, "fails", fails, raising=False)
+    monkeypatch.setattr(x, "nws_point", lambda la, lo: {T0: (10, None, 180, None)} if hours and la == US[0] else {})
+    leg, = legs([step(0), step(1, north=0.5)])
+    warns, [note] = x.wind_vs_nws([leg], {id(s): leg for s in leg.steps})
+    assert not warns and note.startswith("NWS point forecast " + said)
+
+
 def test_a_failing_nws_is_not_kept_as_an_answer(monkeypatch):
     monkeypatch.undo()
     failed = []

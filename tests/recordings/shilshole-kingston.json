@@ -58,6 +58,6 @@
   "Out-of-date data used, fetched 2026-12-23: tide prediction stations were due to be fetched again 1 day ago (they are refreshed every 7 days). The background download fetches them; this plan used the copy kept on this computer."
  ],
  "notes": [
-  "NWS point forecast not available for the passage (US waters only, about 7 days ahead): the model wind could not be compared with it."
+  "NWS point forecast did not answer in time: the model wind could not be compared with it."
  ]
 }
